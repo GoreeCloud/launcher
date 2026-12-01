@@ -85,23 +85,37 @@ try:
             run("shell","input","swipe",str(x),str(y),str(x),str(y),"750")
         time.sleep(.6)
     gesture("Home workspace");expect("Home Editor")
-    tap("Add page")
+    expect("Wallpapers");expect("Launcher Settings");expect("Widgets")
+    assert not matching("Move right") and not matching("Add Page"),"Unexpected legacy editor text buttons"
+    tap("Add page","content-desc")
     expect(f"Page {count+1} of {count+1}")
-    tap("Move left")
+    tap("Move page left","content-desc")
     expect(f"Page {count} of {count+1}")
-    tap("Move right")
+    tap("Move page right","content-desc")
     expect(f"Page {count+1} of {count+1}")
-    tap("Delete page");expect("Delete home screen?");tap("Delete")
+    tap("Delete page","content-desc");expect("Delete home screen?");tap("Delete")
     expect(f"Page {count} of {count}","content-desc")
+    gesture("Home workspace");expect("Home Editor")
+    tap("Wallpapers");expect("GoreeCloud collection · 10 originals")
+    expect("Blue Hour");tap("Blue Hour");expect("Apply to home screen")
+    # Preview only: never change the user's wallpaper.
+    tap("Choose another")
+    tap("Back","content-desc");expect("Home Editor")
+    tap("Launcher Settings");expect("Launcher Settings");expect("Home screen")
+    expect("Home grid");tap("Home grid columns");expect("Home grid columns")
+    tap("Close");tap("Back from settings","content-desc");expect("Home Editor")
+    tap("Close Home Editor","content-desc")
     gesture("Home workspace",True);expect("All apps")
     expect("Sort","content-desc");expect("Categorize","content-desc");expect("Search","content-desc");expect("Settings","content-desc")
-    assert not matching("Search apps"),"Search should initially be hidden on default settings"
-    tap("Search","content-desc");expect("Search apps")
-    tap("Search","content-desc")
-    tap("Back to home","content-desc")
-    gesture("Home workspace");expect("Home Editor")
-    tap("Home editor settings","content-desc");expect("Home settings")
-    tap("Close");tap("Done")
+    assert not matching("Back to home","content-desc"),"Drawer has an explicit back control"
+    tap("Settings","content-desc");expect("Launcher Settings");expect("Home screen")
+    tap("Back from settings","content-desc");expect("All apps")
+    # Drag down from the upper visible grid, away from the status bar.
+    n=matching("All apps")[0]
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
+    x=(x1+x2)//2;y=y2+80
+    run("shell","input","swipe",str(x),str(y),str(x),str(y+460),"450")
+    expect(f"Page {count} of {count}","content-desc")
     assert home()==original_home,"Default home changed"
     print("PASS default launcher preserved",flush=True)
 finally:
