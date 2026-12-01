@@ -133,6 +133,11 @@ class HomeActivity : ComponentActivity() {
     private var recoveryBusy by mutableStateOf(false)
     private var drawer by mutableStateOf(false)
     private var homeRequest by mutableIntStateOf(0)
+    private var homeSettingsPending=false
+    private val homeRoleRequest=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        revision++
+        toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose GoreeCloud Launcher in Android Settings → Default apps → Home app.")
+    }
     private var importCandidate by mutableStateOf<Map<String,Any>?>(null)
     private var exportBytes: ByteArray? = null
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){ uri ->
@@ -248,7 +253,13 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { runCatching { widgetHost.stopListening() }; super.onStop() }
-    override fun onResume() { super.onResume(); loadApps(); revision++ }
+    override fun onResume() {
+        super.onResume(); loadApps(); revision++
+        if(homeSettingsPending){
+            homeSettingsPending=false
+            toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
+        }
+    }
     override fun onDestroy() { unregisterReceiver(changes); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
     private fun loadApps() {
@@ -442,18 +453,31 @@ class HomeActivity : ComponentActivity() {
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName==packageName
     }.getOrDefault(false)
     private fun defaultHome() {
-        if(isDefaultHome()){toast("GoreeCloud Launcher is already your default home");return}
-        if(Build.VERSION.SDK_INT>=29){
-            val opened=runCatching {
+        // Android's Home picker is the primary path. ROLE_HOME requests on some
+        // devices can return without presenting a chooser; don't treat launch as success.
+        val opened=runCatching {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            homeSettingsPending=true
+            true
+        }.getOrDefault(false)
+        if(opened){toast("Select GoreeCloud Launcher as your Home app");return}
+        if(Build.VERSION.SDK_INT>=29&&!isDefaultHome()){
+            val requested=runCatching {
                 val roles=getSystemService(RoleManager::class.java)
                 if(roles!=null&&roles.isRoleAvailable(RoleManager.ROLE_HOME)){
-                    startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
+                    homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
                 }else false
             }.getOrDefault(false)
-            if(opened)return
+            if(requested)return
         }
-        runCatching{startActivity(Intent(Settings.ACTION_HOME_SETTINGS))}
-            .onFailure{toast("Open Android default apps settings and select GoreeCloud Launcher")}
+        runCatching{
+            startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            homeSettingsPending=true
+            toast("Choose Home app → GoreeCloud Launcher")
+        }.onFailure{
+            runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}
+            toast("Open Android Settings → Apps → Default apps → Home app and choose GoreeCloud Launcher")
+        }
     }
     private fun toggle(key: String, item: String, cap: Int) {
         val old=list(key); val next=Workspace.toggle(old,item,cap)
@@ -757,7 +781,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                                 item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Already your default home" else "Android default launcher settings"){defaultHome()})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local data, no network or telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -917,11 +941,11 @@ class HomeActivity : ComponentActivity() {
                         else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
                         else if(matches.isEmpty()&&calculation==null&&quickActions.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-                            val cellHeight=(maxHeight/drawerRows).coerceAtLeast(58.dp)
+                            val cellHeight=HomeLayout.drawerRowHeight(maxHeight.value.toInt(),drawerRows,iconSize,labels,LocalDensity.current.fontScale).dp
                             LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
-                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight)
+                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true)
                                 }
                             }
                         }
@@ -1089,7 +1113,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.2 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
