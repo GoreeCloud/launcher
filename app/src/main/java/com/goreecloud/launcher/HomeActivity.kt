@@ -101,7 +101,7 @@ class HomeActivity : ComponentActivity() {
         val editor=prefs.edit()
         prefs.all.keys.filter(LayoutBackup::ownedKey).forEach{editor.remove(it)}
         for((key,value)in candidate)when(value){is String->editor.putString(key,value);is Int->editor.putInt(key,value);is Boolean->editor.putBoolean(key,value)}
-        if(editor.putBoolean("seeded",true).commit()){revision++;drawer=false;homeRequest++;toast("Layout restored")}
+        if(editor.putBoolean("seeded",true).commit()){loadApps();revision++;drawer=false;homeRequest++;toast("Layout restored")}
         else toast("Layout could not be saved")
     }
     private fun exportLayout(){
@@ -132,10 +132,13 @@ class HomeActivity : ComponentActivity() {
     private fun loadApps() {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val collator = Collator.getInstance()
+        val packName=prefs.getString("icon_pack","").orEmpty()
+        val pack=if(packName.isBlank())null else IconPack.open(packageManager,packName)
         apps = packageManager.queryIntentActivities(query, 0).mapNotNull {
             val info = it.activityInfo ?: return@mapNotNull null
             if (info.packageName == packageName) return@mapNotNull null
-            InstalledApp(ComponentName(info.packageName, info.name).flattenToString(), it.loadLabel(packageManager).toString(), it.loadIcon(packageManager))
+            val component=ComponentName(info.packageName,info.name)
+            InstalledApp(component.flattenToString(), it.loadLabel(packageManager).toString(), pack?.icon(component)?:it.loadIcon(packageManager))
         }.distinctBy { it.key }.sortedWith { a,b -> collator.compare(a.label,b.label).takeIf { it != 0 } ?: a.key.compareTo(b.key) }
     }
     private fun list(key: String): List<String> = if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
@@ -189,6 +192,13 @@ class HomeActivity : ComponentActivity() {
         prefs.edit().remove("name_$id").remove("members_$id")
             .putString(Workspace.pageKey(page),(list(Workspace.pageKey(page))-id).joinToString("\n")).apply(); revision++
     }
+    private fun movePage(source:Int,target:Int,item:String):Boolean {
+        val src=Workspace.pageKey(source);val dst=Workspace.pageKey(target)
+        val before=list(src);val after=Workspace.transfer(before,list(dst),item)
+        if(after.first==before){toast("Cannot move to this page");return false}
+        prefs.edit().putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")).apply()
+        revision++;return true
+    }
     private fun widgetId(page: Int) = prefs.getInt("widget_$page",-1)
     private fun clearPending(delete: Boolean) {
         val id=prefs.getInt("pending_widget",-1)
@@ -228,7 +238,7 @@ class HomeActivity : ComponentActivity() {
     }
     private fun removeWidget(page: Int) {
         val id=widgetId(page); if(id>=0) runCatching { widgetHost.deleteAppWidgetId(id) }
-        prefs.edit().remove("widget_$page").remove("widget_height_$page").apply(); revision++
+        prefs.edit().remove("widget_$page").remove("widget_height_$page").remove("widget_bottom_$page").apply(); revision++
     }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun Launcher() {
@@ -255,6 +265,10 @@ class HomeActivity : ComponentActivity() {
             val showClock=prefs.getBoolean("show_clock",true)
             val showDock=prefs.getBoolean("show_dock",true)
             val shape=prefs.getString("icon_shape","original").orEmpty()
+            val packName=prefs.getString("icon_pack","").orEmpty()
+            var dragHint by remember { mutableStateOf("") }
+            val layoutDirection=androidx.compose.ui.platform.LocalLayoutDirection.current
+            val rtl=layoutDirection==androidx.compose.ui.unit.LayoutDirection.Rtl
             var focusSearch by remember { mutableStateOf(false) }
             val focusRequester=remember { FocusRequester() }
             val keyboard=LocalSoftwareKeyboardController.current
@@ -297,8 +311,12 @@ class HomeActivity : ComponentActivity() {
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val cellWidth=with(LocalDensity.current){(maxWidth/columns).toPx()}
                                 val cellHeight=with(LocalDensity.current){88.dp.toPx()}
+                                val workspaceWidth=with(LocalDensity.current){maxWidth.toPx()}
+                                val gridHeight=(maxHeight-64.dp).coerceAtLeast(88.dp).coerceAtMost(440.dp)
+                                val edgeMargin=with(LocalDensity.current){12.dp.toPx()}
                                 Column(Modifier.fillMaxSize()) {
-                                    if(widgetId(index)>=0) WidgetArea(index,rev,editing)
+                                    val widgetBottom=prefs.getBoolean("widget_bottom_$index",false)
+                                    if(widgetId(index)>=0&&!widgetBottom) WidgetArea(index,rev,editing)
                                     Spacer(Modifier.weight(1f).fillMaxWidth()
                                         .pointerInput(editing,double) { detectTapGestures(onLongPress={editing=true},onDoubleTap={if(!editing)gesture(double)}) }
                                         .pointerInput(editing,up,down) {
@@ -308,14 +326,25 @@ class HomeActivity : ComponentActivity() {
                                             }
                                         })
                                     if(tiles.isEmpty()) Text("Long press to edit this page",color=Color.White,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
-                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=264.dp),userScrollEnabled=true) {
+                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=gridHeight),userScrollEnabled=true) {
                                         itemsIndexed(tiles,key={_,k->k}) { i,k ->
-                                            val modifier=if(editing) Modifier.pointerInput(k,tiles) {
+                                            val modifier=if(editing) Modifier.pointerInput(k,tiles,index,count,cellWidth,rtl) {
                                                 var dx=0f;var dy=0f
-                                                detectDragGesturesAfterLongPress(onDragStart={dx=0f;dy=0f},onDrag={change,delta->change.consume();dx+=delta.x;dy+=delta.y},onDragEnd={
-                                                    val shift=kotlin.math.round(dx/cellWidth).toInt()+kotlin.math.round(dy/cellHeight).toInt()*columns
-                                                    put(Workspace.pageKey(index),Workspace.move(tiles,i,(i+shift).coerceIn(0,tiles.lastIndex)))
-                                                })
+                                                fun destination()=Workspace.edgePage(index,count,(i%columns+.5f)*cellWidth+(if(rtl)-dx else dx),workspaceWidth,edgeMargin)
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart={dx=0f;dy=0f;dragHint="Drag to reorder • edge to move page"},
+                                                    onDrag={change,delta->change.consume();dx+=delta.x;dy+=delta.y
+                                                        dragHint=destination()?.let{"Release to move to page ${it+1}"}?:"Release to reorder"},
+                                                    onDragCancel={dragHint=""},
+                                                    onDragEnd={
+                                                        dragHint=""
+                                                        val dest=destination()
+                                                        if(dest!=null){if(movePage(index,dest,k))scope.launch{pager.animateScrollToPage(dest)}}
+                                                        else {
+                                                            val shift=kotlin.math.round((if(rtl)-dx else dx)/cellWidth).toInt()+kotlin.math.round(dy/cellHeight).toInt()*columns
+                                                            put(Workspace.pageKey(index),Workspace.move(tiles,i,(i+shift).coerceIn(0,tiles.lastIndex)))
+                                                        }
+                                                    })
                                             } else Modifier
                                             val menu={selected=k;selectedPage=index;dialog=if(k.startsWith("folder:"))"folder" else "app"}
                                             if(k.startsWith("folder:")) FolderTile(k,modifier,menu,menu,editing,rev)
@@ -323,6 +352,7 @@ class HomeActivity : ComponentActivity() {
                                                 ?: Text("Unavailable",color=Color.White,modifier=modifier.height(88.dp).clickable(onClick=menu),fontSize=12.sp)
                                         }
                                     }
+                                    if(widgetId(index)>=0&&widgetBottom)WidgetArea(index,rev,editing)
                                 }
                             }
                         }
@@ -334,6 +364,7 @@ class HomeActivity : ComponentActivity() {
                         if(editing) {
                             Surface(color=scheme.surface,shape=RoundedCornerShape(26.dp)) {
                                 Column(Modifier.padding(8.dp)) {
+                                    Text(dragHint.ifBlank{"Hold a tile to move it"},modifier=Modifier.fillMaxWidth().height(26.dp).padding(horizontal=6.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                                         TextButton(onClick={dialog="newFolder"}){Text("Folder")}
                                         TextButton(onClick={selectedPage=page;dialog="widgets"}){Text("Widget")}
@@ -368,6 +399,7 @@ class HomeActivity : ComponentActivity() {
                     (if(labels)"Hide labels" else "Show labels") to {prefs.edit().putBoolean("labels",!labels).apply();revision++;dialog=""},
                     (if(light)"Dark drawer" else "Light drawer") to {prefs.edit().putBoolean("light_drawer",!light).apply();revision++;dialog=""},
                     "Icon shape ($shape)" to {dialog="shape"},
+                    "Icon pack" to {dialog="packs"},
                     "Home gestures" to {dialog="gestures"},
                     "Drawer sort" to {dialog="sort"},
                     (if(showClock)"Hide clock" else "Show clock") to {prefs.edit().putBoolean("show_clock",!showClock).apply();revision++;dialog=""},
@@ -379,6 +411,16 @@ class HomeActivity : ComponentActivity() {
                 ) + if(prefs.getInt("pending_widget",-1)>=0) listOf<Pair<String,()->Unit>>("Cancel unfinished widget" to {clearPending(true);dialog=""}) else emptyList())
                 "columns","size" -> {val grid=dialog=="columns";Menu(if(grid)"Grid columns" else "Icon size",{dialog=""},(if(grid)listOf(4,5,6)else listOf(40,48,56)).map { n -> n.toString() to {prefs.edit().putInt(if(grid)"columns" else "icon_size",n).apply();revision++;dialog=""} })}
                 "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit().putString("icon_shape",v).apply();revision++;dialog=""}})
+                "packs" -> {
+                    val choices=remember(rev){IconPack.choices(packageManager)}
+                    Menu("Installed icon packs",{dialog=""},listOf<Pair<String,()->Unit>>(
+                        (if(packName.isEmpty())"System icons (selected)" else "System icons") to {prefs.edit().remove("icon_pack").apply();loadApps();revision++;dialog=""}
+                    )+choices.map{pack->(pack.label+if(pack.packageName==packName)" (selected)" else "") to {
+                        if(IconPack.open(packageManager,pack.packageName)==null)toast("Pack has no supported XML appfilter")
+                        else {prefs.edit().putString("icon_pack",pack.packageName).apply();loadApps();revision++}
+                        dialog=""
+                    }})
+                }
                 "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit().putString("drawer_sort",v).apply();revision++;dialog=""}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
@@ -388,7 +430,7 @@ class HomeActivity : ComponentActivity() {
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
                 ))
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.3.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.4.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -405,8 +447,7 @@ class HomeActivity : ComponentActivity() {
                     Menu(app(k)?.label?:"Unavailable app",{dialog=""},options)
                 }
                 "movePage" -> Menu("Move to page",{dialog=""},(0 until count).filter{it!=selectedPage}.map{dest->"Page ${dest+1}" to {
-                    val src=Workspace.pageKey(selectedPage);val dst=Workspace.pageKey(dest);val before=list(src);val after=Workspace.transfer(before,list(dst),selected)
-                    if(after.first==before)toast("Cannot move to this page") else {prefs.edit().putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")).apply();revision++};dialog=""
+                    movePage(selectedPage,dest,selected);dialog=""
                 }})
                 "newFolder" -> FolderEditor("New folder","",emptyList(),{dialog=""}){name,members->newFolder(page,name,members);dialog=""}
                 "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit().putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")).apply();revision++;dialog="folder"}
@@ -467,6 +508,7 @@ class HomeActivity : ComponentActivity() {
             if(editing) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                 TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height-40).coerceAtLeast(80)).apply();revision++}){Text("Shorter",color=Color.White)}
                 TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height+40).coerceAtMost(240)).apply();revision++}){Text("Taller",color=Color.White)}
+                TextButton(onClick={prefs.edit().putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)).apply();revision++}){Text(if(prefs.getBoolean("widget_bottom_$page",false))"Top" else "Bottom",color=Color.White)}
                 TextButton(onClick={removeWidget(page)}){Text("Remove",color=Color.White)}
             }
         }

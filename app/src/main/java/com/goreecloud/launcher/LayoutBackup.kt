@@ -38,6 +38,7 @@ internal object LayoutBackup {
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
         for(key in (ints.keys+bools+enums.keys)-"page_count") prefs[key]?.let { p.setProperty(key,it.toString()) }
+        (prefs["icon_pack"] as? String)?.let { p.setProperty("icon_pack",it) }
         val bytes=ByteArrayOutputStream().also { p.store(it,"GoreeCloud Launcher layout; contains local app identifiers") }.toByteArray()
         decode(bytes)
         return bytes
@@ -79,9 +80,13 @@ internal object LayoutBackup {
         for((key,values)in enums)if(p.containsKey(key)){
             val v=p.getProperty(key);require(v in values){"Invalid option"};out[key]=v
         }
+        if(p.containsKey("icon_pack")){
+            val v=p.getProperty("icon_pack")
+            require(v==""||IconMapping.validPackage(v)){"Invalid icon pack"};out["icon_pack"]=v
+        }
         require(p.stringPropertyNames()==out.keys+"format"){"Unexpected backup fields"}
         return out
     }
-    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key in ints||key in bools||key in enums||
+    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="icon_pack"||key in ints||key in bools||key in enums||
         Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")
 }

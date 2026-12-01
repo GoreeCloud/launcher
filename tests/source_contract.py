@@ -24,7 +24,8 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))
     def test_narrow_package_visibility(self):
         q = self.m.find("queries")
-        self.assertEqual(len(q), 1)
+        self.assertEqual(len(q), 4)
+        self.assertEqual({x.get(NS+"name") for x in q.findall("./intent/action")}, {"android.intent.action.MAIN","org.adw.launcher.THEMES","com.novalauncher.THEME","com.anddoes.launcher.THEME"})
         self.assertEqual(q.find("./intent/category").get(NS+"name"), "android.intent.category.LAUNCHER")
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
