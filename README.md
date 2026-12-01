@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.14.1
+## Development preview 0.15.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -67,6 +67,10 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Optional AI in home-only Universal Search: explicit session-only configuration for GoreeCloud AI (HTTPS server, token, local Ollama model; cloud processing disabled) or OpenRouter (fixed HTTPS API, API key, model). Off by default; deliberate Ask AI and per-question confirmation; no automatic forwarding, local app catalog, stored PINs, files or history. Bounded requests/answers, no redirects, no automatic fallback, no retained API credentials. OpenRouter may incur charges and provider privacy terms apply; requests data-collection-denied routing. GoreeCloud AI deployment and real-provider acceptance remain outstanding.
 
 - v0.14.1 direct drag preview supersedes the page-button target strip: hold an app, move your finger to lift the icon, and release on a visible home-grid cell or dock position. The activity captures the touch sequence across drawer dismissal; holding near a screen edge requests the adjacent home page after 650 ms. A small Drag-and-Drop Mode chip and highlighted grid cell appear during movement; Edit Mode is labeled in the editing toolbar. Sparse grid coordinates are saved alongside the existing membership list and included in layout backups and page reordering. Existing compact layouts are mapped bottom-aligned; occupied destinations swap or relocate to a free cell, rather than discard an app. Folder grouping by dropping and pixel-level off-grid placement are not implemented.
+
+- v0.15.0 Universal Search: compact top-anchored floating panel, Frequent / Recent / New/Updated tabs and fixed-size icon grid, with Standard and Work badges at the upper left. Separate Android profile serial + component identities prevent duplicates from collapsing; launcher APIs enumerate only accessible, unlocked, non-quiet profiles and launch the exact profile. On Android 15+ use platform profile type; earlier releases conservatively label other accessible profiles without claiming Work. Private Space is not requested or exposed. Personal update timestamps use PackageManager; other profiles use available install timestamps. Frequent/Recent history is disabled until explicitly enabled in search or Settings, and can be cleared; no system-wide usage permission, query history, or portable profile/history metadata. The existing package PIN gate remains applied to both profile copies. Drawer and home shortcut membership are unchanged.
+
+- v0.15.1: search suggestion consent and history deletion persist together before success is acknowledged; re-enabling starts with an empty local search history. Emulator verification checks both the saved consent flag and absence of history.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:

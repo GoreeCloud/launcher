@@ -75,6 +75,18 @@ wait_for("Page 1 of 2","content-desc")
 print("PASS first-launch review and optional default action",flush=True)
 swipe_workspace("down")
 wait_for("Pull-down · On-device")
+wait_for("Frequent")
+wait_for("Recent")
+wait_for("New/Updated")
+tap("Frequent")
+wait_for("Private suggestions are off")
+tap("Recent")
+wait_for("Enable local suggestions")
+tap("New/Updated")
+touch("text","AAA")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+tap("Clear search","content-desc")
+print("PASS compact search tabs, private-history default and standard profile badge",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
@@ -378,6 +390,7 @@ wait_for("Dock page 1 of 3","content-desc")
 print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
+touch("text","zzqa-no-app-98765")
 wait_for("Optional AI")
 wait_for("Off · local search only")
 tap("Enable")
@@ -389,6 +402,55 @@ wait_for("Off · local search only")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS optional AI provider choice and cancellation without a network request",flush=True)
+
+# Verify actual suggestion consent and deletion with the disposable fixture.
+assert "search_launch_history" not in layout_state(), "History recorded before consent"
+swipe_workspace("down")
+wait_for("Frequent")
+tap("Frequent")
+tap("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
+touch("text","AAA")
+tap("AAA Launcher QA, Standard profile","content-desc")
+wait_for("Disposable launcher test application",all_packages=True)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
+assert "com.goreecloud.launcher.qa/" in layout_state().get("search_launch_history",""),"Approved launch was not recorded"
+swipe_workspace("down")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+tap("Recent")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Search suggestions")
+wait_for("Frequent and Recent history off")
+def assert_search_history_erased():
+    deadline=time.monotonic()+8
+    while time.monotonic()<deadline:
+        # SharedPreferences booleans are stored in XML value attributes.
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        consent=next((n.get("value") for n in root if n.get("name")=="search_history_enabled"),None)
+        present=any(n.get("name")=="search_launch_history" for n in root)
+        if consent=="false" and not present:return
+        time.sleep(.25)
+    raise AssertionError("Revocation did not persist both disabled consent and erased search history")
+assert_search_history_erased()
+back_to_home()
+swipe_workspace("down")
+tap("Frequent")
+tap("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
+assert "search_launch_history" not in layout_state(),"Re-enabling suggestions resurrected history"
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Search suggestions")
+wait_for("Frequent and Recent history off")
+assert_search_history_erased()
+back_to_home()
+print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
+
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
@@ -430,3 +492,33 @@ finally:
     if home()!=original:
         run("shell","cmd","package","set-home-activity","--user","0",original)
     assert home()==original,"Disposable emulator original home not restored"
+
+# Optional system feature: create a managed profile only on the disposable
+# emulator; fail on setup errors if the platform advertises support.
+if "android.software.managed_users" in run("shell","pm","list","features"):
+    created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work")
+    match=re.search(r"(?:user id|user)\s+(\d+)",created)
+    assert match, "Could not create disposable managed profile"
+    profile=int(match.group(1))
+    assert profile>0
+    try:
+        run("shell","am","start-user","-w",str(profile))
+        run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("down")
+        touch("text","AAA")
+        wait_for("AAA Launcher QA, Standard profile","content-desc")
+        work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+        touch("tap",*center(work))
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            active=run("shell","dumpsys","activity","activities")
+            if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):break
+            time.sleep(.5)
+        else:raise AssertionError("Work result did not open fixture in the managed profile")
+        print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
+    finally:
+        run("shell","pm","remove-user",str(profile))
+else:
+    print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)

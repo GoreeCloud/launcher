@@ -1,0 +1,40 @@
+package com.goreecloud.launcher
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SearchDiscoveryTest {
+    private val standard=SearchDiscovery.Entry("com.app/.Main","com.app/.Main","Standard",10)
+    private val work=SearchDiscovery.Entry(SearchDiscovery.profileKey(standard.component,7),standard.component,"Work",20)
+    @Test fun duplicateProfilesAreSeparate(){
+        assertEquals(standard.component,SearchDiscovery.component(work.key))
+        assertEquals(7L,SearchDiscovery.serial(work.key))
+        assertNull(SearchDiscovery.serial(standard.key))
+        val visible=SearchDiscovery.visible(listOf(standard,work,work),emptySet())
+        assertEquals(2,visible.size)
+        assertEquals(2,UniversalSearch.rank("App",visible.map{UniversalSearch.App(it.key,"App","App")},emptySet()).size)
+        assertTrue(SearchDiscovery.visible(visible,setOf(standard.key)).isEmpty())
+    }
+    @Test fun verifiedProfileTypesOnly(){
+        assertEquals("Work",SearchDiscovery.otherProfileLabel(SearchDiscovery.MANAGED_TYPE,true))
+        assertEquals("Other profile",SearchDiscovery.otherProfileLabel("android.os.usertype.profile.CLONE",true))
+        assertNull(SearchDiscovery.otherProfileLabel("android.os.usertype.profile.PRIVATE",true))
+        assertNull(SearchDiscovery.otherProfileLabel(null,true))
+        assertEquals("Other profile",SearchDiscovery.otherProfileLabel(null,false))
+    }
+    @Test fun historyRankAndNewUpdates(){
+        val entries=listOf(standard,work)
+        val history=mapOf(standard.key to UsageRank.Record(5,1),work.key to UsageRank.Record(2,2))
+        assertEquals(listOf(standard.key,work.key),SearchDiscovery.suggestions(entries,history,"Frequent"))
+        assertEquals(listOf(work.key,standard.key),SearchDiscovery.suggestions(entries,history,"Recent"))
+        assertEquals(listOf(work.key,standard.key),SearchDiscovery.suggestions(entries,emptyMap(),"New/Updated"))
+        assertTrue(SearchDiscovery.suggestions(entries,emptyMap(),"Recent").isEmpty())
+    }
+    @Test fun localHistoryNotPortable(){
+        val data=mapOf("page_count" to 1,"home" to "","dock" to "","hidden" to "",
+            SearchDiscovery.HISTORY_KEY to "private",SearchDiscovery.HISTORY_ENABLED to true)
+        val restored=LayoutBackup.decode(LayoutBackup.encode(data))
+        assertFalse(restored.containsKey(SearchDiscovery.HISTORY_KEY))
+        assertFalse(restored.containsKey(SearchDiscovery.HISTORY_ENABLED))
+    }
+}
