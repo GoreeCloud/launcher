@@ -561,9 +561,15 @@ class HomeActivity : ComponentActivity() {
         return (own+others).sortedBy{it.app.label.lowercase(Locale.ROOT)}.distinctBy{it.entry.key}
     }
     private fun searchHistoryEnabled()=prefs.getBoolean(SearchDiscovery.HISTORY_ENABLED,false)
-    private fun setSearchHistory(enabled:Boolean){
-        prefs.edit{putBoolean(SearchDiscovery.HISTORY_ENABLED,enabled);if(!enabled)remove(SearchDiscovery.HISTORY_KEY)}
+    private fun setSearchHistory(enabled:Boolean):Boolean{
+        // Persist the consent flag and deletion together before acknowledging a change.
+        // Starting a fresh opt-in session cannot resurrect an earlier history.
+        val editor=prefs.edit().putBoolean(SearchDiscovery.HISTORY_ENABLED,enabled)
+        if(!enabled||!searchHistoryEnabled())editor.remove(SearchDiscovery.HISTORY_KEY)
+        val saved=editor.commit()
         revision++
+        if(!saved){toast("Could not save search privacy setting");return false}
+        return true
     }
     private fun searchRecords():Map<String,UsageRank.Record>{
         if(!searchHistoryEnabled())return emptyMap()
@@ -1366,7 +1372,7 @@ class HomeActivity : ComponentActivity() {
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
                 "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
                 "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
-                "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history");remove(SearchDiscovery.HISTORY_KEY)};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
+                "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
                 "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.15.0 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
@@ -1641,7 +1647,7 @@ class HomeActivity : ComponentActivity() {
                             Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text("Private suggestions are off",style=MaterialTheme.typography.titleSmall)
                                 Text("Enable local launch counts and timestamps for Frequent and Recent. No system usage access or query history.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-                                TextButton(onClick={setSearchHistory(true);historyEnabled=true}){Text("Enable local suggestions")}
+                                TextButton(onClick={if(setSearchHistory(true))historyEnabled=true}){Text("Enable local suggestions")}
                             }
                         }
                         if(matched.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||tab=="New/Updated"||historyEnabled))item{

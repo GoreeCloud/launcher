@@ -424,7 +424,18 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Search suggestions")
-assert "search_launch_history" not in layout_state(),"Revocation did not erase suggestion history"
+wait_for("Frequent and Recent history off")
+def assert_search_history_erased():
+    deadline=time.monotonic()+8
+    while time.monotonic()<deadline:
+        # SharedPreferences booleans are stored in XML value attributes.
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        consent=next((n.get("value") for n in root if n.get("name")=="search_history_enabled"),None)
+        present=any(n.get("name")=="search_launch_history" for n in root)
+        if consent=="false" and not present:return
+        time.sleep(.25)
+    raise AssertionError("Revocation did not persist both disabled consent and erased search history")
+assert_search_history_erased()
 back_to_home()
 swipe_workspace("down")
 tap("Frequent")
@@ -435,6 +446,8 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Search suggestions")
+wait_for("Frequent and Recent history off")
+assert_search_history_erased()
 back_to_home()
 print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
 

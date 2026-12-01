@@ -161,8 +161,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SearchDiscovery.HISTORY_KEY",reader)
         self.assertNotIn("local_launch_history",reader)
         setter=activity[activity.index("private fun setSearchHistory("):activity.index("private fun searchRecords()")]
-        self.assertIn("if(!enabled)remove(SearchDiscovery.HISTORY_KEY)",setter)
-        self.assertIn('remove("local_launch_history");remove(SearchDiscovery.HISTORY_KEY)',activity)
+        self.assertIn("if(!enabled||!searchHistoryEnabled())editor.remove(SearchDiscovery.HISTORY_KEY)",setter)
+        self.assertIn("val saved=editor.commit()",setter)
+        self.assertIn("if(!saved)",setter)
+        self.assertIn('remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit()',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

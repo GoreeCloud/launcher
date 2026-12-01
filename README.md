@@ -70,6 +70,8 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 
 - v0.15.0 Universal Search: compact top-anchored floating panel, Frequent / Recent / New/Updated tabs and fixed-size icon grid, with Standard and Work badges at the upper left. Separate Android profile serial + component identities prevent duplicates from collapsing; launcher APIs enumerate only accessible, unlocked, non-quiet profiles and launch the exact profile. On Android 15+ use platform profile type; earlier releases conservatively label other accessible profiles without claiming Work. Private Space is not requested or exposed. Personal update timestamps use PackageManager; other profiles use available install timestamps. Frequent/Recent history is disabled until explicitly enabled in search or Settings, and can be cleared; no system-wide usage permission, query history, or portable profile/history metadata. The existing package PIN gate remains applied to both profile copies. Drawer and home shortcut membership are unchanged.
 
+- v0.15.1: search suggestion consent and history deletion persist together before success is acknowledged; re-enabling starts with an empty local search history. Emulator verification checks both the saved consent flag and absence of history.
+
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:
 ```sh
