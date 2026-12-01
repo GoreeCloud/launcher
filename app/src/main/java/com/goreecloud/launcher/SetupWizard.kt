@@ -31,11 +31,10 @@ private fun modeLabel(mode:String)=when(mode){"frequent"->"Most used";"recent"->
 private fun gestureLabel(action:String)=when(action){"drawer"->"App drawer";"search"->"App search";"edit"->"Home Editor";"settings"->"Launcher Settings";else->"No action"}
 
 @Composable
-internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,onSkip:()->Unit,onFinish:(SetupOptions,Boolean,Boolean)->Unit){
+internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Boolean,onSkip:()->Unit,onFinish:(SetupOptions,Boolean,Boolean)->Unit){
     var step by rememberSaveable{mutableIntStateOf(0)}
     var options by rememberSaveable(stateSaver=optionsSaver){mutableStateOf(initial)}
     var browseWallpapers by rememberSaveable{mutableStateOf(false)}
-    var chooseDefault by rememberSaveable{mutableStateOf(false)}
     var confirmSkip by rememberSaveable{mutableStateOf(false)}
     val scheme=MaterialTheme.colorScheme
     BackHandler {if(step>0)step-- else confirmSkip=true}
@@ -55,7 +54,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,onSkip:()->Unit,onFi
                         Text("Welcome to GoreeCloud Launcher. A private, customizable home for your Android device.",style=MaterialTheme.typography.bodyLarge)
                         InfoCard("Your device. Your choices.","No account, network access, advertising or analytics. You choose whether to keep local app launch history.")
                         InfoCard(if(fresh)"A clean starting point" else "Keep your current home",if(fresh)"Two pages, 6 rows × 5 columns, up to ten apps above a five-app dock. Page two starts empty." else "Setup changes only the preferences you choose. Existing shortcuts, pages and widgets are not replaced.")
-                        OutlinedButton(onClick={options=SetupOptions();browseWallpapers=false;chooseDefault=false;step=7},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
+                        OutlinedButton(onClick={options=SetupOptions();browseWallpapers=false;step=7},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
                         Text("Or continue through each step to customize your setup.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                     }
                     1->{
@@ -112,16 +111,28 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,onSkip:()->Unit,onFi
                         InfoCard("Gestures","Swipe up: ${gestureLabel(options.up)} · Swipe down: ${gestureLabel(options.down)} · Double tap: ${gestureLabel(options.doubleTap)}")
                         InfoCard("Your layout",if(fresh)"Two home screens, second workspace empty; up to ${HomeDefaults.homeCount(options.columns)} apps seeded above the dock." else "Existing app shortcuts, pages and widgets are retained. Changing automatic/manual selection changes which shortcuts are displayed.")
                         if(options.homeMode=="manual")Text("Saving Manual removes any local launch history.",style=MaterialTheme.typography.bodySmall)
-                        ToggleCard("Browse wallpapers after setup","Optional; keep the current wallpaper until you apply a new one.",browseWallpapers){browseWallpapers=it}
-                        ToggleCard("Open Android default launcher settings","Optional; Android asks you to confirm the default home. If selected, browse wallpapers afterward from settings.",chooseDefault){chooseDefault=it;if(it)browseWallpapers=false}
+                        ToggleCard("Browse wallpapers after setup","Optional; browse after finishing without changing the default launcher, or open Wallpapers from settings later.",browseWallpapers){browseWallpapers=it}
+                        InfoCard("Default launcher",if(isDefaultLauncher)"GoreeCloud Launcher is already your default home." else "Set GoreeCloud Launcher as your default home to open it whenever you use Android’s Home gesture or button. Android asks you to confirm. You can also keep your current launcher.")
                     }
                 }
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-            if(step>0)OutlinedButton(onClick={step--}){Text("Back")}
-            Button(onClick={if(step==steps.lastIndex)onFinish(options,browseWallpapers&&!chooseDefault,chooseDefault)else step++},modifier=Modifier.weight(1f)){Text(if(step==steps.lastIndex)"Finish setup" else if(step==0)"Get started" else "Continue")}
+        if(step==steps.lastIndex){
+            Column(Modifier.fillMaxWidth().padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                if(!isDefaultLauncher){
+                    Button(onClick={onFinish(options,false,true)},modifier=Modifier.fillMaxWidth()){Text("Set as default launcher")}
+                    OutlinedButton(onClick={onFinish(options,browseWallpapers,false)},modifier=Modifier.fillMaxWidth()){Text("Finish setup without changing default")}
+                }else{
+                    Button(onClick={onFinish(options,browseWallpapers,false)},modifier=Modifier.fillMaxWidth()){Text("Finish setup")}
+                }
+                TextButton(onClick={step--},modifier=Modifier.align(Alignment.CenterHorizontally)){Text("Back")}
+            }
+        }else{
+            Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                if(step>0)OutlinedButton(onClick={step--}){Text("Back")}
+                Button(onClick={step++},modifier=Modifier.weight(1f)){Text(if(step==0)"Get started" else "Continue")}
+            }
         }
     }
     if(confirmSkip)AlertDialog(onDismissRequest={confirmSkip=false},title={Text("Skip setup?")},text={Text("Your current settings stay unchanged. On a new installation the recommended defaults are used. You can reopen Setup Wizard in Launcher Settings.")},confirmButton={TextButton(onClick=onSkip){Text("Skip")}},dismissButton={TextButton(onClick={confirmSkip=false}){Text("Keep setting up")}})

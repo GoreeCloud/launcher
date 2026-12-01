@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.10.0
+## Development preview 0.10.1
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -38,7 +38,7 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - App discovery and drawable lookup run on a cancellable background coroutine, with retained app list during refresh and a retry state if discovery fails. No new Android permissions.
 
 - First-launch Setup Wizard: eight steps (welcome, home grid, home app selection, appearance, drawer, gestures, tips, review), with a recommended-settings shortcut, live draft previews, Back/Continue and explicit Skip/Finish. First-launch shortcut seeding waits until completion or skip; the selected column count determines the initial ten/twelve (or other two-row count) when enough apps are available. Existing shortcuts, page counts and widgets remain intact when reopening setup. Settings changes take effect only on Finish; Manual mode clears local launch history.
-- Setup options include independent home/drawer grid densities, dock, private manual/recent/frequent modes, dark/light drawer, icon size and shape, app labels, categories, search and gestures. Optional handoffs to the built-in wallpaper picker or Android default-home chooser require separate explicit system/user confirmation; neither is applied automatically. No new permissions.
+- Setup options include independent home/drawer grid densities, dock, private manual/recent/frequent modes, dark/light drawer, icon size and shape, app labels, categories, search and gestures. The final setup screen offers a prominent Set as default launcher button and a separate Finish setup without changing default action. Setup preferences save first; Android confirms the HOME role (Android 10+) or opens system home settings on older devices or if the role request fails. If already default, only Finish setup is shown. Wallpaper browsing remains optional and neither wallpaper nor default launcher is changed automatically. No new permissions.
 - Getting started in Launcher Settings reopens Setup Wizard and a standalone Tips page. Gesture practice uses a harmless in-app surface and accessible alternative buttons, and does not change the real home screen. Existing users who completed the old onboarding are not forced through setup again.
 
 ## Build and use
