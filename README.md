@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.10.2
+## Development preview 0.11.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -42,6 +42,9 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Getting started in Launcher Settings reopens Setup Wizard and a standalone Tips page. Gesture practice uses a harmless in-app surface and accessible alternative buttons, and does not change the real home screen. Existing users who completed the old onboarding are not forced through setup again.
 
 - White Android status-bar text/icons on wallpaper-backed home and Home Editor in either drawer theme; opaque drawer, settings, setup, tips and wallpaper picker follow the selected light/dark theme. No wallpaper sampling or new permissions.
+
+- Compact Home Editor action dock and miniature app docks use a shared translucent, rim-highlighted frosted-glass treatment (simulated, not real wallpaper blur). App shortcuts now open an anchored, animated, grouped menu with vector glyphs, clear app header and scrollable 48 dp action rows.
+- Drawer opens with a 280 ms upward slide/fade and closes with a 220 ms downward transition. Home pages retain horizontal pager physics and add a subtle, bounded scroll-linked scale/fade; editing and Android reduced-motion setting disable page transforms. The shared dock and indicators stay fixed.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:

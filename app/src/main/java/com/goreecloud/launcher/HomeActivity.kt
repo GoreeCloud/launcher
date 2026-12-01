@@ -24,6 +24,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -610,6 +619,7 @@ class HomeActivity : ComponentActivity() {
                     else if(vertical&&dy > threshold)gesture(down)
                 }
             }else Modifier
+            val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val opaqueScreen=drawer||settingsOpen||wallpapersOpen||onboarding||tipsOpen
             // "Light status bar" is Android's flag for dark foreground icons.
             // The home screen and Home Editor show wallpaper, regardless of drawer theme.
@@ -754,10 +764,12 @@ class HomeActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.height(12.dp))
-                                        Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha=.16f),RoundedCornerShape(14.dp)).padding(6.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                            repeat(5){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
-                                                Box(Modifier.weight(1f).aspectRatio(1f),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap,null,Modifier.fillMaxSize(.82f))}
+                                        if(showDock){
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(Modifier.fillMaxWidth().frostedGlass(16.dp).height(LauncherPresentation.PREVIEW_DOCK_DP.dp).padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                                                repeat(5){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
+                                                    Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap,null,Modifier.size(23.dp))}
+                                                }
                                             }
                                         }
                                         Text("Page ${index+1} of $count",color=Color.White.copy(alpha=.8f),fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
@@ -765,17 +777,24 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Box(Modifier.fillMaxWidth().padding(bottom=12.dp),contentAlignment=Alignment.Center){
-                            FilledTonalIconButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.size(54.dp).semantics{contentDescription="Add page"}){Glyph("plus",scheme.onSurface)}
+                        Box(Modifier.fillMaxWidth().padding(bottom=6.dp),contentAlignment=Alignment.Center){
+                            FilledTonalIconButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.size(48.dp).semantics{contentDescription="Add page"},colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=Color.White.copy(alpha=.18f),contentColor=Color.White)){Glyph("plus",Color.White)}
                         }
-                        Surface(shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh){
-                            Row(Modifier.fillMaxWidth().padding(vertical=12.dp,horizontal=4.dp),horizontalArrangement=Arrangement.SpaceEvenly){
-                                EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
-                                EditorAction("Launcher Settings","settings",Modifier.weight(1f)){dialog="settings"}
-                                EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
+                        Row(Modifier.fillMaxWidth().frostedGlass(24.dp).padding(vertical=3.dp,horizontal=4.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                            EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
+                            EditorAction("Launcher Settings","settings",Modifier.weight(1f)){dialog="settings"}
+                            EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
+                        }
+                    } else {
+                        AnimatedContent(targetState=drawer,modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
+                            if(targetState){
+                                (slideInVertically(tween(LauncherPresentation.DRAWER_ENTER_MS,easing=FastOutSlowInEasing)){it/3}+fadeIn(tween(200))) togetherWith fadeOut(tween(160))
+                            }else{
+                                fadeIn(tween(LauncherPresentation.DRAWER_EXIT_MS)) togetherWith (slideOutVertically(tween(LauncherPresentation.DRAWER_EXIT_MS,easing=FastOutSlowInEasing)){it/3}+fadeOut(tween(180)))
                             }
-                        }
-                    } else if(drawer) {
+                        },label="Home and drawer"){showDrawer->
+                        Column(Modifier.fillMaxSize()){
+                        if(showDrawer){
                         val drawerState=rememberLazyGridState()
                         val dismissSwipe=Modifier.pointerInput(drawerState){
                             awaitEachGesture{
@@ -831,9 +850,14 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().then(swipeModifier),userScrollEnabled=!editing) { index ->
+                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().then(swipeModifier),userScrollEnabled=!editing&&!drawer) { index ->
                             val tiles=displayedTiles(index,columns)
-                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                            BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
+                                val offset=(pager.currentPage-index)+pager.currentPageOffsetFraction
+                                val scale=LauncherPresentation.pageScale(offset,reducedMotion||editing)
+                                scaleX=scale;scaleY=scale
+                                alpha=LauncherPresentation.pageAlpha(offset,reducedMotion||editing)
+                            }) {
                                 val cellWidth=with(LocalDensity.current){(maxWidth/columns).toPx()}
                                 val workspaceWidth=with(LocalDensity.current){maxWidth.toPx()}
                                 val availableHeight=maxHeight
@@ -911,10 +935,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            val dockShape=RoundedCornerShape(30.dp)
-                            Row(Modifier.fillMaxWidth().then(swipeModifier).clip(dockShape)
-                                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.25f),Color(getColor(R.color.gc_dark_surface)).copy(alpha=.38f))))
-                                .border(1.dp,Color.White.copy(alpha=.28f),dockShape).padding(horizontal=8.dp,vertical=5.dp),
+                            Row(Modifier.fillMaxWidth().then(swipeModifier).frostedGlass(30.dp).padding(horizontal=8.dp,vertical=5.dp),
                                 horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
                                 val dockItems=list("dock")
                                 repeat(5){slot->
@@ -926,6 +947,9 @@ class HomeActivity : ComponentActivity() {
                                     }else Spacer(Modifier.weight(1f).height(68.dp))
                                 }
                             }
+                        }
+                        }
+                        }
                         }
                     }
                 }
@@ -971,7 +995,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.10.2 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1076,10 +1100,18 @@ class HomeActivity : ComponentActivity() {
             Text("Recommendations fill two rows: 10 apps with five columns, 12 with six. Directly editing recommended shortcuts switches to Manual and keeps the visible layout. Choosing Manual in settings restores the saved manual shortcuts and clears launch history.",style=MaterialTheme.typography.bodySmall)
         }},confirmButton={TextButton(onClick={save(mode)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Not now")}})
     }
+    /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
+    private fun Modifier.frostedGlass(radius:Dp):Modifier {
+        val shape=RoundedCornerShape(radius)
+        return clip(shape).background(Brush.verticalGradient(listOf(
+            Color.White.copy(alpha=.25f),Color.White.copy(alpha=.10f),
+            Color(getColor(R.color.gc_dark_surface)).copy(alpha=.52f))))
+            .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.48f),Color.White.copy(alpha=.12f))),shape)
+    }
     @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
-        Column(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick=action).padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.13f)){Box(Modifier.size(46.dp),contentAlignment=Alignment.Center){Glyph(kind,MaterialTheme.colorScheme.primary)}}
-            Text(label,style=MaterialTheme.typography.labelMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Box(Modifier.size(LauncherPresentation.EDITOR_DOCK_ICON_DP.dp).frostedGlass(12.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
+            Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
     @Composable private fun GlyphButton(label:String,kind:String,action:()->Unit){
@@ -1099,6 +1131,12 @@ class HomeActivity : ComponentActivity() {
                     "search"->{moveTo(17f,10f);arcTo(7f,7f,0f,true,true,3f,10f);arcTo(7f,7f,0f,true,true,17f,10f);moveTo(15f,15f);lineTo(21f,21f)}
                     "settings"->{moveTo(4f,6f);lineTo(20f,6f);moveTo(8f,3f);lineTo(8f,9f);moveTo(4f,12f);lineTo(20f,12f);moveTo(16f,9f);lineTo(16f,15f);moveTo(4f,18f);lineTo(20f,18f);moveTo(11f,15f);lineTo(11f,21f)}
                     "close"->{moveTo(6f,6f);lineTo(18f,18f);moveTo(18f,6f);lineTo(6f,18f)}
+                    "minus"->{moveTo(5f,12f);lineTo(19f,12f)}
+                    "pin"->{moveTo(9f,3f);lineTo(15f,3f);lineTo(15f,9f);lineTo(19f,13f);lineTo(5f,13f);lineTo(9f,9f);close();moveTo(12f,13f);lineTo(12f,21f)}
+                    "move"->{moveTo(3f,12f);lineTo(21f,12f);moveTo(7f,8f);lineTo(3f,12f);lineTo(7f,16f);moveTo(17f,8f);lineTo(21f,12f);lineTo(17f,16f)}
+                    "edit"->{moveTo(4f,16f);lineTo(16f,4f);lineTo(20f,8f);lineTo(8f,20f);lineTo(4f,20f);close();moveTo(13f,7f);lineTo(17f,11f)}
+                    "eye-off"->{moveTo(3f,3f);lineTo(21f,21f);moveTo(3f,12f);curveTo(7f,5f,17f,5f,21f,12f);curveTo(20f,14f,19f,15f,17f,16f);moveTo(13f,19f);curveTo(8f,19f,5f,16f,3f,12f)}
+                    "info"->{moveTo(12f,3f);arcTo(9f,9f,0f,true,true,12f,21f);arcTo(9f,9f,0f,true,true,12f,3f);moveTo(12f,10f);lineTo(12f,17f);moveTo(12f,7f);lineTo(12.1f,7f)}
                     else->{moveTo(15f,5f);lineTo(8f,12f);lineTo(15f,19f)}
                 }
             }
@@ -1116,20 +1154,30 @@ class HomeActivity : ComponentActivity() {
             }
         }}
         Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=true)){
-            Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,tonalElevation=4.dp,shadowElevation=14.dp,modifier=Modifier.widthIn(max=300.dp).padding(6.dp)){
-                Column(Modifier.padding(12.dp)){
-                    Row(Modifier.fillMaxWidth().padding(4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
-                        if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-                        Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+            val scheme=MaterialTheme.colorScheme
+            val progress=remember{Animatable(0f)}
+            LaunchedEffect(Unit){progress.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
+            val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-48).coerceIn(180,460).dp
+            val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
+            Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
+                modifier=Modifier.widthIn(max=304.dp).width(304.dp).padding(6.dp).graphicsLayer{
+                    alpha=progress.value;scaleX=.96f+.04f*progress.value;scaleY=scaleX
+                }.border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
+                LazyColumn(Modifier.heightIn(max=maxMenuHeight),contentPadding=PaddingValues(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    item{
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                            val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
+                            if(bitmap!=null)Image(bitmap,null,Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+                            Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
+                            GlyphButton("Close app shortcuts","close",close)
+                        }
                     }
-                    HorizontalDivider(Modifier.padding(vertical=6.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.10f))
-                    LazyColumn(Modifier.heightIn(max=360.dp)){
-                        items(options.size){i->
-                            val (name,action)=options[i]
-                            val glyph=when{ name.startsWith("Remove")->"−";name.startsWith("Pin")->"+";name.startsWith("Move")->"↔";name.startsWith("Hide")->"◉";name.startsWith("Personalize")->"✎";else->"ⓘ" }
-                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick=action).padding(horizontal=8.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Box(Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha=.12f)),contentAlignment=Alignment.Center){Text(glyph,color=MaterialTheme.colorScheme.primary,fontSize=18.sp)}
+                    groups.forEach{(section,actions)->
+                        item{Text(section,style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(start=10.dp,top=6.dp,bottom=2.dp))}
+                        items(actions.size){i->
+                            val (name,action)=actions[i]
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick=action).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(scheme.primary.copy(alpha=.10f)),contentAlignment=Alignment.Center){Glyph(LauncherPresentation.menuGlyph(name),scheme.primary)}
                                 Text(name,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
                             }
                         }
