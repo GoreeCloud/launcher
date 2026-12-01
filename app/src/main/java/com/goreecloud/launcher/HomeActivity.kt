@@ -72,6 +72,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.IntOffset
@@ -563,6 +568,9 @@ class HomeActivity : ComponentActivity() {
                 if(widgetId(page,slot)!=id||id<0)return
                 widgetTarget=WidgetTarget(page,slot,id);widgetReturn="widgetOptions";dialog="widgetOptions"
             }
+            var searchOverlay by remember { mutableStateOf<String?>(null) }
+            val searchMode=SearchPresentation.mode(prefs.getString("search_mode",null))
+            val homeSearchPosition=SearchPresentation.position(prefs.getString("home_search_position",null))
             var query by remember { mutableStateOf("") }
             var drawerCategory by remember { mutableStateOf<String?>(null) }
             var favoritesOnly by remember { mutableStateOf(false) }
@@ -591,10 +599,17 @@ class HomeActivity : ComponentActivity() {
             val rtl=layoutDirection==androidx.compose.ui.unit.LayoutDirection.Rtl
             val focusRequester=remember { FocusRequester() }
             val keyboard=LocalSoftwareKeyboardController.current
+            fun openUniversalSearch(){
+                if(SearchPresentation.overlay(searchMode)){
+                    closeDrawer();searchOverlay=searchMode
+                }else{
+                    drawer=true;temporarySearch=true;focusSearch=true
+                }
+            }
             fun gesture(action:String) {
                 when(action) {
                     "drawer" -> drawer=true
-                    "search" -> {drawer=true;temporarySearch=true;focusSearch=true}
+                    "search" -> openUniversalSearch()
                     "edit" -> openEditor()
                     "settings" -> dialog="settings"
                 }
@@ -603,7 +618,7 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down","none").orEmpty()
             val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
             BackHandler(!onboarding&&!tipsOpen&&(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
                 when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
@@ -710,7 +725,9 @@ class HomeActivity : ComponentActivity() {
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
                             SettingGroup("Universal Search",listOf(
-                                item("Open Universal Search","Apps, offline calculations and device settings"){settingsOpen=false;drawer=true;temporarySearch=true;focusSearch=true},
+                                item("Open Universal Search","Apps, offline calculations and device settings"){settingsOpen=false;openUniversalSearch()},
+                                item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
+                                item("Home search bar",SearchPresentation.positions.getValue(homeSearchPosition)){dialog="homeSearchPosition"},
                                 item("Activation methods","Assign Universal Search to a home gesture"){dialog="gestures"},
                                 item("Search privacy","Local processing · hidden apps excluded · no query history"){dialog="searchPrivacy"})),
                             SettingGroup("Appearance",listOf(
@@ -838,7 +855,10 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
-                            GlyphButton("Search","search"){temporarySearch=!showSearch;if(!temporarySearch){prefs.edit{putBoolean("drawer_search",false)};query="";keyboard?.hide();revision++}else focusSearch=true}
+                            GlyphButton("Search","search"){
+                                if(SearchPresentation.overlay(searchMode))openUniversalSearch()
+                                else{temporarySearch=!showSearch;if(!temporarySearch){prefs.edit{putBoolean("drawer_search",false)};query="";keyboard?.hide();revision++}else focusSearch=true}
+                            }
                             GlyphButton("Settings","settings"){dialog="settings"}
                         }
                         if(showSearch){
@@ -869,33 +889,8 @@ class HomeActivity : ComponentActivity() {
                         val calculation=remember(searchQuery){UniversalSearch.calculate(searchQuery)}
                         val quickActions=remember(searchQuery){UniversalSearch.matchingActions(searchQuery)}
                         if(searchQuery.isNotBlank()){
-                            if(calculation!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
-                                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f)){
-                                        Text("Instant result · Calculator",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                                        Text(calculation,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                    }
-                                    TextButton(onClick={
-                                        getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Calculation",calculation));toast("Result copied")
-                                    }){Text("Copy")}
-                                }
-                            }
-                            if(quickActions.isNotEmpty()){
-                                Text("Device actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp))
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    quickActions.forEach{action->AssistChip(onClick={
-                                        val destination=when(action.key){
-                                            "wifi"->Settings.ACTION_WIFI_SETTINGS
-                                            "bluetooth"->Settings.ACTION_BLUETOOTH_SETTINGS
-                                            "display"->Settings.ACTION_DISPLAY_SETTINGS
-                                            "battery"->Settings.ACTION_BATTERY_SAVER_SETTINGS
-                                            "storage"->Settings.ACTION_INTERNAL_STORAGE_SETTINGS
-                                            else->null
-                                        }
-                                        if(action.key=="launcher"){closeDrawer();keyboard?.hide();settingsOpen=true}
-                                        else if(destination!=null)runCatching{startActivity(Intent(destination));closeDrawer();keyboard?.hide()}.onFailure{toast("Settings screen unavailable")}
-                                    },label={Text(action.title)},leadingIcon={Glyph("settings",scheme.onSurfaceVariant)})}
-                                }
+                            SearchExtras(calculation,quickActions){action->
+                                performSearchAction(action,{closeDrawer();keyboard?.hide()},{settingsOpen=true})
                             }
                             if(matches.isNotEmpty())Text("Applications · ${matches.size}",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(vertical=6.dp))
                         }
@@ -920,6 +915,7 @@ class HomeActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.height(4.dp))
                         }
+                        if(!editing&&homeSearchPosition=="top")HomeSearchBar{openUniversalSearch()}
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing&&!drawer) { index ->
                             val tiles=displayedTiles(index,columns)
                             BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
@@ -989,6 +985,7 @@ class HomeActivity : ComponentActivity() {
                                 repeat(count){dot->Box(Modifier.width(if(dot==page)15.dp else 5.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha=if(dot==page).98f else .46f)))}
                             }
                         }
+                        if(!editing&&homeSearchPosition=="bottom")HomeSearchBar{openUniversalSearch()}
                         if(showDock) {
                             Row(Modifier.fillMaxWidth().then(swipeModifier).frostedGlass(30.dp).padding(horizontal=8.dp,vertical=5.dp),
                                 horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
@@ -1009,7 +1006,18 @@ class HomeActivity : ComponentActivity() {
                     }
                 }
             }
+            searchOverlay?.let{mode->
+                key(mode){
+                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},
+                        onLaunch={appKey->searchOverlay=null;launchApp(appKey)},
+                        onAction={action->performSearchAction(action,{searchOverlay=null},{settingsOpen=true})})
+                }
+            }
             when(dialog) {
+                "searchMode" -> Menu("Search presentation",{dialog="settings"},SearchPresentation.modes.map{(value,label)->
+                    (label+if(value==searchMode)" (selected)" else "") to {prefs.edit{putString("search_mode",value)};revision++;dialog="settings"}})
+                "homeSearchPosition" -> Menu("Home search bar",{dialog="settings"},SearchPresentation.positions.map{(value,label)->
+                    (label+if(value==homeSearchPosition)" (selected)" else "") to {prefs.edit{putString("home_search_position",value)};revision++;dialog="settings"}})
                 "deletePage" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
                     confirmButton={TextButton(onClick={if(deleteTarget in 0 until pages()&&deletePage(deleteTarget)){overviewStart=deleteTarget.coerceAtMost(pages()-1);overview=false;requestedPage=overviewStart};dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true);if(mode=="manual")remove("local_launch_history")};revision++;dialog="settings"})
@@ -1051,7 +1059,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.12.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1194,6 +1202,107 @@ class HomeActivity : ComponentActivity() {
             }
             Text("Recommendations fill two rows: 10 apps with five columns, 12 with six. Directly editing recommended shortcuts switches to Manual and keeps the visible layout. Choosing Manual in settings restores the saved manual shortcuts and clears launch history.",style=MaterialTheme.typography.bodySmall)
         }},confirmButton={TextButton(onClick={save(mode)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Not now")}})
+    }
+    private fun performSearchAction(action:UniversalSearch.Action,close:()->Unit,openSettings:()->Unit){
+        val destination=when(action.key){
+            "wifi"->Settings.ACTION_WIFI_SETTINGS
+            "bluetooth"->Settings.ACTION_BLUETOOTH_SETTINGS
+            "display"->Settings.ACTION_DISPLAY_SETTINGS
+            "battery"->Settings.ACTION_BATTERY_SAVER_SETTINGS
+            "storage"->Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+            else->null
+        }
+        if(action.key=="launcher"){close();openSettings()}
+        else if(destination!=null)runCatching{startActivity(Intent(destination));close()}.onFailure{toast("Settings screen unavailable")}
+    }
+    @Composable private fun SearchExtras(calculation:String?,quickActions:List<UniversalSearch.Action>,onAction:(UniversalSearch.Action)->Unit){
+        val scheme=MaterialTheme.colorScheme
+        if(calculation!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
+            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("Instant result · Calculator",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                    Text(calculation,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                }
+                TextButton(onClick={
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Calculation",calculation));toast("Result copied")
+                }){Text("Copy")}
+            }
+        }
+        if(quickActions.isNotEmpty()){
+            Text("Device actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                quickActions.forEach{action->AssistChip(onClick={onAction(action)},label={Text(action.title)},leadingIcon={Glyph("settings",scheme.onSurfaceVariant)})}
+            }
+        }
+    }
+    @Composable private fun HomeSearchBar(open:()->Unit){
+        Row(Modifier.fillMaxWidth().padding(vertical=4.dp).frostedGlass(28.dp).heightIn(min=48.dp)
+            .clickable(onClick=open).semantics{contentDescription="Open home search"}.padding(horizontal=16.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Glyph("search",Color.White)
+            Text("Search apps and actions",color=Color.White,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+    @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
+        val scheme=MaterialTheme.colorScheme
+        // No saveable state: a closed search or a recreated activity starts with a fresh query.
+        var query by remember{mutableStateOf("")}
+        val focus=remember{FocusRequester()}
+        val keyboard=LocalSoftwareKeyboardController.current
+        val visible=remember(allApps,hidden){allApps.filter{it.key !in hidden}}
+        val matched=remember(query,visible,hidden){
+            val byKey=visible.associateBy{it.key}
+            UniversalSearch.rank(query,visible.map{UniversalSearch.App(it.key,it.label,it.originalLabel)},hidden).mapNotNull{byKey[it]}
+        }
+        val calculation=remember(query){UniversalSearch.calculate(query)}
+        val actions=remember(query){UniversalSearch.matchingActions(query)}
+        val immersive=mode=="immersive"
+        val dismiss={keyboard?.hide();close()}
+        Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
+            Surface(modifier=if(immersive)Modifier.fillMaxSize() else Modifier.fillMaxWidth(.92f).widthIn(max=560.dp).fillMaxHeight(.82f),
+                shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
+                Column(Modifier.fillMaxSize().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Universal Search",style=MaterialTheme.typography.titleLarge)
+                            Text(if(immersive)"Immersive · On-device" else "Windowed · On-device",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                        }
+                        GlyphButton("Close Universal Search","close",dismiss)
+                    }
+                    Surface(shape=RoundedCornerShape(24.dp),color=scheme.surfaceContainerHigh){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                            Glyph("search",scheme.onSurfaceVariant)
+                            TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                                placeholder={Text("Search apps and actions")},singleLine=true,
+                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                                keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
+                                colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
+                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
+                        }
+                    }
+                    LaunchedEffect(Unit){focus.requestFocus();keyboard?.show()}
+                    // One scroll container: large fonts or keyboard cannot strand result cards.
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
+                        if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+                        else if(appsLoadFailed)item{TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}}
+                        if(matched.isNotEmpty())item{Text(if(query.isBlank())"Applications" else "Applications · ${matched.size}",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)}
+                        if(matched.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading)item{Text("No matching results",Modifier.padding(12.dp))}
+                        items(matched.size,key={matched[it].key}){i->
+                            val a=matched[i]
+                            val image=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
+                            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clip(RoundedCornerShape(16.dp)).clickable{
+                                if(a.key !in hidden){keyboard?.hide();onLaunch(a.key)}
+                            }.padding(horizontal=8.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                if(image!=null)Image(image,null,Modifier.size(40.dp))else Glyph("category",scheme.onSurface)
+                                Column(Modifier.weight(1f)){Text(a.label,style=MaterialTheme.typography.bodyLarge,maxLines=2,overflow=TextOverflow.Ellipsis);Text(a.category,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
+                                Glyph("forward",scheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
