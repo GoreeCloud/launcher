@@ -4,6 +4,7 @@ Does not change default home, wallpaper, or launch third-party apps.
 """
 import argparse
 import re
+import shlex
 import subprocess
 import time
 import uuid
@@ -20,22 +21,23 @@ def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
-def tree():
+def tree(all_packages=False):
     try:
         run("shell","uiautomator","dump",remote)
-        return [n for n in ET.fromstring(run("exec-out","cat",remote)).iter("node") if n.get("package")==PKG]
+        return [n for n in ET.fromstring(run("exec-out","cat",remote)).iter("node") if all_packages or n.get("package")==PKG]
     finally:
         run("shell","rm","-f",remote)
-def wait_for(label,key="text",timeout=25):
+def wait_for(label,key="text",timeout=25,all_packages=False):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
         try:
-            for n in tree():
+            for n in tree(all_packages):
                 if n.get(key)==label:
                     return n
         except (subprocess.SubprocessError,ET.ParseError):
             pass
         time.sleep(.35)
+    print("Visible launcher labels:",[(n.get("text"),n.get("content-desc"),n.get("long-clickable")) for n in tree() if n.get("text") or n.get("content-desc")][:40],flush=True)
     raise AssertionError("Missing "+label)
 def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
@@ -103,13 +105,9 @@ print("PASS explicit edit mode; preview, Done and Back return to clean home",flu
 swipe_workspace("up")
 wait_for("All apps")
 wait_for("Sort","content-desc")
-deadline=time.monotonic()+20
-while time.monotonic()<deadline:
-    candidates=[n for n in tree() if n.get("long-clickable")=="true" and n.get("content-desc")]
-    if candidates: break
-    time.sleep(.5)
-assert candidates,"No long-press app targets"
-x,y=center(candidates[0])
+# Use a known installed fixture, not a system app or a long-clickable flag.
+fixture=wait_for("AAA Launcher QA","content-desc",timeout=40)
+x,y=center(fixture)
 touch("swipe",x,y,x,y,800)
 wait_for("App shortcuts")
 tap("Close app shortcuts","content-desc")
@@ -117,21 +115,43 @@ wait_for("All apps")
 print("PASS drawer app context menu",flush=True)
 tap("Search","content-desc")
 wait_for("Universal Search")
-touch("text","2+3*4")
+touch("text",shlex.quote("2+3*4"))
 wait_for("Instant result · Calculator")
 wait_for("14")
 tap("Clear search","content-desc")
 touch("text","wifi")
 wait_for("Wi-Fi settings")
 tap("Clear search","content-desc")
-touch("keyevent","KEYCODE_BACK")
+tap("Search","content-desc")
 print("PASS local calculator and allowlisted device search",flush=True)
-touch("keyevent","KEYCODE_BACK")
+if not any(n.get("content-desc")=="Page 1 of 2" for n in tree()):
+    touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
 swipe_workspace("up")
 title=wait_for("All apps")
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")
+# Bind only on a disposable emulator. Android's official binding confirmation
+# remains in the app; the shell grant is scoped to the QA runner.
+run("shell","appwidget","grantbind","--package",PKG,"--user","0")
+open_editor()
+tap("Widgets")
+tap("AAA Launcher QA Widget")
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+x,y=center(widget)
+touch("swipe",x,y,x,y,900)
+wait_for("Widget options")
+tap("Remove widget")
+wait_for("Remove widget?")
+tap("Cancel")
+wait_for("Widget options")
+assert any(n.get("text")=="QA widget hold target" for n in tree(True)), "Cancel unexpectedly removed widget"
+tap("Remove widget")
+wait_for("Remove widget?")
+tap("Remove")
+wait_for("Page 1 of 2","content-desc")
+assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
 assert home()==original,"Default launcher changed"
+print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
