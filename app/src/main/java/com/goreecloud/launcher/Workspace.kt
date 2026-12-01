@@ -3,7 +3,7 @@ package com.goreecloud.launcher
 /** Ordered workspace model; page zero retains the 0.1 preference key. */
 internal object Workspace {
     const val MAX_PAGES = 8
-    const val MAX_TILES = 40
+    const val MAX_TILES = 49
     fun pageKey(page: Int): String = if (page == 0) "home" else "home_page_$page"
     fun decode(value: String): List<String> = value.lineSequence().filter { it.isNotBlank() }.distinct().take(MAX_TILES).toList()
     fun toggle(items: List<String>, key: String, capacity: Int): List<String> =

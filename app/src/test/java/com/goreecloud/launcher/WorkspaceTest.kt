@@ -14,7 +14,7 @@ class WorkspaceTest {
     }
     @Test fun invalidMoveIsUnchanged() { assertEquals(listOf("a"), Workspace.move(listOf("a"),0,9)) }
     @Test fun transferIsLossless() {
-        val source=listOf("a","b"); val full=(1..40).map { "app$it" }
+        val source=listOf("a","b"); val full=(1..Workspace.MAX_TILES).map { "app$it" }
         assertEquals(source to full, Workspace.transfer(source,full,"a"))
         assertEquals(listOf("b") to listOf("a"), Workspace.transfer(source, listOf("a"),"a"))
         assertEquals(listOf("b") to listOf("c","a"), Workspace.transfer(source,listOf("c"),"a"))

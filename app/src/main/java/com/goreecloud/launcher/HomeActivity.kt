@@ -283,27 +283,51 @@ class HomeActivity : ComponentActivity() {
     private fun list(key: String): List<String> = if(key=="favorites")DrawerOrganization.favorites(prefs.getString(key,"").orEmpty()) else if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
         else Workspace.decode(prefs.getString(key,"").orEmpty())
     private fun put(key: String, items: List<String>) { prefs.edit { putString(key,items.joinToString("\n")) }; revision++ }
-    private fun pages() = prefs.getInt("page_count",1).coerceIn(1,Workspace.MAX_PAGES)
+    private fun pages() = HomeDefaults.pageCount(prefs.all)
     private fun homeMode()=prefs.getString("home_mode","manual").orEmpty()
-    private fun rankedHome(rows:Int):List<String>{
+    private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
+    private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
+    private fun rankedHome(columns:Int):List<String>{
         val eligible=apps.map{it.key}.filterNot{it in list("dock")||it in list("hidden")}
         val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
-        return UsageRank.rank(eligible,records,homeMode()).take(HomeDefaults.homeCount(rows))
+        return UsageRank.rank(eligible,records,homeMode()).take(HomeDefaults.homeCount(columns))
     }
-    private fun displayedTiles(page:Int,rows:Int):List<String> {
+    private fun displayedTiles(page:Int,columns:Int):List<String> {
         val manual=list(Workspace.pageKey(page))
         if(page!=0||homeMode()=="manual")return manual
-        // Preserve folders and explicitly pinned items in storage. Recommendations are a display layer.
-        return (rankedHome(rows)+manual.filter{it.startsWith("folder:")}).distinct()
+        // The saved manual layout remains available until explicitly editing the displayed recommendations.
+        // During a refresh do not turn a temporarily empty catalog into lost shortcuts.
+        if(apps.isEmpty()&&appsLoading)return manual
+        return (rankedHome(columns)+manual.filter{it.startsWith("folder:")}).distinct().take(Workspace.MAX_TILES)
+    }
+    private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
+    private fun autoPage(page:Int)=page==0&&homeMode()!="manual"
+    private fun finishManualEdit(editor:SharedPreferences.Editor,page:Int,tiles:List<String>) {
+        editor.putString(Workspace.pageKey(page),tiles.joinToString("\n"))
+        if(autoPage(page)){
+            editor.putString("home_mode","manual").remove("local_launch_history")
+        }
+    }
+    private fun editPage(page:Int,tiles:List<String>){
+        val automatic=autoPage(page)
+        val editor=prefs.edit();finishManualEdit(editor,page,tiles);editor.apply();revision++
+        if(automatic)toast("Home app selection is now Manual")
+    }
+    private fun togglePage(page:Int,item:String){
+        val old=pageTiles(page);val next=Workspace.toggle(old,item,homeCapacity())
+        if(next==old)toast("Page is full; add another home screen") else editPage(page,next)
     }
     private fun changePageOrder(order:List<Int>):Boolean {
         if(prefs.getInt("pending_widget",-1)>=0){toast("Finish or cancel the pending widget first");return false}
-        val source=prefs.all
+        val automatic=autoPage(0)&&order.firstOrNull()!=0
+        val source=if(automatic)prefs.all.toMutableMap().apply{put("home",pageTiles(0).joinToString("\n"))}else prefs.all
         val mapped=PageOrder.remap(source,order)
         val editor=prefs.edit()
         (0 until Workspace.MAX_PAGES).flatMap(PageOrder::keys).forEach{editor.remove(it)}
         for((key,value)in mapped)when(value){is String->editor.putString(key,value);is Int->editor.putInt(key,value);is Boolean->editor.putBoolean(key,value)}
+        if(automatic)editor.putString("home_mode","manual").remove("local_launch_history")
         if(!editor.commit()){toast("Could not save page order");return false}
+        if(automatic)toast("Page order changed; home app selection is now Manual")
         revision++;return true
     }
     private fun deletePage(index:Int):Boolean {
@@ -329,11 +353,16 @@ class HomeActivity : ComponentActivity() {
             val ordered=listOfNotNull(resolved)+packages
             ordered.firstNotNullOfOrNull{pkg->apps.firstOrNull{it.key.substringBefore('/')==pkg&&it.key !in hidden}?.key}
         }
-        val (dock,home)=HomeDefaults.select(candidates,apps.map{it.key},hidden,rows)
+        val (dock,home)=HomeDefaults.select(candidates,apps.map{it.key},hidden,columns)
+        val firstSeed=!prefs.getBoolean("seeded",false)
+        val snapshot=prefs.all
+        val pageSeed=HomeDefaults.seedPages(snapshot,home)
         prefs.edit {
-            putString("dock",dock.joinToString("\n"));putString("home",home.joinToString("\n"))
-            putInt("rows",rows);putInt("columns",columns);putBoolean("seeded",true);putBoolean("show_dock",true)
-            putString("swipe_up","drawer")
+            putString("dock",dock.joinToString("\n"))
+            for((key,value)in pageSeed)when(value){is String->putString(key,value);is Int->putInt(key,value)}
+            putInt("rows",rows);putInt("columns",columns);putBoolean("seeded",true)
+            if(firstSeed&&!snapshot.containsKey("show_dock"))putBoolean("show_dock",true)
+            if(firstSeed&&!snapshot.containsKey("swipe_up"))putString("swipe_up","drawer")
         }
         revision++
         if(dock.size<5)toast("Some dock app types are unavailable; pin a replacement from the drawer")
@@ -378,21 +407,31 @@ class HomeActivity : ComponentActivity() {
         if (next == old) toast("No more slots available") else put(key,next)
     }
     private fun newFolder(page: Int, name: String, members: List<String>) {
-        val key=Workspace.pageKey(page); val old=list(key)
-        if (old.size >= Workspace.MAX_TILES) { toast("Page is full"); return }
+        val old=pageTiles(page)
+        if (old.size >= homeCapacity()) { toast("Page is full"); return }
         val id="folder:"+UUID.randomUUID()
-        prefs.edit { putString("name_$id",name.trim().take(40)).putString("members_$id",members.distinct().take(40).joinToString("\n"))
-            .putString(key,(old+id).joinToString("\n")) }; revision++
+        val automatic=autoPage(page)
+        val editor=prefs.edit().putString("name_$id",name.trim().take(40)).putString("members_$id",members.distinct().take(40).joinToString("\n"))
+        finishManualEdit(editor,page,old+id);editor.apply();revision++
+        if(automatic)toast("Home app selection is now Manual")
     }
     private fun removeFolder(page: Int, id: String) {
-        prefs.edit { remove("name_$id").remove("members_$id")
-            .putString(Workspace.pageKey(page),(list(Workspace.pageKey(page))-id).joinToString("\n")) }; revision++
+        val automatic=autoPage(page)
+        val editor=prefs.edit().remove("name_$id").remove("members_$id")
+        finishManualEdit(editor,page,pageTiles(page)-id);editor.apply();revision++
+        if(automatic)toast("Home app selection is now Manual")
     }
     private fun movePage(source:Int,target:Int,item:String):Boolean {
-        val src=Workspace.pageKey(source);val dst=Workspace.pageKey(target)
-        val before=list(src);val after=Workspace.transfer(before,list(dst),item)
+        if(source==target||target !in 0 until pages())return false
+        val before=pageTiles(source);val targetTiles=pageTiles(target)
+        if(item !in targetTiles&&targetTiles.size>=homeCapacity()){toast("Target page is full");return false}
+        val after=Workspace.transfer(before,targetTiles,item)
         if(after.first==before){toast("Cannot move to this page");return false}
-        prefs.edit { putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")) }
+        val automatic=autoPage(source)||autoPage(target)
+        val editor=prefs.edit()
+        finishManualEdit(editor,source,after.first);finishManualEdit(editor,target,after.second)
+        editor.apply()
+        if(automatic)toast("Home app selection is now Manual")
         revision++;return true
     }
     private fun widgetId(page:Int,slot:Int=0)=prefs.getInt(WidgetSlots.idKey(page,slot),-1)
@@ -585,11 +624,11 @@ class HomeActivity : ComponentActivity() {
                         LauncherSettingsPage(listOf(
                             SettingGroup("Home screen",listOf(
                                 item("Home grid","$rows rows × $columns columns"){dialog="rows"},
-                                item("Home grid columns","$columns across"){dialog="columns"},
+                                item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){dialog="columns"},
                                 item("Reset home grid","6 rows × 5 columns"){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++},
                                 item("Home app selection",homeMode().replaceFirstChar{it.uppercase()}){draftMode=homeMode();dialog="homeMode"},
                                 item("Dock",if(showDock)"Visible" else "Hidden"){prefs.edit{putBoolean("show_dock",!showDock)};revision++},
-                                item("Recommended layout","Replace page-one shortcuts and dock after confirmation"){dialog="recommended"})),
+                                item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){dialog="recommended"})),
                             SettingGroup("App drawer",listOf(
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                                 item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
@@ -625,7 +664,7 @@ class HomeActivity : ComponentActivity() {
                             HorizontalPager(editorPager,modifier=Modifier.fillMaxSize(),pageSize=PageSize.Fixed(previewWidth),
                                 contentPadding=PaddingValues(horizontal=(maxWidth-previewWidth)/2),pageSpacing=12.dp,beyondViewportPageCount=1) { index ->
                                 val active=index==current
-                                val previewTiles=displayedTiles(index,rows)
+                                val previewTiles=displayedTiles(index,columns)
                                 Surface(Modifier.fillMaxWidth().fillMaxHeight(.84f).scale(if(active)1f else .87f)
                                     .border(if(active)2.dp else 1.dp,if(active)scheme.primary else Color.White.copy(alpha=.3f),RoundedCornerShape(26.dp))
                                     .clip(RoundedCornerShape(26.dp)).pointerInput(index,count,active){
@@ -743,7 +782,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     } else {
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().then(swipeModifier),userScrollEnabled=!editing) { index ->
-                            val tiles=if(editing)list(Workspace.pageKey(index)) else displayedTiles(index,rows)
+                            val tiles=displayedTiles(index,columns)
                             BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val cellWidth=with(LocalDensity.current){(maxWidth/columns).toPx()}
                                 val workspaceWidth=with(LocalDensity.current){maxWidth.toPx()}
@@ -782,7 +821,8 @@ class HomeActivity : ComponentActivity() {
                                                         if(dest!=null){if(movePage(index,dest,k))scope.launch{pager.animateScrollToPage(dest)}}
                                                         else {
                                                             val shift=kotlin.math.round((if(rtl)-dx else dx)/cellWidth).toInt()+kotlin.math.round(dy/cellHeight).toInt()*columns
-                                                            put(Workspace.pageKey(index),Workspace.move(tiles,i,(i+shift).coerceIn(0,tiles.lastIndex)))
+                                                            val reordered=Workspace.move(tiles,i,(i+shift).coerceIn(0,tiles.lastIndex))
+                                                            if(reordered!=tiles)editPage(index,reordered)
                                                         }
                                                     })
                                             } else Modifier
@@ -806,7 +846,7 @@ class HomeActivity : ComponentActivity() {
                         if(editing) {
                             Surface(color=scheme.surface,shape=RoundedCornerShape(26.dp)) {
                                 Column(Modifier.padding(8.dp)) {
-                                    Text(dragHint.ifBlank{"Hold a tile to move it"},modifier=Modifier.fillMaxWidth().height(26.dp).padding(horizontal=6.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
+                                    Text(dragHint.ifBlank{if(autoPage(page))"Editing recommendations switches to Manual" else "Hold a tile to move it"},modifier=Modifier.fillMaxWidth().height(26.dp).padding(horizontal=6.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                                         TextButton(onClick={dialog="newFolder"}){Text("Folder")}
                                         TextButton(onClick={selectedPage=page;dialog="widgets"}){Text("Widget")}
@@ -850,7 +890,7 @@ class HomeActivity : ComponentActivity() {
                     Menu(when(setting){"rows"->"Home grid rows";"columns"->"Home grid columns";"drawer_rows"->"Drawer grid rows";"drawer_columns"->"Drawer grid columns";else->"Icon size"},{dialog="settings"},
                         values.map{n->n.toString() to {prefs.edit{putInt(if(setting=="size")"icon_size" else setting,n)};revision++;dialog="settings"}})
                 }
-                "recommended" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace page one shortcuts and the dock with the recommended apps for a $rows × $columns grid. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
+                "recommended" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace page-one shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
                     confirmButton={TextButton(onClick={if(list("home").any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
                     dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
                 "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString("icon_shape",v) };revision++;dialog=""}})
@@ -881,17 +921,18 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.9.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.9.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
-                    val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
+                    val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
-                    options += (if(k in tiles)"Remove from page" else "Pin to page ${p+1}") to {toggle(key,k,Workspace.MAX_TILES);dialog=""}
+                    val suffix=if(autoPage(p))" (switch to Manual)" else ""
+                    options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")+suffix) to {togglePage(p,k);dialog=""}
                     val dockItems=list("dock");val di=dockItems.indexOf(k)
                     options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,5);dialog=""}
                     if(di>0)options+="Move dock icon left" to {put("dock",Workspace.move(dockItems,di,di-1));dialog=""}
                     if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {put("dock",Workspace.move(dockItems,di,di+1));dialog=""}
-                    if(i>0)options+="Move earlier" to {put(key,Workspace.move(tiles,i,i-1));dialog=""}
-                    if(i>=0&&i<tiles.lastIndex)options+="Move later" to {put(key,Workspace.move(tiles,i,i+1));dialog=""}
+                    if(i>0)options+=("Move earlier"+suffix) to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
+                    if(i>=0&&i<tiles.lastIndex)options+=("Move later"+suffix) to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
                     if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
                     options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
                     if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
@@ -985,7 +1026,7 @@ class HomeActivity : ComponentActivity() {
             listOf("frequent" to "Most used","recent" to "Recently used","manual" to "Manual shortcuts").forEach{(value,title)->
                 Row(Modifier.fillMaxWidth().clickable{choose(value)}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){RadioButton(mode==value,{choose(value)});Text(title)}
             }
-            Text("Recommendations fill available slots until launch history develops. Manual shortcuts are retained. Choosing Manual clears the local launch history.",style=MaterialTheme.typography.bodySmall)
+            Text("Recommendations fill two rows: 10 apps with five columns, 12 with six. Directly editing recommended shortcuts switches to Manual and keeps the visible layout. Choosing Manual in settings restores the saved manual shortcuts and clears launch history.",style=MaterialTheme.typography.bodySmall)
         }},confirmButton={TextButton(onClick={save(mode)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Not now")}})
     }
     @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){

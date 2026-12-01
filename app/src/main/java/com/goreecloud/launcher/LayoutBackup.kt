@@ -24,7 +24,7 @@ internal object LayoutBackup {
         return list
     }
     fun encode(prefs:Map<String, *>):ByteArray {
-        val count=(prefs["page_count"] as? Int ?: 1).coerceIn(1,8)
+        val count=HomeDefaults.pageCount(prefs)
         val p=Properties()
         p.setProperty("format",FORMAT)
         p.setProperty("page_count",count.toString())
