@@ -2,15 +2,16 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.4.0
+## Development preview 0.5.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, live date/time, persistent workspace and dock.
 - Up to eight swipeable pages; add pages, delete an empty last page, pin apps to the current page, transfer apps or folders between pages.
 - Enter Edit mode and long-press/drag a tile to reorder it by grid displacement; app menu also offers move earlier/later. Release near the workspace edge in edit mode to transfer a tile to an adjacent page; a destination hint appears. This is ordered-grid reordering and adjacent-page transfer, not arbitrary free placement.
 - Named folders with searchable member selection, editing, and removal; creating a folder does not remove original shortcuts.
-- Native AppWidgetHost with system binding consent, provider configuration where available, one full-width widget per page, coarse height adjustment, top/bottom placement, removal, and explicit unfinished-binding cancellation. Provider compatibility and size constraints still need device testing.
+- Native AppWidgetHost with system binding consent, provider configuration where available, up to two full-width widgets per page, independent preferred height, top/bottom placement and position swap, removal, and explicit unfinished-binding cancellation. Provider compatibility and size constraints still need device testing.
+- Individual app labels, custom drawer categories and original/selected pack drawable overrides; search includes original and custom labels. Drawer tabs group visible apps by Android app category or a custom category.
 - Searchable local app drawer, hidden-app management, grid density, icon sizes, labels, light/dark drawer and wallpaper selection.
-- Installed icon packs: reads supported compiled XML appfilter resources from packages advertising ADW/Nova/Apex theme intents; no pack code executed. Unmapped icons fall back to system icons. Asset-only and other formats are unsupported. Selected pack identifier is included in portable backups.
+- Installed icon packs: reads supported compiled XML appfilter resources from packages advertising ADW/Nova/Apex theme intents; no pack code executed. Unmapped icons fall back to system icons. Asset-only and other formats are unsupported. Selected pack identifiers and validated individual label, category and icon overrides are included in portable backups.
 - Original, rounded, circular and square icon masks; clock/dock visibility, dock item ordering, A–Z or Z–A app drawer, folder mini-icon previews.
 - Configure swipe up/down and double tap on empty workspace to open drawer, search, edit, settings, or do nothing. Visible controls remain available.
 - Export/import a versioned local layout file via Android document picker, with a 256 KiB size bound, strict field and value validation, and explicit replacement confirmation. Files contain app component identifiers and folder names; choose a trusted destination. Widget IDs are excluded; restore is blocked while widgets or an unfinished binding exist.
@@ -28,4 +29,4 @@ Install the debug APK on a disposable Android phone/emulator, then select GoreeC
 UI color provenance: docs/PROVENANCE.md. The original vector icon is provisional. AndroidX dependencies retain their respective upstream licensing.
 
 ## Remaining acceptance
-Physical phone, actual widget provider consent/configuration and cancellation, gesture and visual checks, upgrade acceptance, accessibility and release signing; full widget resizing/placement, folder drag grouping, continuous cross-page dragging, broader icon pack compatibility, notification dots, work profiles, real-device backup/import acceptance and MIPS integration. No Stable or Nova parity claim.
+Physical phone, actual widget provider consent/configuration and cancellation, gesture and visual checks, upgrade acceptance, accessibility and release signing; freeform widget resizing/placement, folder drag grouping, continuous cross-page dragging, broader icon pack compatibility, notification dots, work profiles, real-device backup/import acceptance and MIPS integration. No Stable or Nova parity claim.

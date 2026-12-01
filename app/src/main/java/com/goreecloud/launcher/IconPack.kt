@@ -11,6 +11,11 @@ internal data class PackChoice(val packageName:String,val label:String)
 internal class IconPack private constructor(private val resources:Resources,private val packageName:String,private val mapping:Map<String,String>) {
     fun icon(component:ComponentName):Drawable? {
         val name=mapping[component.flattenToString()] ?: return null
+        return drawable(name)
+    }
+    fun names()=mapping.values.distinct().sorted()
+    fun drawable(name:String):Drawable? {
+        if(!IconMapping.validDrawable(name))return null
         return runCatching {
             val id=resources.getIdentifier(name,"drawable",packageName)
             if(id==0)null else resources.getDrawable(id,null)
