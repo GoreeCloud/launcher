@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.7.0
+## Development preview 0.8.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -26,6 +26,11 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Onboarding and Home app selection settings offer Most used, Recently used, or Manual shortcuts. Opt-in modes rank successful launches made through this launcher only (not device-wide usage). A bounded local history of counts and timestamps is excluded from layout backups; Manual clears it. Recommendations use available apps as a fallback before history accumulates, exclude hidden and dock apps, and occupy page one while preserving the manual layout underneath. Page reorder moves stored shortcuts and widget slot settings; automatic recommendations remain on page one. Preview cards render app icons and generic widget placeholders rather than live widgets.
 - Existing explicitly saved grid preferences remain unchanged on upgrade; adjust rows/columns or apply a recommended layout in settings.
 
+- Home Editor bottom actions: Wallpapers, Launcher Settings and Widgets. A dedicated plus glyph adds a page. Page-local arrow/trash glyphs and long-press horizontal drag support reordering/deletion; tapping the centered preview opens icon editing.
+- Full-screen categorized launcher settings cover home, drawer, appearance, gestures and privacy/recovery. Five columns by default, with explicit reset to 6 rows × 5 columns; existing customized grids are retained.
+- Ten original built-in procedural wallpaper designs (mountains, dunes, auroras, planet and folded gradients) render locally up to 1440 × 3168. Browse thumbnails, preview, then explicitly apply to Android home wallpaper. SET_WALLPAPER is the only requested normal permission; no network or storage permission, no automatic wallpaper change or wallpaper backup request.
+- Drawer closes by swiping down at the top or using Android system navigation, without an in-drawer back button.
+
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:
 ```sh
@@ -37,7 +42,7 @@ Install the debug APK on a disposable Android phone/emulator, then select GoreeC
 UI color provenance: docs/PROVENANCE.md. The original vector icon is provisional. AndroidX dependencies retain their respective upstream licensing.
 
 ## Device acceptance
-For an authorized, unlocked test phone with a different default launcher and fewer than eight pages, run `python3 tests/device_smoke.py --serial TEST_SERIAL --confirm-test-device` after installing the debug build. Complete or dismiss onboarding before testing. It creates, reorders and deletes a temporary empty page and checks the drawer/settings, without changing the default home role. A failed test may leave the temporary page; inspect and remove it via Edit if empty. The script does not grant permissions, export personal data, or clear app data.
+For an authorized, unlocked test phone with a different default launcher and fewer than eight pages, run `python3 tests/device_smoke.py --serial TEST_SERIAL --confirm-test-device` after installing the debug build. Complete or dismiss onboarding before testing. It creates, reorders and deletes a temporary empty page and checks the drawer/settings, without changing the default home role. A failed test may leave the temporary page; inspect and remove it via Edit if empty. The script does not grant permissions, export personal data, apply wallpapers, or clear app data.
 
 ## Remaining acceptance
 Physical phone, actual widget provider consent/configuration and cancellation, gesture and visual checks, upgrade acceptance, accessibility and release signing; freeform widget resizing/placement, folder drag grouping, continuous cross-page dragging, broader icon pack compatibility, notification dots, work profiles, real-device backup/import acceptance and MIPS integration. No Stable or Nova parity claim.

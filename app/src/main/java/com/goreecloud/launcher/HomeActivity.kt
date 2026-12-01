@@ -1,6 +1,8 @@
 package com.goreecloud.launcher
 
 import android.app.Activity
+import android.app.WallpaperManager
+import androidx.compose.ui.layout.ContentScale
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -382,12 +384,17 @@ class HomeActivity : ComponentActivity() {
             val scope=rememberCoroutineScope()
             var editing by remember { mutableStateOf(false) }
             var overview by remember { mutableStateOf(false) }
+            var settingsOpen by remember { mutableStateOf(false) }
+            var wallpapersOpen by remember { mutableStateOf(false) }
+            var wallpaperChoice by remember { mutableIntStateOf(-1) }
+            var wallpaperApplying by remember { mutableStateOf(false) }
             var overviewStart by remember { mutableIntStateOf(0) }
             var deleteTarget by remember { mutableIntStateOf(-1) }
             var onboarding by remember { mutableStateOf(!prefs.getBoolean("home_onboarding_done",false)) }
             var draftMode by remember { mutableStateOf(homeMode()) }
             var temporarySearch by remember { mutableStateOf(false) }
             var dialog by remember { mutableStateOf("") }
+            LaunchedEffect(dialog){if(dialog=="settings"){settingsOpen=true;dialog=""}}
             var selected by remember { mutableStateOf("") }
             var selectedPage by remember { mutableIntStateOf(0) }
             var query by remember { mutableStateOf("") }
@@ -427,9 +434,9 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down","none").orEmpty()
             val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false;overview=false; dialog=""; pager.scrollToPage(0) } }
-            BackHandler(drawer || editing || overview || page>0) {
-                when { drawer -> closeDrawer(); overview -> overview=false; editing -> {editing=false;openEditor()}; else -> scope.launch { pager.animateScrollToPage(0) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false;overview=false;settingsOpen=false;wallpapersOpen=false; dialog=""; pager.scrollToPage(0) } }
+            BackHandler(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0) {
+                when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {editing=false;openEditor()}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
             val swipeModifier=if(!drawer&&!editing&&!overview)Modifier.pointerInput(up,down){
                 awaitEachGesture {
@@ -454,9 +461,73 @@ class HomeActivity : ComponentActivity() {
                     else if(vertical&&dy > threshold)gesture(down)
                 }
             }else Modifier
-            Box(Modifier.fillMaxSize().background(if(drawer) scheme.background else Color.Black.copy(alpha=.14f))) {
+            Box(Modifier.fillMaxSize().background(if(drawer||settingsOpen||wallpapersOpen) scheme.background else Color.Black.copy(alpha=.14f))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
-                    if(overview) {
+                    if(wallpapersOpen){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
+                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · 10 originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
+                        }
+                        if(wallpaperChoice<0){
+                            LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
+                                items(WallpaperCollection.designs.size){i->
+                                    val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){value=withContext(Dispatchers.Default){WallpaperCollection.render(i,320,704).asImageBitmap()}}
+                                    Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.clickable{wallpaperChoice=i}){
+                                        Column{Box(Modifier.fillMaxWidth().aspectRatio(.60f),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[i].name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
+                                            Text(WallpaperCollection.designs[i].name,style=MaterialTheme.typography.titleSmall,modifier=Modifier.padding(12.dp))}
+                                    }
+                                }
+                            }
+                        }else{
+                            val chosen=wallpaperChoice
+                            val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,chosen){value=withContext(Dispatchers.Default){WallpaperCollection.render(chosen,540,1188).asImageBitmap()}}
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp).clip(RoundedCornerShape(26.dp)),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}}
+                            Text(WallpaperCollection.designs[chosen].name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
+                            Button(enabled=!wallpaperApplying,onClick={
+                                wallpaperApplying=true
+                                lifecycleScope.launch{
+                                    val result=runCatching{withContext(Dispatchers.IO){
+                                        val wm=WallpaperManager.getInstance(this@HomeActivity)
+                                        check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
+                                        val bitmap=WallpaperCollection.render(chosen,1440,3168)
+                                        try{wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)}finally{bitmap.recycle()}
+                                    }}
+                                    wallpaperApplying=false
+                                    if(result.isSuccess){toast("Home wallpaper applied");wallpaperChoice=-1;wallpapersOpen=false}else toast("Could not set home wallpaper")
+                                }
+                            },modifier=Modifier.fillMaxWidth()){Text(if(wallpaperApplying)"Applying…" else "Apply to home screen")}
+                            TextButton(enabled=!wallpaperApplying,onClick={wallpaperChoice=-1},modifier=Modifier.fillMaxWidth()){Text("Choose another")}
+                        }
+                    }else if(settingsOpen){
+                        fun item(title:String,detail:String,action:()->Unit)=SettingEntry(title,detail,action)
+                        LauncherSettingsPage(listOf(
+                            SettingGroup("Home screen",listOf(
+                                item("Home grid","$rows rows × $columns columns"){dialog="rows"},
+                                item("Home grid columns","$columns across"){dialog="columns"},
+                                item("Reset home grid","6 rows × 5 columns"){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++},
+                                item("Home app selection",homeMode().replaceFirstChar{it.uppercase()}){draftMode=homeMode();dialog="homeMode"},
+                                item("Dock",if(showDock)"Visible" else "Hidden"){prefs.edit{putBoolean("show_dock",!showDock)};revision++},
+                                item("Recommended layout","Replace page-one shortcuts and dock after confirmation"){dialog="recommended"})),
+                            SettingGroup("App drawer",listOf(
+                                item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
+                                item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
+                                item("Categories",if(showCategories)"Shown" else "Hidden"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++},
+                                item("Search bar",if(prefs.getBoolean("drawer_search",false))"Always visible" else "Hidden by default"){prefs.edit{putBoolean("drawer_search",!prefs.getBoolean("drawer_search",false))};temporarySearch=false;query="";revision++},
+                                item("Sort apps",if(prefs.getString("drawer_sort","ascending")=="descending")"Z–A" else "A–Z"){dialog="sort"},
+                                item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"})),
+                            SettingGroup("Appearance",listOf(
+                                item("Wallpapers","10 built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
+                                item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
+                                item("Icon size","$iconSize dp"){dialog="size"},
+                                item("Icon labels",if(labels)"Shown" else "Hidden"){prefs.edit{putBoolean("labels",!labels)};revision++},
+                                item("Icon shape",shape){dialog="shape"},
+                                item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
+                                item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default home","Android default launcher settings"){defaultHome()})),
+                            SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Privacy & about","Local data, no network or telemetry"){dialog="about"})+
+                                if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
+                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
+                    }else if(overview) {
                         val editorPager=rememberPagerState(initialPage=overviewStart.coerceIn(0,count-1)){count}
                         val current=editorPager.currentPage.coerceIn(0,count-1)
                         var destination by remember { mutableStateOf<Int?>(null) }
@@ -464,7 +535,7 @@ class HomeActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Back","back"){overview=false}
                             Text("Home Editor",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),color=Color.White)
-                            GlyphButton("Home editor settings","settings"){dialog="settings"}
+                            GlyphButton("Close Home Editor","close"){requestedPage=current;overview=false}
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
                             val previewWidth=maxWidth*.72f
@@ -474,11 +545,29 @@ class HomeActivity : ComponentActivity() {
                                 val previewTiles=displayedTiles(index,rows)
                                 Surface(Modifier.fillMaxWidth().fillMaxHeight(.84f).scale(if(active)1f else .87f)
                                     .border(if(active)2.dp else 1.dp,if(active)scheme.primary else Color.White.copy(alpha=.3f),RoundedCornerShape(26.dp))
-                                    .clip(RoundedCornerShape(26.dp)).clickable{if(active){requestedPage=index;overview=false;editing=true}else scope.launch{editorPager.animateScrollToPage(index)}}
-                                    .semantics{contentDescription="Home preview ${index+1}"},
+                                    .clip(RoundedCornerShape(26.dp)).pointerInput(index,count,active){
+                                        if(active){
+                                            var dx=0f
+                                            detectDragGesturesAfterLongPress(onDragStart={dx=0f},onDrag={change,delta->change.consume();dx+=delta.x},onDragEnd={
+                                                val direction=if(dx>70.dp.toPx())1 else if(dx< -70.dp.toPx())-1 else 0
+                                                val target=index+if(rtl)-direction else direction
+                                                if(direction!=0&&target in 0 until count&&changePageOrder(PageOrder.move(count,index,target)))destination=target
+                                            })
+                                        }
+                                    }.clickable{if(active){requestedPage=index;overview=false;editing=true}else scope.launch{editorPager.animateScrollToPage(index)}}
+                                    .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
+                                        if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
+                                        if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).55f else .40f),shape=RoundedCornerShape(26.dp)){
                                     Column(Modifier.padding(12.dp).fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
-                                        Text(if(index==0)"Main home" else "Home ${index+1}",color=Color.White,style=MaterialTheme.typography.labelLarge)
+                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                            Text(if(index==0)"Main home" else "Home ${index+1}",color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f))
+                                            if(active){
+                                                IconButton(enabled=index>0,onClick={if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page left"}){Glyph("back",Color.White)}
+                                                IconButton(enabled=index<count-1,onClick={if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page right"}){Glyph("forward",Color.White)}
+                                                IconButton(enabled=count>1&&widgetIds(index).all{it<0},onClick={deleteTarget=index;dialog="deletePage"},modifier=Modifier.size(32.dp).semantics{contentDescription="Delete page"}){Glyph("trash",Color.White)}
+                                            }
+                                        }
                                         if(widgetIds(index).any{it>=0})repeat(widgetIds(index).count{it>=0}){Surface(Modifier.fillMaxWidth().height(32.dp).padding(vertical=3.dp),color=Color.White.copy(alpha=.18f),shape=RoundedCornerShape(9.dp)){Box(contentAlignment=Alignment.Center){Text("Widget",color=Color.White,fontSize=10.sp)}}}
                                         Spacer(Modifier.weight(1f))
                                         previewTiles.take(rows*columns).chunked(columns).forEach{line->
@@ -504,22 +593,34 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Surface(shape=RoundedCornerShape(26.dp),color=scheme.surfaceContainerHigh){
-                            Column(Modifier.fillMaxWidth().padding(8.dp)){
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                                    TextButton(enabled=current>0,onClick={if(changePageOrder(PageOrder.move(count,current,current-1)))destination=current-1}){Text("Move left")}
-                                    TextButton(enabled=current<count-1,onClick={if(changePageOrder(PageOrder.move(count,current,current+1)))destination=current+1}){Text("Move right")}
-                                    TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count}){Text("Add page")}
-                                }
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                                    TextButton(enabled=count>1&&widgetIds(current).all{it<0},onClick={deleteTarget=current;dialog="deletePage"}){Text("Delete page")}
-                                    TextButton(onClick={requestedPage=current;overview=false;editing=true}){Text("Edit icons")}
-                                    TextButton(onClick={requestedPage=current;overview=false}){Text("Done")}
-                                }
+                        Box(Modifier.fillMaxWidth().padding(bottom=12.dp),contentAlignment=Alignment.Center){
+                            FilledTonalIconButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.size(54.dp).semantics{contentDescription="Add page"}){Glyph("plus",scheme.onSurface)}
+                        }
+                        Surface(shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh){
+                            Row(Modifier.fillMaxWidth().padding(vertical=12.dp,horizontal=4.dp),horizontalArrangement=Arrangement.SpaceEvenly){
+                                EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
+                                EditorAction("Launcher Settings","settings",Modifier.weight(1f)){dialog="settings"}
+                                EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
                             }
                         }
                     } else if(drawer) {
-                        Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically) {
+                        val drawerState=rememberLazyGridState()
+                        val dismissSwipe=Modifier.pointerInput(drawerState){
+                            awaitEachGesture{
+                                val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                                val atTop=drawerState.firstVisibleItemIndex==0&&drawerState.firstVisibleItemScrollOffset==0
+                                var decided=false;var dismiss=false;var dy=0f
+                                do{
+                                    val change=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull{it.id==start.id}?:break
+                                    dy=change.position.y-start.position.y
+                                    val dx=change.position.x-start.position.x
+                                    if(!decided&&maxOf(abs(dx),abs(dy))>viewConfiguration.touchSlop){decided=true;dismiss=atTop&&dy>abs(dx)*1.25f}
+                                    if(dismiss)change.consume()
+                                }while(change.pressed)
+                                if(dismiss&&dy>90.dp.toPx()){keyboard?.hide();closeDrawer()}
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().height(56.dp).then(dismissSwipe),verticalAlignment=Alignment.CenterVertically) {
                             Text("All apps",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
@@ -548,11 +649,10 @@ class HomeActivity : ComponentActivity() {
                         if(matches.isEmpty()) Text("No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                             val cellHeight=(maxHeight/drawerRows).coerceAtLeast(58.dp)
-                            LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize()) {
+                            LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a -> AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=null;dialog="app"},iconShape=shape,tileHeight=cellHeight) }
                             }
                         }
-                        GlyphButton("Back to home","back"){closeDrawer()}
                     } else {
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().then(swipeModifier),userScrollEnabled=!editing) { index ->
                             val tiles=if(editing)list(Workspace.pageKey(index)) else displayedTiles(index,rows)
@@ -653,31 +753,6 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             when(dialog) {
-                "settings" -> Menu("Home settings",{
-                    dialog=""
-                },listOf<Pair<String,()->Unit>>(
-                    "Set as default home" to {dialog="";defaultHome()},
-                    "Home grid rows ($rows)" to {dialog="rows"},
-                    "Home grid columns ($columns)" to {dialog="columns"},
-                    "Drawer grid rows ($drawerRows)" to {dialog="drawer_rows"},
-                    "Drawer grid columns ($drawerColumns)" to {dialog="drawer_columns"},
-                    "Home app selection" to {draftMode=homeMode();dialog="homeMode"},
-                    (if(showCategories)"Hide drawer categories" else "Show drawer categories") to {prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++},
-                    (if(prefs.getBoolean("drawer_search",false))"Hide drawer search by default" else "Show drawer search by default") to {prefs.edit{putBoolean("drawer_search",!prefs.getBoolean("drawer_search",false))};temporarySearch=false;query="";revision++},
-                    "Apply recommended home & dock" to {dialog="recommended"},
-                    "Icon size ($iconSize dp)" to {dialog="size"},
-                    (if(labels)"Hide labels" else "Show labels") to {prefs.edit { putBoolean("labels",!labels) };revision++;dialog=""},
-                    (if(light)"Dark drawer" else "Light drawer") to {prefs.edit { putBoolean("light_drawer",!light) };revision++;dialog=""},
-                    "Icon shape ($shape)" to {dialog="shape"},
-                    "Icon pack" to {dialog="packs"},
-                    "Home gestures" to {dialog="gestures"},
-                    "Drawer sort" to {dialog="sort"},
-                    (if(showDock)"Hide dock" else "Show dock") to {prefs.edit { putBoolean("show_dock",!showDock) };revision++;dialog=""},
-                    "Layout backup and restore" to {dialog="backup"},
-                    "Manage hidden apps" to {dialog="hidden"},
-                    "Change wallpaper" to {dialog="";runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper")) }.onFailure{toast("Wallpaper picker unavailable")}},
-                    "Privacy & about" to {dialog="about"}
-                ) + if(prefs.getInt("pending_widget",-1)>=0) listOf<Pair<String,()->Unit>>("Cancel unfinished widget" to {clearPending(true);dialog=""}) else emptyList())
                 "deletePage" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
                     confirmButton={TextButton(onClick={if(deleteTarget in 0 until pages()&&deletePage(deleteTarget)){overviewStart=deleteTarget.coerceAtMost(pages()-1);overview=false;requestedPage=overviewStart};dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true);if(mode=="manual")remove("local_launch_history")};revision++;dialog="settings"})
@@ -710,7 +785,7 @@ class HomeActivity : ComponentActivity() {
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
                 ))
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.7.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.8.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -812,6 +887,12 @@ class HomeActivity : ComponentActivity() {
             Text("Recommendations fill available slots until launch history develops. Manual shortcuts are retained. Choosing Manual clears the local launch history.",style=MaterialTheme.typography.bodySmall)
         }},confirmButton={TextButton(onClick={save(mode)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Not now")}})
     }
+    @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
+        Column(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick=action).padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.primary.copy(alpha=.13f)){Box(Modifier.size(46.dp),contentAlignment=Alignment.Center){Glyph(kind,MaterialTheme.colorScheme.primary)}}
+            Text(label,style=MaterialTheme.typography.labelMedium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
     @Composable private fun GlyphButton(label:String,kind:String,action:()->Unit){
         IconButton(onClick=action,modifier=Modifier.semantics{contentDescription=label}){Glyph(kind,MaterialTheme.colorScheme.onSurface)}
     }
@@ -819,6 +900,10 @@ class HomeActivity : ComponentActivity() {
         val vector=remember(kind){ImageVector.Builder(kind,24.dp,24.dp,24f,24f).apply{
             path(fill=null,stroke=SolidColor(Color.Black),strokeLineWidth=1.8f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round){
                 when(kind){
+                    "plus"->{moveTo(12f,5f);lineTo(12f,19f);moveTo(5f,12f);lineTo(19f,12f)}
+                    "forward"->{moveTo(9f,5f);lineTo(16f,12f);lineTo(9f,19f)}
+                    "trash"->{moveTo(4f,7f);lineTo(20f,7f);moveTo(9f,4f);lineTo(15f,4f);moveTo(6f,7f);lineTo(7f,20f);lineTo(17f,20f);lineTo(18f,7f);moveTo(10f,10f);lineTo(10f,17f);moveTo(14f,10f);lineTo(14f,17f)}
+                    "wallpaper"->{moveTo(3f,4f);lineTo(21f,4f);lineTo(21f,20f);lineTo(3f,20f);close();moveTo(3f,16f);lineTo(9f,10f);lineTo(15f,16f);lineTo(18f,13f);lineTo(21f,16f)}
                     "sort"->{moveTo(4f,6f);lineTo(20f,6f);moveTo(4f,12f);lineTo(15f,12f);moveTo(4f,18f);lineTo(10f,18f)}
                     "category"->{moveTo(4f,4f);lineTo(10f,4f);lineTo(10f,10f);lineTo(4f,10f);close();moveTo(14f,4f);lineTo(20f,4f);lineTo(20f,10f);lineTo(14f,10f);close();moveTo(4f,14f);lineTo(10f,14f);lineTo(10f,20f);lineTo(4f,20f);close();moveTo(14f,14f);lineTo(20f,14f);lineTo(20f,20f);lineTo(14f,20f);close()}
                     "search"->{moveTo(17f,10f);arcTo(7f,7f,0f,true,true,3f,10f);arcTo(7f,7f,0f,true,true,17f,10f);moveTo(15f,15f);lineTo(21f,21f)}

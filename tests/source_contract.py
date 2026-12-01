@@ -7,7 +7,7 @@ class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
     def test_no_permissions_or_services(self):
-        self.assertFalse(self.m.findall("uses-permission"))
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER"})
         self.assertFalse(self.m.findall("./application/service"))
         self.assertEqual(self.m.find("application").get(NS+"allowBackup"), "false")
     def test_no_cloud_or_device_transfer(self):
