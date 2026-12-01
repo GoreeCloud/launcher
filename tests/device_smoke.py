@@ -61,20 +61,37 @@ assert pkg in run("shell","pm","path",pkg)
 try:
     run("shell","am","force-stop",pkg)
     run("shell","am","start","-W","-n",pkg+"/.HomeActivity")
-    start = next((n.get("text") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("text",""))),None)
+    start = next((n.get("content-desc") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("content-desc",""))),None)
     assert start, "Home page not available"
     count=int(start.rsplit(" ",1)[-1])
     assert count<8, "Need one free page slot for a temporary page"
-    expect(start)
-    tap("Edit");tap("Add page")
-    expect(f"Page {count+1} of {count+1}")
+    expect(start,"content-desc")
+    assert not any(n.get("text") in ("⌃  All apps","All apps","Edit") for n in nodes()),"Visible home buttons"
+    print("PASS minimal home",flush=True)
+    def gesture(label,up=False):
+        matches=[]
+        for _ in range(3):
+            matches=matching(label,"content-desc")
+            if matches: break
+            time.sleep(.4)
+        assert matches,"Missing gesture target "+label
+        x1,y1,x2,y2=map(int,re.findall(r"\d+",matches[0].get("bounds","")))
+        x=(x1+x2)//2;y=(y1+y2)//2
+        if up:
+            assert y2-y1>160,"Insufficient empty workspace for test gesture"
+            run("shell","input","swipe",str(x),str(y2-20),str(x),str(y1+20),"350")
+        else:
+            run("shell","input","swipe",str(x),str(y),str(x),str(y),"750")
+        time.sleep(.6)
+    gesture("Home workspace");tap("Add page")
+    expect(f"Page {count+1} of {count+1}","content-desc")
     tap("Delete empty")
-    expect(f"Page {count} of {count}")
+    expect(f"Page {count} of {count}","content-desc")
     tap("Done")
-    tap("⌃  All apps");expect("All apps");expect("Search installed apps")
+    gesture("Home workspace",True);expect("All apps");expect("Search installed apps")
     tap("Back to home")
-    expect(f"Page {count} of {count}")
-    tap("Edit");tap("Settings");expect("Home settings")
+    expect(f"Page {count} of {count}","content-desc")
+    gesture("Home workspace");tap("Settings");expect("Home settings")
     tap("Close");tap("Done")
     assert home()==original_home,"Default home changed"
     print("PASS default launcher preserved",flush=True)
