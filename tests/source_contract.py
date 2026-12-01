@@ -154,6 +154,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('SearchDiscovery.component(key)',activity)
         self.assertIn('val tabs=listOf("Frequent","Recent","New/Updated")',discovery)
         self.assertNotIn('ACCESS_HIDDEN_PROFILES',(ROOT/"app/src/main/AndroidManifest.xml").read_text())
+    def test_search_history_is_independent_and_revocable(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        reader=activity[activity.index("private fun searchRecords()"):activity.index("private fun appLocked(")]
+        self.assertIn("if(!searchHistoryEnabled())return emptyMap()",reader)
+        self.assertIn("SearchDiscovery.HISTORY_KEY",reader)
+        self.assertNotIn("local_launch_history",reader)
+        setter=activity[activity.index("private fun setSearchHistory("):activity.index("private fun searchRecords()")]
+        self.assertIn("if(!enabled)remove(SearchDiscovery.HISTORY_KEY)",setter)
+        self.assertIn('remove("local_launch_history");remove(SearchDiscovery.HISTORY_KEY)',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
