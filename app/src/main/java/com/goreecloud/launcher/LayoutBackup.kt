@@ -33,6 +33,7 @@ internal object LayoutBackup {
             val key=Workspace.pageKey(i)
             val value=prefs[key] as? String ?: ""
             p.setProperty(key,value)
+            (prefs[WorkspaceSlots.key(i)] as? String)?.let{p.setProperty(WorkspaceSlots.key(i),it)}
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
@@ -67,6 +68,8 @@ internal object LayoutBackup {
             val values=entries(v,Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)}
             for(id in values.filter{folderId.matches(it)}) require(folders.add(id)){"Duplicate folder reference"}
             out[key]=v
+            val slots=WorkspaceSlots.key(i)
+            if(p.containsKey(slots)){val raw=p.getProperty(slots);require(WorkspaceSlots.indices(raw,values.size)!=null){"Invalid shortcut positions"};out[slots]=raw}
         }
         for(key in listOf("dock","hidden")){
             val v=p.getProperty(key)?:error("Missing shortcut list")
@@ -106,5 +109,5 @@ internal object LayoutBackup {
         return out
     }
     fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key in ints||key in bools||key in enums||
-        Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
+        Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

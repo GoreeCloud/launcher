@@ -7,7 +7,7 @@ internal object PageOrder {
         return if(from in original.indices && to in original.indices) original.toMutableList().apply{add(to,removeAt(from))} else original
     }
     fun delete(count:Int,index:Int):List<Int> = (0 until count).filter{count<=1||it!=index}
-    fun keys(page:Int):List<String> = listOf(Workspace.pageKey(page),"widget_bottom_$page")+ (0 until WidgetSlots.CAPACITY).flatMap{
+    fun keys(page:Int):List<String> = listOf(Workspace.pageKey(page),WorkspaceSlots.key(page),"widget_bottom_$page")+ (0 until WidgetSlots.CAPACITY).flatMap{
         listOf(WidgetSlots.idKey(page,it),WidgetSlots.heightKey(page,it))
     }
     fun remap(prefs:Map<String,*>,order:List<Int>):Map<String,Any> {

@@ -126,6 +126,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('allow_cloud_processing",false',ai)
         self.assertIn("aiConsent=query",activity)
         self.assertEqual(self.m.find("application").get(NS+"usesCleartextTraffic"),"false")
+    def test_activity_owned_drag_and_sparse_positions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("override fun dispatchTouchEvent",activity)
+        self.assertIn("MotionEvent.ACTION_CANCEL",activity)
+        self.assertIn("DragTouchGate.Result.CAPTURE",activity)
+        self.assertIn("if(drawer){keyboard?.hide();closeDrawer()}",activity)
+        self.assertIn("WorkspaceSlots.place(before,key,index)",activity)
+        self.assertIn('Text("Drag-and-Drop Mode"',activity)
+        self.assertIn('else "Edit Mode"',activity)
+        self.assertIn("delay(650)",activity)
+        self.assertNotIn('Drop on home page',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.14.0
+## Development preview 0.14.1
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -65,6 +65,8 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - v0.14.0 interaction preview: hold an app and drag to reorder visible home/dock slots or use the displayed page/dock targets. Release a stationary hold for the context menu, including an accessible Move app action. Drawer-to-home/dock copies a shortcut; moving an existing home/dock shortcut removes its source only after a successful destination write. Dock expands to 40 shortcuts with automatic overflow and configurable preferred Dock Pages (1–8). Existing folder and widget data remains independent.
 - Package-scoped launcher PIN locks: 4–6 numeric digits, Keystore-backed salted HMAC verifier, persistent failed-attempt counter and 60-second lockout after five failures. PIN required for every launcher-mediated launch and for removing protection; excludes credentials from layout backup. Not an OS-wide lock: notifications, other apps, system surfaces, app data reset and other launchers may bypass it. Do not rely on it to protect sensitive data against a determined device user.
 - Optional AI in home-only Universal Search: explicit session-only configuration for GoreeCloud AI (HTTPS server, token, local Ollama model; cloud processing disabled) or OpenRouter (fixed HTTPS API, API key, model). Off by default; deliberate Ask AI and per-question confirmation; no automatic forwarding, local app catalog, stored PINs, files or history. Bounded requests/answers, no redirects, no automatic fallback, no retained API credentials. OpenRouter may incur charges and provider privacy terms apply; requests data-collection-denied routing. GoreeCloud AI deployment and real-provider acceptance remain outstanding.
+
+- v0.14.1 direct drag preview supersedes the page-button target strip: hold an app, move your finger to lift the icon, and release on a visible home-grid cell or dock position. The activity captures the touch sequence across drawer dismissal; holding near a screen edge requests the adjacent home page after 650 ms. A small Drag-and-Drop Mode chip and highlighted grid cell appear during movement; Edit Mode is labeled in the editing toolbar. Sparse grid coordinates are saved alongside the existing membership list and included in layout backups and page reordering. Existing compact layouts are mapped bottom-aligned; occupied destinations swap or relocate to a free cell, rather than discard an app. Folder grouping by dropping and pixel-level off-grid placement are not implemented.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:
