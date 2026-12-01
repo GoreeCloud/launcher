@@ -10,6 +10,15 @@ class ManifestTests(unittest.TestCase):
         self.assertFalse(self.m.findall("uses-permission"))
         self.assertFalse(self.m.findall("./application/service"))
         self.assertEqual(self.m.find("application").get(NS+"allowBackup"), "false")
+    def test_no_cloud_or_device_transfer(self):
+        self.assertEqual(self.m.find("application").get(NS+"dataExtractionRules"), "@xml/data_extraction_rules")
+        rules=ET.parse(ROOT/"app/src/main/res/xml/data_extraction_rules.xml").getroot()
+        for section in ("cloud-backup","device-transfer"):
+            self.assertEqual({x.get("domain") for x in rules.find(section).findall("exclude")}, {"root","sharedpref","file","database"})
+    def test_native_compose(self):
+        gradle=(ROOT/"app/build.gradle.kts").read_text()
+        self.assertIn("compose = true", gradle)
+        self.assertTrue((ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").is_file())
     def test_home_role(self):
         filters = self.m.findall("./application/activity/intent-filter")
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))

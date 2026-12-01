@@ -1,0 +1,398 @@
+package com.goreecloud.launcher
+
+import android.app.Activity
+import android.app.role.RoleManager
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.Collator
+import java.text.DateFormat
+import java.util.*
+
+private data class InstalledApp(val key: String, val label: String, val icon: Drawable)
+private const val HOST_ID = 7401
+private const val BIND = 41
+private const val CONFIGURE = 42
+
+class HomeActivity : ComponentActivity() {
+    private val prefs by lazy { getSharedPreferences("local_home", MODE_PRIVATE) }
+    private val manager by lazy { AppWidgetManager.getInstance(this) }
+    private val widgetHost by lazy { AppWidgetHost(this, HOST_ID) }
+    private var apps by mutableStateOf<List<InstalledApp>>(emptyList())
+    private var revision by mutableIntStateOf(0)
+    private var drawer by mutableStateOf(false)
+    private var homeRequest by mutableIntStateOf(0)
+    private val changes = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { loadApps() }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(changes, filter)
+        loadApps(); seed()
+        setContent { Launcher() }
+    }
+    override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
+    override fun onStop() { runCatching { widgetHost.stopListening() }; super.onStop() }
+    override fun onResume() { super.onResume(); loadApps(); seed(); revision++ }
+    override fun onDestroy() { unregisterReceiver(changes); super.onDestroy() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
+    private fun loadApps() {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val collator = Collator.getInstance()
+        apps = packageManager.queryIntentActivities(query, 0).mapNotNull {
+            val info = it.activityInfo ?: return@mapNotNull null
+            if (info.packageName == packageName) return@mapNotNull null
+            InstalledApp(ComponentName(info.packageName, info.name).flattenToString(), it.loadLabel(packageManager).toString(), it.loadIcon(packageManager))
+        }.distinctBy { it.key }.sortedWith { a,b -> collator.compare(a.label,b.label).takeIf { it != 0 } ?: a.key.compareTo(b.key) }
+    }
+    private fun list(key: String): List<String> = if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
+        else Workspace.decode(prefs.getString(key,"").orEmpty())
+    private fun put(key: String, items: List<String>) { prefs.edit().putString(key,items.joinToString("\n")).apply(); revision++ }
+    private fun pages() = prefs.getInt("page_count",1).coerceIn(1,Workspace.MAX_PAGES)
+    private fun seed() {
+        if (prefs.getBoolean("seeded",false) || apps.isEmpty()) return
+        val dock = apps.take(4).map { it.key }
+        prefs.edit().putString("dock",dock.joinToString("\n")).putString("home",apps.drop(4).take(8).joinToString("\n"){it.key}).putBoolean("seeded",true).apply()
+        revision++
+    }
+    private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
+    private fun app(key: String) = apps.find { it.key == key }
+    private fun launchApp(key: String) {
+        val component = ComponentName.unflattenFromString(key) ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        } catch (_: ActivityNotFoundException) { toast("App is unavailable"); loadApps() }
+        catch (_: SecurityException) { toast("App is unavailable"); loadApps() }
+    }
+    private fun appInfo(key: String) {
+        val name=ComponentName.unflattenFromString(key)?.packageName ?: return
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",name,null))) }
+            .onFailure { toast("App settings unavailable") }
+    }
+    private fun defaultHome() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val roles=getSystemService(RoleManager::class.java)
+                if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME)); return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        }.onFailure { toast("Open Android default apps settings") }
+    }
+    private fun toggle(key: String, item: String, cap: Int) {
+        val old=list(key); val next=Workspace.toggle(old,item,cap)
+        if (next == old) toast("No more slots available") else put(key,next)
+    }
+    private fun newFolder(page: Int, name: String, members: List<String>) {
+        val key=Workspace.pageKey(page); val old=list(key)
+        if (old.size >= Workspace.MAX_TILES) { toast("Page is full"); return }
+        val id="folder:"+UUID.randomUUID()
+        prefs.edit().putString("name_$id",name.trim().take(40)).putString("members_$id",members.distinct().take(40).joinToString("\n"))
+            .putString(key,(old+id).joinToString("\n")).apply(); revision++
+    }
+    private fun removeFolder(page: Int, id: String) {
+        prefs.edit().remove("name_$id").remove("members_$id")
+            .putString(Workspace.pageKey(page),(list(Workspace.pageKey(page))-id).joinToString("\n")).apply(); revision++
+    }
+    private fun widgetId(page: Int) = prefs.getInt("widget_$page",-1)
+    private fun clearPending(delete: Boolean) {
+        val id=prefs.getInt("pending_widget",-1)
+        if (delete && id >= 0) runCatching { widgetHost.deleteAppWidgetId(id) }
+        prefs.edit().remove("pending_widget").remove("pending_page").apply(); revision++
+    }
+    private fun beginWidget(page: Int, provider: AppWidgetProviderInfo) {
+        if (widgetId(page)>=0 || prefs.getInt("pending_widget",-1)>=0) { toast("Finish or remove the current widget first"); return }
+        val id=runCatching { widgetHost.allocateAppWidgetId() }.getOrElse { toast("Widget host unavailable"); return }
+        prefs.edit().putInt("pending_widget",id).putInt("pending_page",page).apply()
+        try {
+            if (manager.bindAppWidgetIdIfAllowed(id,provider.provider)) configureWidget()
+            else startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider),BIND)
+        } catch (_: Exception) { clearPending(true); toast("Widget binding unavailable") }
+    }
+    private fun configureWidget() {
+        val id=prefs.getInt("pending_widget",-1)
+        val info=manager.getAppWidgetInfo(id)
+        if (id<0 || info==null) { clearPending(true); toast("Widget is unavailable"); return }
+        try {
+            if(info.configure!=null) widgetHost.startAppWidgetConfigureActivityForResult(this,id,0,CONFIGURE,null)
+            else finishWidget()
+        } catch (_: Exception) { clearPending(true); toast("Widget configuration unavailable") }
+    }
+    private fun finishWidget() {
+        val id=prefs.getInt("pending_widget",-1); val page=prefs.getInt("pending_page",-1)
+        if(id<0 || page !in 0 until pages() || widgetId(page)>=0 || manager.getAppWidgetInfo(id)==null) { clearPending(true); return }
+        prefs.edit().putInt("widget_$page",id).remove("pending_widget").remove("pending_page").apply(); revision++
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode!=BIND && requestCode!=CONFIGURE) return
+        if(resultCode!=Activity.RESULT_OK) clearPending(true)
+        else if(requestCode==BIND) configureWidget() else finishWidget()
+    }
+    private fun removeWidget(page: Int) {
+        val id=widgetId(page); if(id>=0) runCatching { widgetHost.deleteAppWidgetId(id) }
+        prefs.edit().remove("widget_$page").remove("widget_height_$page").apply(); revision++
+    }
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun Launcher() {
+        val rev=revision
+        val light=prefs.getBoolean("light_drawer",false)
+        val scheme=if(light) lightColorScheme(
+            primary=Color(getColor(R.color.gc_light_info)),background=Color(getColor(R.color.gc_light_canvas)),
+            surface=Color(getColor(R.color.gc_light_surface)),onSurface=Color(getColor(R.color.gc_light_onSurface)))
+        else darkColorScheme(primary=Color(getColor(R.color.gc_dark_info)),background=Color(getColor(R.color.gc_dark_canvas)),
+            surface=Color(getColor(R.color.gc_dark_surface)),onSurface=Color(getColor(R.color.gc_dark_onSurface)))
+        MaterialTheme(colorScheme=scheme) {
+            val count=pages()
+            val pager=rememberPagerState { count }
+            val scope=rememberCoroutineScope()
+            var editing by remember { mutableStateOf(false) }
+            var dialog by remember { mutableStateOf("") }
+            var selected by remember { mutableStateOf("") }
+            var selectedPage by remember { mutableIntStateOf(0) }
+            var query by remember { mutableStateOf("") }
+            val page=pager.currentPage.coerceIn(0,count-1)
+            val columns=prefs.getInt("columns",4).coerceIn(4,6)
+            val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
+            val labels=prefs.getBoolean("labels",true)
+            val hidden=list("hidden")
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false; dialog=""; pager.scrollToPage(0) } }
+            BackHandler(drawer || editing || page>0) {
+                when { drawer -> { drawer=false;query="" }; editing -> editing=false; else -> scope.launch { pager.animateScrollToPage(0) } }
+            }
+            Box(Modifier.fillMaxSize().background(if(drawer) scheme.background else Color.Black.copy(alpha=.36f))) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
+                    if(drawer) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text("All apps",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
+                            TextButton(onClick={dialog="settings"}) { Text("Settings") }
+                        }
+                        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Search installed apps")},shape=RoundedCornerShape(26.dp))
+                        val matches=apps.filter { it.key !in hidden && (it.label.contains(query.trim(),true)||it.key.contains(query.trim(),true)) }
+                        if(matches.isEmpty()) Text("No matching apps",Modifier.padding(16.dp))
+                        LazyVerticalGrid(GridCells.Fixed(columns),Modifier.weight(1f),contentPadding=PaddingValues(vertical=12.dp)) {
+                            items(matches,key={it.key}) { a -> AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;dialog="app"}) }
+                        }
+                        TextButton(onClick={drawer=false;query=""},modifier=Modifier.fillMaxWidth()) { Text("Back to home") }
+                    } else {
+                        Clock()
+                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing) { index ->
+                            val tiles=list(Workspace.pageKey(index))
+                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val cellWidth=with(LocalDensity.current){(maxWidth/columns).toPx()}
+                                val cellHeight=with(LocalDensity.current){88.dp.toPx()}
+                                Column(Modifier.fillMaxSize()) {
+                                    if(widgetId(index)>=0) WidgetArea(index,rev,editing)
+                                    Spacer(Modifier.weight(1f).fillMaxWidth()
+                                        .combinedClickable(onClick={},onLongClick={editing=true})
+                                        .pointerInput(editing) {
+                                            if(!editing) {
+                                                var total=0f
+                                                detectVerticalDragGestures(onDragStart={total=0f},onVerticalDrag={change,amount->change.consume();total+=amount},onDragEnd={if(total < -70.dp.toPx())drawer=true})
+                                            }
+                                        })
+                                    if(tiles.isEmpty()) Text("Long press to edit this page",color=Color.White,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
+                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=264.dp),userScrollEnabled=!editing) {
+                                        itemsIndexed(tiles,key={_,k->k}) { i,k ->
+                                            val modifier=if(editing) Modifier.pointerInput(k,tiles) {
+                                                var dx=0f;var dy=0f
+                                                detectDragGesturesAfterLongPress(onDragStart={dx=0f;dy=0f},onDrag={change,delta->change.consume();dx+=delta.x;dy+=delta.y},onDragEnd={
+                                                    val shift=kotlin.math.round(dx/cellWidth).toInt()+kotlin.math.round(dy/cellHeight).toInt()*columns
+                                                    put(Workspace.pageKey(index),Workspace.move(tiles,i,(i+shift).coerceIn(0,tiles.lastIndex)))
+                                                })
+                                            } else Modifier
+                                            val menu={selected=k;selectedPage=index;dialog=if(k.startsWith("folder:"))"folder" else "app"}
+                                            if(k.startsWith("folder:")) FolderTile(k,modifier,menu,menu,editing)
+                                            else app(k)?.let { a -> AppTile(a,iconSize,labels,Color.White,if(editing)menu else { {launchApp(k)} },menu,modifier,editing) }
+                                                ?: Text("Unavailable",color=Color.White,modifier=modifier.height(88.dp).clickable(onClick=menu),fontSize=12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                            TextButton(enabled=page>0,onClick={scope.launch{pager.animateScrollToPage(page-1)}}){Text("‹",color=Color.White)}
+                            Text("Page ${page+1} of $count",color=Color.White,modifier=Modifier.padding(horizontal=12.dp))
+                            TextButton(enabled=page<count-1,onClick={scope.launch{pager.animateScrollToPage(page+1)}}){Text("›",color=Color.White)}
+                        }
+                        if(editing) {
+                            Surface(color=scheme.surface,shape=RoundedCornerShape(26.dp)) {
+                                Column(Modifier.padding(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                                        TextButton(onClick={dialog="newFolder"}){Text("Folder")}
+                                        TextButton(onClick={selectedPage=page;dialog="widgets"}){Text("Widget")}
+                                        TextButton(onClick={dialog="settings"}){Text("Settings")}
+                                    }
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                                        TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit().putInt("page_count",count+1).apply();revision++;scope.launch{pager.animateScrollToPage(count)}}){Text("Add page")}
+                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetId(page)<0,onClick={prefs.edit().putInt("page_count",count-1).apply();revision++;scope.launch{pager.scrollToPage(count-2)}}){Text("Delete empty")}
+                                        TextButton(onClick={editing=false}){Text("Done")}
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Button(onClick={drawer=true},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(getColor(R.color.gc_dark_surface)),contentColor=Color.White)){Text("⌃  All apps")}
+                                Button(onClick={editing=true},colors=ButtonDefaults.buttonColors(containerColor=Color(getColor(R.color.gc_dark_surface)),contentColor=Color.White)){Text("Edit")}
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.85f)).padding(6.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+                            list("dock").forEach { k -> app(k)?.let { a -> AppTile(a,iconSize,false,Color.White,{launchApp(k)},{selected=k;selectedPage=page;dialog="app"},Modifier.weight(1f),dock=true) } }
+                        }
+                    }
+                }
+            }
+            when(dialog) {
+                "settings" -> Menu("Home settings",{
+                    dialog=""
+                },listOf<Pair<String,()->Unit>>(
+                    "Set as default home" to {dialog="";defaultHome()},
+                    "Grid columns ($columns)" to {dialog="columns"},
+                    "Icon size ($iconSize dp)" to {dialog="size"},
+                    (if(labels)"Hide labels" else "Show labels") to {prefs.edit().putBoolean("labels",!labels).apply();revision++;dialog=""},
+                    (if(light)"Dark drawer" else "Light drawer") to {prefs.edit().putBoolean("light_drawer",!light).apply();revision++;dialog=""},
+                    "Manage hidden apps" to {dialog="hidden"},
+                    "Change wallpaper" to {dialog="";runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper")) }.onFailure{toast("Wallpaper picker unavailable")}},
+                    "Privacy & about" to {dialog="about"}
+                ) + if(prefs.getInt("pending_widget",-1)>=0) listOf<Pair<String,()->Unit>>("Cancel unfinished widget" to {clearPending(true);dialog=""}) else emptyList())
+                "columns","size" -> {val grid=dialog=="columns";Menu(if(grid)"Grid columns" else "Icon size",{dialog=""},(if(grid)listOf(4,5,6)else listOf(40,48,56)).map { n -> n.toString() to {prefs.edit().putInt(if(grid)"columns" else "icon_size",n).apply();revision++;dialog=""} })}
+                "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.2.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "app" -> {
+                    val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
+                    val options=mutableListOf<Pair<String,()->Unit>>()
+                    options += (if(k in tiles)"Remove from page" else "Pin to page ${p+1}") to {toggle(key,k,Workspace.MAX_TILES);dialog=""}
+                    options += (if(k in list("dock"))"Remove from dock" else "Pin to dock") to {toggle("dock",k,5);dialog=""}
+                    if(i>0)options+="Move earlier" to {put(key,Workspace.move(tiles,i,i-1));dialog=""}
+                    if(i>=0&&i<tiles.lastIndex)options+="Move later" to {put(key,Workspace.move(tiles,i,i+1));dialog=""}
+                    if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
+                    if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
+                    options+="App info" to {dialog="";appInfo(k)}
+                    Menu(app(k)?.label?:"Unavailable app",{dialog=""},options)
+                }
+                "movePage" -> Menu("Move to page",{dialog=""},(0 until count).filter{it!=selectedPage}.map{dest->"Page ${dest+1}" to {
+                    val src=Workspace.pageKey(selectedPage);val dst=Workspace.pageKey(dest);val before=list(src);val after=Workspace.transfer(before,list(dst),selected)
+                    if(after.first==before)toast("Cannot move to this page") else {prefs.edit().putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")).apply();revision++};dialog=""
+                }})
+                "newFolder" -> FolderEditor("New folder","",emptyList(),{dialog=""}){name,members->newFolder(page,name,members);dialog=""}
+                "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit().putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")).apply();revision++;dialog="folder"}
+                "folder" -> {
+                    val k=selected;val members=list("members_$k")
+                    Menu(prefs.getString("name_$k","Folder").orEmpty(),{dialog=""},members.map{a->(app(a)?.label?:a) to {dialog="";launchApp(a)}}+
+                        listOf("Edit folder" to {dialog="editFolder"},"Remove folder" to {removeFolder(selectedPage,k);dialog=""}) + if(count>1)listOf("Move to another page" to {dialog="movePage"}) else emptyList())
+                }
+                "widgets" -> {
+                    val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
+                    Menu("Add a widget",{dialog=""},if(widgetId(selectedPage)>=0)listOf("Remove current widget" to {removeWidget(selectedPage);dialog=""}) else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
+                }
+            }
+        }
+    }
+    @Composable private fun Clock() {
+        var now by remember{mutableStateOf(Date())}
+        LaunchedEffect(Unit){while(true){now=Date();delay(1000)}}
+        Text(DateFormat.getDateInstance(DateFormat.FULL).format(now),color=Color.White,fontSize=16.sp)
+        Text(android.text.format.DateFormat.getTimeFormat(this).format(now),color=Color.White,fontSize=52.sp,fontWeight=FontWeight.Light)
+    }
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false) {
+        val icon=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
+        val interaction=if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
+        Column(modifier.height(if(dock)68.dp else 88.dp).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            if(icon!=null)Image(icon,null,Modifier.size(size.dp)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun FolderTile(id:String,modifier:Modifier,click:()->Unit,long:()->Unit,editing:Boolean) {
+        val name=prefs.getString("name_$id","Folder").orEmpty()
+        Column(modifier.height(88.dp).fillMaxWidth().then(if(editing)Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)).semantics{contentDescription="Folder $name"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(getColor(R.color.gc_dark_surface))),contentAlignment=Alignment.Center) {Text("▦",color=Color(getColor(R.color.gc_dark_info)),fontSize=26.sp)}
+            Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+    @Composable private fun WidgetArea(page:Int,rev:Int,editing:Boolean) {
+        val id=widgetId(page);val info=manager.getAppWidgetInfo(id)
+        val height=prefs.getInt("widget_height_$page",120).coerceIn(80,240)
+        Column(Modifier.fillMaxWidth()) {
+            if(info==null) Text("Widget unavailable. Remove in edit mode.",color=Color.White)
+            else BoxWithConstraints(Modifier.fillMaxWidth()) { val width=maxWidth.value.toInt().coerceAtLeast(1); key(id) { AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxWidth().height(height.dp),update={view-> if(Build.VERSION.SDK_INT>=31) view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat()))) else view.updateAppWidgetSize(null,width,height,width,height)}) } }
+            if(editing) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height-40).coerceAtLeast(80)).apply();revision++}){Text("Shorter",color=Color.White)}
+                TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height+40).coerceAtMost(240)).apply();revision++}){Text("Taller",color=Color.White)}
+                TextButton(onClick={removeWidget(page)}){Text("Remove",color=Color.White)}
+            }
+        }
+    }
+    @Composable private fun Menu(title:String,close:()->Unit,options:List<Pair<String,()->Unit>>) {
+        AlertDialog(onDismissRequest=close,title={Text(title)},text={
+            if(options.isEmpty())Text("No items available") else LazyColumn(Modifier.heightIn(max=420.dp)){
+                items(options.size){i->val (name,action)=options[i];TextButton(onClick=action,modifier=Modifier.fillMaxWidth()){Text(name,modifier=Modifier.fillMaxWidth())}}
+            }
+        },confirmButton={TextButton(onClick=close){Text("Close")}})
+    }
+    @Composable private fun FolderEditor(title:String,initial:String,initialMembers:List<String>,close:()->Unit,save:(String,List<String>)->Unit) {
+        var name by remember{mutableStateOf(initial)}
+        var members by remember{mutableStateOf(initialMembers)}
+        var filter by remember{mutableStateOf("")}
+        AlertDialog(onDismissRequest=close,title={Text(title)},text={Column {
+            OutlinedTextField(name,{name=it.take(40)},label={Text("Folder name")},singleLine=true)
+            OutlinedTextField(filter,{filter=it},label={Text("Find apps")},singleLine=true)
+            LazyColumn(Modifier.heightIn(max=300.dp)){
+                val choices=apps.filter{it.label.contains(filter,true)}
+                items(choices.size){i->val a=choices[i];Row(Modifier.fillMaxWidth().clickable{members=Workspace.toggle(members,a.key,40)},verticalAlignment=Alignment.CenterVertically){Checkbox(a.key in members,{members=Workspace.toggle(members,a.key,40)});Text(a.label)}}
+            }
+        }},confirmButton={TextButton(enabled=name.isNotBlank()&&members.isNotEmpty(),onClick={save(name.trim(),members)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    }
+}
