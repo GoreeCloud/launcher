@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.11.2
+## Development preview 0.11.3
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -49,6 +49,8 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Motion stability: drawer backdrop and content animate together, transitional layers ignore pointer input and accessibility, canceled/multi-pointer gestures cannot commit, search waits for settled drawer, and drawer shortcuts anchor to the pressed app. Disabled animations skip drawer/menu effects. No new permissions.
 
 - Home Editor previews return to normal home; explicit Edit shortcuts enters a compact top editing mode with Done returning directly home. Removed legacy bottom toolbar and inline widget editing rows. Manage widget sizes/positions/removal from Home Editor. Shortcut rows retain their chosen icon size with widgets; overflowing pages scroll vertically, and the blank workspace, dock or page indicator can open the drawer.
+
+- Long-press a widget to open launcher-owned options (resize, move, remove with confirmation). Provider taps remain delegated. Home Editor uses equal-height bottom actions and Add page in the header. See [Universal Search roadmap](docs/universal-search-roadmap.md) for planned local-first search.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:

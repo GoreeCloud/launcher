@@ -78,6 +78,10 @@ def open_editor():
     x,y=center(wait_for("Home workspace","content-desc"))
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
+    plus=bounds(wait_for("Add page","content-desc"))
+    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
+    assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
+    assert max(b[1] for b in footer)-min(b[1] for b in footer)<=8,"Editor footer labels not aligned"
 def assert_clean_home():
     wait_for("Page 1 of 2","content-desc")
     assert not any(n.get("text") in ("Done","Folder","Delete empty","Editing recommendations switches to Manual") for n in tree()), "Legacy editing toolbar visible on normal home"

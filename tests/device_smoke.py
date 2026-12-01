@@ -88,7 +88,7 @@ try:
             run("shell","input","swipe",str(x),str(y),str(x),str(y),"750")
         time.sleep(.6)
     gesture("Home workspace");expect("Home Editor")
-    expect("Wallpapers");expect("Launcher Settings");expect("Widgets")
+    expect("Wallpapers");expect("Settings");expect("Widgets");expect("Edit shortcuts")
     assert not matching("Move right") and not matching("Add Page"),"Unexpected legacy editor text buttons"
     tap("Add page","content-desc")
     expect(f"Page {count+1} of {count+1}")
@@ -104,7 +104,7 @@ try:
     # Preview only: never change the user's wallpaper.
     tap("Choose another")
     tap("Back","content-desc");expect("Home Editor")
-    tap("Launcher Settings");expect("Launcher Settings");expect("Home screen")
+    tap("Settings");expect("Launcher Settings");expect("Home screen")
     expect("Home grid");tap("Home grid columns");expect("Home grid columns")
     tap("Close");tap("Back from settings","content-desc");expect("Home Editor")
     tap("Close Home Editor","content-desc")

@@ -28,6 +28,11 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0" "emulator" "system-images;android-36;default;x86_64"
+      - name: Install emulator runtime dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpulse0
+          ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | grep 'libpulse.so.0'
       - run: gradle :app:assembleDebug
       - name: Run fresh emulator acceptance
         shell: bash

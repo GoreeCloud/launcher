@@ -47,6 +47,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.plan(',activity)
         self.assertNotIn('val widgetLimit=',activity)
+    def test_widget_options_and_editor_alignment(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        host=(base/"LauncherWidgetHost.kt").read_text()
+        self.assertIn("LauncherWidgetHost(this, HOST_ID)",activity)
+        self.assertIn("MotionEvent.ACTION_CANCEL",host)
+        self.assertIn("ViewConfiguration.getLongPressTimeout()",host)
+        self.assertIn("target.matches(widgetId(target.page,target.slot))",activity)
+        self.assertIn('Text("Remove widget?")',activity)
+        self.assertIn("height(IntrinsicSize.Min)",activity)
+        self.assertIn("minLines=2,maxLines=2",activity)
+        self.assertEqual(activity.count('contentDescription="Add page"'),1)
+        self.assertLess(activity.index('contentDescription="Add page"'),activity.index('EditorAction("Wallpapers"'))
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
