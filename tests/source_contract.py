@@ -71,6 +71,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("it.key !in excluded",search)
         self.assertIn("require(depth<=12)",search)
         self.assertIn("Queries are not stored",activity)
+    def test_search_presentation_opt_in(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        presentation=(base/"SearchPresentation.kt").read_text()
+        self.assertIn('?:"drawer"',presentation)
+        self.assertIn('?:"off"',presentation)
+        self.assertIn("UniversalSearchOverlay(mode,apps,hidden.toSet()",activity)
+        self.assertIn("allApps.filter{it.key !in hidden}",activity)
+        self.assertIn('homeSearchPosition=="top"',activity)
+        self.assertIn('homeSearchPosition=="bottom"',activity)
+        self.assertIn('var query by remember{mutableStateOf("")}',activity)
+        self.assertIn('SearchExtras(calculation,quickActions)',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

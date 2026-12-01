@@ -174,3 +174,56 @@ assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Wid
 assert home()==original,"Default launcher changed"
 print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
+
+# Phase 2: select real settings, enable the bar, exercise both search dialogs.
+def settings_item(label):
+    for _ in range(8):
+        n=next((n for n in tree() if n.get("text")==label),None)
+        if n is not None:
+            touch("tap",*center(n))
+            return
+        touch("swipe",540,1600,540,550,350)
+    raise AssertionError("Settings item not found: "+label)
+
+def open_settings():
+    swipe_workspace("up")
+    wait_for("All apps")
+    tap("Settings","content-desc")
+    wait_for("Launcher Settings")
+
+def back_to_home():
+    tap("Back from settings","content-desc")
+    wait_for("All apps")
+    touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
+
+open_settings()
+settings_item("Search presentation")
+tap("Windowed")
+settings_item("Home search bar")
+tap("Top of home")
+back_to_home()
+tap("Open home search","content-desc")
+wait_for("Windowed · On-device")
+touch("text",shlex.quote("2+3*4"))
+wait_for("14")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+tap("Open home search","content-desc")
+wait_for("Windowed · On-device")
+assert not any(n.get("text")=="14" for n in tree()),"Search query survived close"
+tap("Close Universal Search","content-desc")
+open_settings()
+settings_item("Search presentation")
+tap("Immersive")
+settings_item("Home search bar")
+tap("Above dock")
+back_to_home()
+tap("Open home search","content-desc")
+wait_for("Immersive · On-device")
+touch("text","wifi")
+wait_for("Wi-Fi settings")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+assert home()==original
+print("PASS windowed and immersive search, opt-in home bar and fresh query on reopen",flush=True)
