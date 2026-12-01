@@ -36,6 +36,7 @@ internal object LayoutBackup {
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
+        (prefs["favorites"] as? String)?.let { p.setProperty("favorites",it) }
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
         for(key in (ints.keys+bools+enums.keys)-"page_count") prefs[key]?.let { p.setProperty(key,it.toString()) }
         (prefs["icon_pack"] as? String)?.let { p.setProperty("icon_pack",it) }
@@ -49,7 +50,12 @@ internal object LayoutBackup {
     }
     fun decode(bytes:ByteArray):Map<String,Any> {
         require(bytes.size in 1..LIMIT){"Backup exceeds size limit"}
-        val p=Properties().apply { load(ByteArrayInputStream(bytes)) }
+        val p=object:Properties(){
+            override fun put(key:Any,value:Any):Any? {
+                require(!containsKey(key)){"Duplicate backup field"}
+                return super.put(key,value)
+            }
+        }.apply { load(ByteArrayInputStream(bytes)) }
         require(p.getProperty("format")==FORMAT){"Unsupported backup format"}
         val count=p.getProperty("page_count")?.toIntOrNull()
         require(count!=null && count in 1..8){"Invalid page count"}
@@ -66,6 +72,7 @@ internal object LayoutBackup {
             val v=p.getProperty(key)?:error("Missing shortcut list")
             entries(v,if(key=="dock")5 else 2000,::allowedApp);out[key]=v
         }
+        if(p.containsKey("favorites")){val v=p.getProperty("favorites");entries(v,DrawerOrganization.FAVORITES_LIMIT,::allowedApp);out["favorites"]=v}
         for(id in folders){
             val name=p.getProperty("name_$id")?:error("Missing folder name")
             require(name.isNotBlank()&&name.length<=40&&name.none{it.isISOControl()}){"Invalid folder name"}
@@ -98,6 +105,6 @@ internal object LayoutBackup {
         require(p.stringPropertyNames()==out.keys+"format"){"Unexpected backup fields"}
         return out
     }
-    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="icon_pack"||key in ints||key in bools||key in enums||
+    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key in ints||key in bools||key in enums||
         Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

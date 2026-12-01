@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withSave
 import kotlin.random.Random
 
 /** Original, deterministic local artwork. Vector-derived rendering avoids raster upscaling. */
@@ -28,7 +30,7 @@ internal object WallpaperCollection {
     fun render(index:Int,width:Int,height:Int):Bitmap {
         require(index in designs.indices && width in 1..1440 && height in 1..3200)
         val d=designs[index];val colors=d.palette.map(Color::parseColor)
-        val b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+        val b=createBitmap(width,height,Bitmap.Config.ARGB_8888)
         val c=Canvas(b);c.scale(width/1000f,height/2200f)
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         fun gradient(a:Int,b:Int,y0:Float=0f,y1:Float=2200f):Shader=LinearGradient(0f,y0,0f,y1,a,b,Shader.TileMode.CLAMP)
@@ -70,7 +72,7 @@ internal object WallpaperCollection {
                 p.shader=RadialGradient(365f,740f,430f,intArrayOf(colors[2],colors[1],colors[0]),floatArrayOf(0f,.58f,1f),Shader.TileMode.CLAMP)
                 c.drawCircle(500f,900f,350f,p)
                 p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.5f;p.color=withAlpha(colors[2],110)
-                c.save();c.rotate(-23f,500f,900f);c.drawOval(-90f,700f,1090f,1100f,p);c.restore();p.style=Paint.Style.FILL
+                c.withSave{rotate(-23f,500f,900f);drawOval(-90f,700f,1090f,1100f,p)};p.style=Paint.Style.FILL
             }
             else -> { // polished diagonal layered folds
                 for(i in 0..6){

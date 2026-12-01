@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.8.0
+## Development preview 0.9.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -30,6 +30,12 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Full-screen categorized launcher settings cover home, drawer, appearance, gestures and privacy/recovery. Five columns by default, with explicit reset to 6 rows × 5 columns; existing customized grids are retained.
 - Ten original built-in procedural wallpaper designs (mountains, dunes, auroras, planet and folded gradients) render locally up to 1440 × 3168. Browse thumbnails, preview, then explicitly apply to Android home wallpaper. SET_WALLPAPER is the only requested normal permission; no network or storage permission, no automatic wallpaper change or wallpaper backup request.
 - Drawer closes by swiping down at the top or using Android system navigation, without an in-drawer back button.
+
+- Favorites: long-press an app to add or remove it, tap the star in the drawer to filter, or manage the list in settings. Favorites are bounded to 200 apps, respect hidden-app filtering, and are included in local layout backups.
+- Folder contents open in a three-column icon grid with member editing, ordering, moving to another page, and confirmed removal.
+- Local recovery copy: manually save, restore, or delete a private layout snapshot. Import/restore saves the current layout in an atomic recovery file before replacing it; attempts to roll back on a failed commit. Widget host IDs and launch history are excluded. Restore is blocked until all widgets and pending bindings are removed. A new recovery copy replaces the previous one.
+- Backup parser rejects duplicate keys, including equivalent escaped property names. A separate Clear launch history action removes counts/timestamps without changing the selected recommendation mode.
+- App discovery and drawable lookup run on a cancellable background coroutine, with retained app list during refresh and a retry state if discovery fails. No new Android permissions.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:
