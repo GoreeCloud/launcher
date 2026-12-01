@@ -2,8 +2,8 @@ package com.goreecloud.launcher
 
 /** Fresh layouts use the device's available role handlers; never substitute unrelated apps. */
 internal object HomeDefaults {
-    const val ROWS = 5
-    const val COLUMNS = 6
+    const val ROWS = 6
+    const val COLUMNS = 5
     val rowRange = 4..7
     val columnRange = 4..7
     val roles = listOf("Phone","Messages","Email","Browser","Camera")
