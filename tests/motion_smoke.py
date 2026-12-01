@@ -53,9 +53,10 @@ def tap(label,key="text"):
 def swipe_workspace(direction):
     x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
     x=(x1+x2)//2;y=(y1+y2)//2
-    if direction=="up":
+    if direction in ("up","down"):
         assert y2-y1>160
-        touch("swipe",x,y2-12,x,y1+12,350)
+        start,end=(y2-12,y1+12) if direction=="up" else (y1+12,y2-12)
+        touch("swipe",x,start,x,end,350)
     else:
         assert x2-x1>160
         start,end=(x2-25,x1+25) if direction=="left" else (x1+25,x2-25)
@@ -71,6 +72,13 @@ wait_for("Set as default launcher")
 tap("Finish setup without changing default")
 wait_for("Page 1 of 2","content-desc")
 print("PASS first-launch review and optional default action",flush=True)
+swipe_workspace("down")
+wait_for("Pull-down · On-device")
+touch("text",shlex.quote("2+3*4"))
+wait_for("14")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+print("PASS default swipe-down opens top Universal Search and closes to home",flush=True)
 swipe_workspace("left")
 wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")

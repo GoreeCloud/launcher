@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.13.0
+## Development preview 0.13.1
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -55,6 +55,8 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 - Universal Search phase 1: local ranked app search (labels, original names, package identifiers, accent normalization and one-edit/transposition tolerance), offline decimal arithmetic with percentage, and allowlisted Android settings shortcuts. Access through the drawer search glyph, launcher settings or assigned home gesture. No new permissions or query history.
 
 - Universal Search phase 2: choose Drawer, Windowed, or Immersive presentation; optionally add a home search bar at the top or above the dock. Existing layouts default to Drawer and no home search bar. Shared calculator and settings shortcuts, ranked visible apps, no query history or new permissions. Search presentation preferences are included in layout backups.
+
+- Swipe down on blank home space defaults to Universal Search: a drag-following search-bar preview and top-anchored search panel with a 260 ms entrance. Reduced-motion settings disable the animation. The default migration changes legacy unset or None once, retaining other custom assignments; selecting None afterward stays disabled. Drawer swipe-down still dismisses the drawer; other search entry points retain their selected presentation.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:

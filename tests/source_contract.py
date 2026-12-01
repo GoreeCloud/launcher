@@ -71,6 +71,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("it.key !in excluded",search)
         self.assertIn("require(depth<=12)",search)
         self.assertIn("Queries are not stored",activity)
+    def test_swipe_down_search_default(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        presentation=(base/"SearchPresentation.kt").read_text()
+        self.assertIn('DEFAULT_SWIPE_DOWN="search"',presentation)
+        self.assertIn('swipe_down_default_v2',activity)
+        self.assertIn('downward&&action=="search"',activity)
+        self.assertIn('searchOverlay=SearchPresentation.PULL_DOWN',activity)
+        self.assertIn('SearchPresentation.pullProgress(dy,70.dp.toPx())',activity)
+        self.assertIn('finally{pullPreview=0f}',activity)
+        self.assertIn('if(pullDown)Alignment.TopCenter',activity)
+        self.assertIn('if(pullDown&&!reducedMotion)reveal.animateTo',activity)
     def test_search_presentation_opt_in(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()

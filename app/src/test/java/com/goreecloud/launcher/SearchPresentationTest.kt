@@ -10,6 +10,21 @@ class SearchPresentationTest {
         assertEquals("off",SearchPresentation.position(null))
         assertEquals("off",SearchPresentation.position("unknown"))
     }
+    @Test fun defaultAndMigration(){
+        assertEquals("search",SetupOptions().down)
+        assertEquals("search",SetupOptions.from(emptyMap<String,Any>()).down)
+        assertEquals("search",SearchPresentation.migratedSwipeDown("none",false))
+        assertEquals("search",SearchPresentation.migratedSwipeDown(null,false))
+        assertNull(SearchPresentation.migratedSwipeDown("edit",false))
+        assertNull(SearchPresentation.migratedSwipeDown("none",true))
+        assertEquals("none",SetupOptions.from(mapOf("swipe_down" to "none")).down)
+    }
+    @Test fun pullProgressIsBounded(){
+        assertEquals(0f,SearchPresentation.pullProgress(-5f,70f),0f)
+        assertEquals(.5f,SearchPresentation.pullProgress(35f,70f),0f)
+        assertEquals(1f,SearchPresentation.pullProgress(150f,70f),0f)
+        assertEquals(0f,SearchPresentation.pullProgress(Float.NaN,70f),0f)
+    }
     @Test fun modesAndPositionsAreBounded(){
         assertTrue(SearchPresentation.overlay("windowed"))
         assertTrue(SearchPresentation.overlay("immersive"))
