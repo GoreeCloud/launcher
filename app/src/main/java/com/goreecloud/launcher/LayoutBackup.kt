@@ -13,7 +13,7 @@ internal object LayoutBackup {
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = setOf("drawer","search","edit","settings","none")
     private val sorts = setOf("ascending","descending")
-    private val ints = mapOf("page_count" to 1..8, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
+    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
     private val bools = setOf("labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search")
     private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
@@ -33,6 +33,7 @@ internal object LayoutBackup {
             val key=Workspace.pageKey(i)
             val value=prefs[key] as? String ?: ""
             p.setProperty(key,value)
+            (prefs[WorkspaceSlots.key(i)] as? String)?.let{p.setProperty(WorkspaceSlots.key(i),it)}
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
@@ -67,10 +68,12 @@ internal object LayoutBackup {
             val values=entries(v,Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)}
             for(id in values.filter{folderId.matches(it)}) require(folders.add(id)){"Duplicate folder reference"}
             out[key]=v
+            val slots=WorkspaceSlots.key(i)
+            if(p.containsKey(slots)){val raw=p.getProperty(slots);require(WorkspaceSlots.indices(raw,values.size)!=null){"Invalid shortcut positions"};out[slots]=raw}
         }
         for(key in listOf("dock","hidden")){
             val v=p.getProperty(key)?:error("Missing shortcut list")
-            entries(v,if(key=="dock")5 else 2000,::allowedApp);out[key]=v
+            entries(v,if(key=="dock")DockLayout.MAX_APPS else 2000,::allowedApp);out[key]=v
         }
         if(p.containsKey("favorites")){val v=p.getProperty("favorites");entries(v,DrawerOrganization.FAVORITES_LIMIT,::allowedApp);out["favorites"]=v}
         for(id in folders){
@@ -106,5 +109,5 @@ internal object LayoutBackup {
         return out
     }
     fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key in ints||key in bools||key in enums||
-        Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
+        Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

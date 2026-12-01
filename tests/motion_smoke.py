@@ -105,11 +105,13 @@ tap("Home preview 1","content-desc")
 assert_clean_home()
 open_editor()
 tap("Edit shortcuts")
+wait_for("Edit Mode")
 wait_for("Done")
 tap("Done")
 assert_clean_home()
 open_editor()
 tap("Edit shortcuts")
+wait_for("Edit Mode")
 wait_for("Done")
 touch("keyevent","KEYCODE_BACK")
 assert_clean_home()
@@ -217,12 +219,16 @@ print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
 def settings_item(label):
-    for _ in range(8):
-        n=next((n for n in tree() if n.get("text")==label),None)
+    size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
+    w,h=map(int,size)
+    for _ in range(20):
+        nodes=tree()
+        n=next((n for n in nodes if n.get("text")==label),None)
         if n is not None:
             touch("tap",*center(n))
             return
-        touch("swipe",540,1600,540,550,350)
+        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+    print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
     raise AssertionError("Settings item not found: "+label)
 
 def open_settings():
@@ -275,6 +281,114 @@ tap("Search apps","content-desc")
 touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
 print("PASS immersive preference cannot activate Universal Search from drawer",flush=True)
+
+# Continuous native touch sequence: the drawer must disappear while the finger
+# remains down and the shortcut must be stored at a real, sparse home grid cell.
+def layout_state():
+    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+    return {n.get("name"):n.text or "" for n in ET.fromstring(data)}
+def fixture_positions():
+    state=layout_state()
+    items=state.get("home_page_1","").splitlines()
+    positions=state.get("home_slots_1","").split(",")
+    assert len(items)==len(positions),"Sparse placement not persisted"
+    return {k:int(pos) for k,pos in zip(items,positions)}
+swipe_workspace("left")
+wait_for("Page 2 of 2","content-desc")
+before=layout_state()
+assert not before.get("home_page_1"),"Fresh second page must be empty"
+x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
+target=(x1+(x2-x1)//5,y2-min(110,(y2-y1)//4))
+swipe_workspace("up")
+wait_for("All apps")
+source=center(wait_for("AAA Launcher QA",fixture_key))
+touch("draganddrop",*source,*target,1800)
+wait_for("Page 2 of 2","content-desc")
+n=wait_for("AAA Launcher QA",fixture_key)
+positions=fixture_positions()
+key=next(k for k in positions if k.startswith("com.goreecloud.launcher.qa/"))
+old_position=positions[key]
+assert not any(n.get("text")=="Drag-and-Drop Mode" for n in tree()),"Drag indicator stayed after release"
+# Place the same icon into a different visible empty cell of this page.
+x,y=center(n)
+target_x=x2-(x2-x1)//8 if x < (x1+x2)//2 else x1+(x2-x1)//8
+touch("draganddrop",x,y,target_x,y,1600)
+wait_for("AAA Launcher QA",fixture_key)
+assert fixture_positions()[key]!=old_position,"Home shortcut did not move to a different cell"
+assert len(fixture_positions())==1,"Shortcut duplicated during move"
+print("PASS continuous drawer-to-home drag, sparse cell movement and clean drag exit",flush=True)
+# Remove only the disposable fixture from page 2 before remaining tests.
+n=wait_for("AAA Launcher QA",fixture_key);x,y=center(n)
+touch("swipe",x,y,x,y,800)
+wait_for("App shortcuts")
+tap("Remove from page")
+wait_for("Page 2 of 2","content-desc")
+assert not layout_state().get("home_page_1")
+swipe_workspace("right")
+wait_for("Page 1 of 2","content-desc")
+
+# Lock/unlock uses only a disposable fixture and synthetic PIN.
+def fixture_menu():
+    n=wait_for("AAA Launcher QA",fixture_key)
+    x,y=center(n)
+    touch("swipe",x,y,x,y,800)
+    wait_for("App shortcuts")
+
+swipe_workspace("up")
+wait_for("All apps")
+fixture_menu()
+tap("Lock")
+wait_for("Lock app")
+tap("PIN")
+touch("text","2718")
+tap("Confirm PIN")
+touch("text","2718")
+tap("Lock")
+wait_for("All apps")
+tap("AAA Launcher QA",fixture_key)
+wait_for("Enter app PIN")
+tap("PIN")
+touch("text","1111")
+tap("Open")
+wait_for("PIN incorrect or secure storage unavailable.")
+tap("Cancel")
+fixture_menu()
+tap("Unlock")
+wait_for("Unlock app")
+tap("PIN")
+touch("text","2718")
+tap("Unlock")
+wait_for("All apps")
+fixture_menu()
+wait_for("Lock")
+tap("Move app")
+tap("Dock")
+wait_for("Page 1 of 2","content-desc")
+# The fixture is now in the expanded dock; read only the synthetic emulator layout.
+def dock_keys():
+    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+    return next((n.text or "" for n in ET.fromstring(data) if n.get("name")=="dock"),"").splitlines()
+assert any(k.startswith("com.goreecloud.launcher.qa/") for k in dock_keys()),"Fixture not pinned"
+print("PASS launcher PIN lock, incorrect PIN rejection, unlock and move-to-dock",flush=True)
+open_settings()
+settings_item("Dock Pages")
+tap("3")
+back_to_home()
+wait_for("Dock page 1 of 3","content-desc")
+print("PASS configured swipeable dock pages",flush=True)
+# AI stays disabled unless deliberately configured; never use a real API key in CI.
+swipe_workspace("down")
+wait_for("Optional AI")
+wait_for("Off · local search only")
+tap("Enable")
+wait_for("Optional AI provider")
+wait_for("GoreeCloud AI")
+wait_for("OpenRouter")
+tap("Cancel")
+wait_for("Off · local search only")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+print("PASS optional AI provider choice and cancellation without a network request",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,

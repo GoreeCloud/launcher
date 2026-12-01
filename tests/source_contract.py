@@ -7,7 +7,7 @@ class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
     def test_no_permissions_or_services(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER"})
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET"})
         self.assertFalse(self.m.findall("./application/service"))
         self.assertEqual(self.m.find("application").get(NS+"allowBackup"), "false")
     def test_no_cloud_or_device_transfer(self):
@@ -75,7 +75,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("UniversalSearch.matchingActions(query)",activity)
         self.assertIn("it.key !in excluded",search)
         self.assertIn("require(depth<=12)",search)
-        self.assertIn("Queries are not stored",activity)
+        self.assertIn("Local queries are not stored",activity)
     def test_drawer_icon_size_is_independent_of_search_height(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("HomeLayout.drawerRowHeight(if(showSearch&&drawerBaseHeight>0)",activity)
@@ -112,6 +112,32 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('UniversalSearch.calculate(searchQuery)',activity)
         self.assertNotIn('UniversalSearch.rank(searchQuery',activity)
         self.assertEqual(activity.count('searchOverlay=searchMode'),1)
+    def test_app_pin_and_opt_in_ai_boundaries(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        pin=(base/"AppPinStore.kt").read_text()
+        ai=(base/"SearchAi.kt").read_text()
+        self.assertIn('if(appLocked(key)){pinRequest=PinRequest(key,"launch");return}',activity)
+        self.assertIn("AndroidKeyStore",pin)
+        self.assertIn("MessageDigest.isEqual",pin)
+        self.assertIn("count>=5",pin)
+        self.assertIn('require(approved&&query.isNotBlank()',ai)
+        self.assertIn("instanceFollowRedirects=false",ai)
+        self.assertIn('allow_cloud_processing",false',ai)
+        self.assertIn("aiConsent=query",activity)
+        self.assertEqual(self.m.find("application").get(NS+"usesCleartextTraffic"),"false")
+    def test_activity_owned_drag_and_sparse_positions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("override fun dispatchTouchEvent",activity)
+        self.assertIn("MotionEvent.ACTION_CANCEL",activity)
+        self.assertIn("DragTouchGate.Result.CAPTURE",activity)
+        self.assertIn("if(drawer){keyboard?.hide();closeDrawer()}",activity)
+        self.assertIn("WorkspaceSlots.place(before,key,index)",activity)
+        self.assertIn('Text("Drag-and-Drop Mode"',activity)
+        self.assertIn('else "Edit Mode"',activity)
+        self.assertIn("delay(650)",activity)
+        self.assertNotIn('Drop on home page',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
