@@ -93,21 +93,21 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         NumberChoices("Drawer rows",HomeDefaults.rowRange.toList(),options.drawerRows){options=options.copy(drawerRows=it)}
                         NumberChoices("Drawer columns",HomeDefaults.columnRange.toList(),options.drawerColumns){options=options.copy(drawerColumns=it)}
                         ToggleCard("Show categories","Off by default. Use the toolbar to categorize at any time.",options.categories){options=options.copy(categories=it)}
-                        ToggleCard("Always show search","Off by default. The search glyph is always available.",options.search){options=options.copy(search=it)}
+                        InfoCard("App search","Hidden when the drawer opens. Tap the search icon to filter installed apps.")
                         InfoCard("Quick access","Sort, favorites, categories, search and settings stay in the drawer toolbar.")
                     }
                     5->{
                         StepTitle("Navigate naturally","Set the actions for your home screen gestures.")
-                        OptionChips("Swipe up",SetupOptions.gestures,options.up,::gestureLabel){options=options.copy(up=it)}
+                        OptionChips("Swipe up",SetupOptions.gesturesFor("swipe_up"),options.up,::gestureLabel){options=options.copy(up=it)}
                         OptionChips("Swipe down",SetupOptions.gestures,options.down,::gestureLabel){options=options.copy(down=it)}
-                        OptionChips("Double tap",SetupOptions.gestures,options.doubleTap,::gestureLabel){options=options.copy(doubleTap=it)}
+                        OptionChips("Double tap",SetupOptions.gesturesFor("double_tap"),options.doubleTap,::gestureLabel){options=options.copy(doubleTap=it)}
                         InfoCard("Recommended","Swipe up opens all apps. Swipe down on home pulls down Universal Search; swipe down at the top of the drawer closes it. Long-press empty home space opens Home Editor.")
                     }
                     6->{StepTitle("A few things to try","Practice gestures here without changing your actual home.");GesturePractice();LauncherTips()}
                     else->{
                         StepTitle("You're ready","Review your preferences before saving.")
                         InfoCard("Home"," ${options.rows} rows × ${options.columns} columns · ${modeLabel(options.homeMode)} · dock ${if(options.dock)"on" else "off"}")
-                        InfoCard("App drawer","${options.drawerRows} rows × ${options.drawerColumns} columns · ${if(options.light)"Light" else "Dark"} · search ${if(options.search)"on" else "off"} · categories ${if(options.categories)"on" else "off"}")
+                        InfoCard("App drawer","${options.drawerRows} rows × ${options.drawerColumns} columns · ${if(options.light)"Light" else "Dark"} · app search hidden by default · categories ${if(options.categories)"on" else "off"}")
                         InfoCard("Gestures","Swipe up: ${gestureLabel(options.up)} · Swipe down: ${gestureLabel(options.down)} · Double tap: ${gestureLabel(options.doubleTap)}")
                         InfoCard("Your layout",if(fresh)"Two home screens, second workspace empty; up to ${HomeDefaults.homeCount(options.columns)} apps seeded above the dock." else "Existing app shortcuts, pages and widgets are retained. Changing automatic/manual selection changes which shortcuts are displayed.")
                         if(options.homeMode=="manual")Text("Saving Manual removes any local launch history.",style=MaterialTheme.typography.bodySmall)
@@ -180,7 +180,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
 @Composable internal fun LauncherTips(){
     listOf(
         "Open the drawer" to "Swipe up on the home screen, with the recommended gesture selected.",
-        "Universal Search" to "Swipe down on empty home space to pull down the search panel, or customize the gesture in Launcher Settings.",
+        "Universal Search" to "Swipe down on empty home space to pull down the search panel, Search is separate from the drawer; tap the drawer search icon for app filtering only.",
         "Return home" to "Swipe down from the top of the app list, or use Android navigation.",
         "Customize a page" to "Long-press empty home space. Home Editor has Wallpapers, Launcher Settings, Widgets and a plus button.",
         "Organize your apps" to "Long-press an app for pinning, favorites, personalization and app info.",

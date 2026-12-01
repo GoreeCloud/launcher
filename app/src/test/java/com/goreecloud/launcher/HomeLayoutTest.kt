@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HomeLayoutTest {
+    @Test fun drawerColumnsFitWithoutIconCompression(){
+        assertEquals(5,HomeLayout.drawerColumns(320,6,56))
+        assertEquals(6,HomeLayout.drawerColumns(400,6,56))
+        assertEquals(4,HomeLayout.drawerColumns(320,4,48))
+        assertEquals(1,HomeLayout.drawerColumns(50,5,56))
+    }
     @Test fun drawerSearchAndKeyboardDoNotShrinkIcons(){
         for(size in listOf(40,48,56))for(rows in 4..7)for(labels in listOf(false,true)){
             val minimum=size+(if(labels)20 else 0)+8

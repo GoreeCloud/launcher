@@ -602,7 +602,6 @@ class HomeActivity : ComponentActivity() {
             }
             var searchOverlay by remember { mutableStateOf<String?>(null) }
             val searchMode=SearchPresentation.mode(prefs.getString("search_mode",null))
-            val homeSearchPosition=SearchPresentation.position(prefs.getString("home_search_position",null))
             var query by remember { mutableStateOf("") }
             var drawerCategory by remember { mutableStateOf<String?>(null) }
             var favoritesOnly by remember { mutableStateOf(false) }
@@ -616,7 +615,7 @@ class HomeActivity : ComponentActivity() {
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             val showCategories=prefs.getBoolean("drawer_categories",false)
-            val showSearch=prefs.getBoolean("drawer_search",false)||temporarySearch
+            val showSearch=temporarySearch
             fun finishEditing(){editing=false}
             fun openEditor(){overviewStart=page;overview=true;editing=false}
             var focusSearch by remember { mutableStateOf(false) }
@@ -631,24 +630,16 @@ class HomeActivity : ComponentActivity() {
             val rtl=layoutDirection==androidx.compose.ui.unit.LayoutDirection.Rtl
             val focusRequester=remember { FocusRequester() }
             val keyboard=LocalSoftwareKeyboardController.current
-            fun openUniversalSearch(){
-                if(SearchPresentation.overlay(searchMode)){
-                    closeDrawer();searchOverlay=searchMode
-                }else{
-                    drawer=true;temporarySearch=true;focusSearch=true
-                }
-            }
             fun gesture(action:String) {
                 when(action) {
                     "drawer" -> drawer=true
-                    "search" -> openUniversalSearch()
                     "edit" -> openEditor()
                     "settings" -> dialog="settings"
                 }
             }
-            val up=prefs.getString("swipe_up","drawer").orEmpty()
+            val up=prefs.getString("swipe_up","drawer").takeIf{it in SetupOptions.gesturesFor("swipe_up")}?: "drawer"
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
-            val double=prefs.getString("double_tap","none").orEmpty()
+            val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
             BackHandler(!onboarding&&!tipsOpen&&(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
@@ -663,10 +654,10 @@ class HomeActivity : ComponentActivity() {
             var pullPreview by remember { mutableFloatStateOf(0f) }
             val currentGesture by rememberUpdatedState<(String,Boolean)->Unit>({action,downward->
                 if(downward&&action=="search"){
-                    closeDrawer();searchOverlay=SearchPresentation.PULL_DOWN
+                    closeDrawer();searchOverlay=searchMode
                 }else gesture(action)
             })
-            val swipeModifier=if(!drawer&&!editing&&!overview&&settled&&searchOverlay==null)Modifier.pointerInput(up,down,reducedMotion){
+            val swipeModifier=if(!drawer&&!editing&&!overview&&!settingsOpen&&!wallpapersOpen&&!onboarding&&!tipsOpen&&dialog.isBlank()&&settled&&searchOverlay==null)Modifier.pointerInput(up,down,reducedMotion){
                 awaitEachGesture {
                     val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
                     val gate=GestureGate(viewConfiguration.touchSlop,70.dp.toPx())
@@ -763,15 +754,12 @@ class HomeActivity : ComponentActivity() {
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                                 item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
                                 item("Categories",if(showCategories)"Shown" else "Hidden"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++},
-                                item("Search bar",if(prefs.getBoolean("drawer_search",false))"Always visible" else "Hidden by default"){prefs.edit{putBoolean("drawer_search",!prefs.getBoolean("drawer_search",false))};temporarySearch=false;query="";revision++},
                                 item("Sort apps",if(prefs.getString("drawer_sort","ascending")=="descending")"Z–A" else "A–Z"){dialog="sort"},
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
                             SettingGroup("Universal Search",listOf(
-                                item("Open Universal Search","Apps, offline calculations and device settings"){settingsOpen=false;openUniversalSearch()},
                                 item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
-                                item("Home search bar",SearchPresentation.positions.getValue(homeSearchPosition)){dialog="homeSearchPosition"},
-                                item("Activation methods","Assign Universal Search to a home gesture"){dialog="gestures"},
+                                item("Home swipe-down","Universal Search opens only with this home gesture"){dialog="swipe_down"},
                                 item("Search privacy","Local processing · hidden apps excluded · no query history"){dialog="searchPrivacy"})),
                             SettingGroup("Appearance",listOf(
                                 item("Wallpapers","10 built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
@@ -876,6 +864,7 @@ class HomeActivity : ComponentActivity() {
                         Column(Modifier.fillMaxSize().then(inputGuard)){
                         if(showDrawer){
                         val drawerState=rememberLazyGridState()
+                        var drawerBaseHeight by remember { mutableIntStateOf(0) }
                         val dismissSwipe=if(acceptsInput)Modifier.pointerInput(drawerState){
                             awaitEachGesture{
                                 val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
@@ -898,9 +887,9 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
-                            GlyphButton("Search","search"){
-                                if(SearchPresentation.overlay(searchMode))openUniversalSearch()
-                                else{temporarySearch=!showSearch;if(!temporarySearch){prefs.edit{putBoolean("drawer_search",false)};query="";keyboard?.hide();revision++}else focusSearch=true}
+                            GlyphButton("Search apps","search"){
+                                temporarySearch=!showSearch
+                                if(!temporarySearch){query="";focusSearch=false;keyboard?.hide()}else focusSearch=true
                             }
                             GlyphButton("Settings","settings"){dialog="settings"}
                         }
@@ -908,7 +897,7 @@ class HomeActivity : ComponentActivity() {
                             Surface(shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
                                 Row(Modifier.padding(horizontal=12.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
                                     Glyph("search",scheme.onSurfaceVariant)
-                                    TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focusRequester),singleLine=true,placeholder={Text("Universal Search")},colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
+                                    TextField(query,{query=it.take(DrawerOrganization.MAX_QUERY)},Modifier.weight(1f).focusRequester(focusRequester),singleLine=true,placeholder={Text("Search apps")},colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
                                     if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
                                 }
                             }
@@ -925,27 +914,22 @@ class HomeActivity : ComponentActivity() {
                         val eligible=visibleApps.filter{Personalization.categoryMatches(if(showCategories)drawerCategory else null,it.category)}
                         val foundByKey=eligible.associateBy{it.key}
                         val matches=remember(eligible,searchQuery,hidden,favoritesOnly,favorites,rev){
-                            val keys=if(searchQuery.isBlank())DrawerOrganization.order(eligible.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
-                            else UniversalSearch.rank(searchQuery,eligible.map{UniversalSearch.App(it.key,it.label,it.originalLabel)},hidden.toSet())
+                            val filtered=eligible.filter{DrawerOrganization.matches(searchQuery,it.label,it.originalLabel,it.key)}
+                            val keys=DrawerOrganization.order(filtered.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
                             keys.mapNotNull{foundByKey[it]}
-                        }
-                        val calculation=remember(searchQuery){UniversalSearch.calculate(searchQuery)}
-                        val quickActions=remember(searchQuery){UniversalSearch.matchingActions(searchQuery)}
-                        if(searchQuery.isNotBlank()){
-                            SearchExtras(calculation,quickActions){action->
-                                performSearchAction(action,{closeDrawer();keyboard?.hide()},{settingsOpen=true})
-                            }
-                            if(matches.isNotEmpty())Text("Applications · ${matches.size}",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(vertical=6.dp))
                         }
                         if(appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
-                        else if(matches.isEmpty()&&calculation==null&&quickActions.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
+                        else if(matches.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-                            val cellHeight=HomeLayout.drawerRowHeight(maxHeight.value.toInt(),drawerRows,iconSize,labels,LocalDensity.current.fontScale).dp
-                            LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
+                            val viewport=maxHeight.value.toInt()
+                            LaunchedEffect(viewport,showSearch){if(!showSearch&&viewport>0)drawerBaseHeight=viewport}
+                            val cellHeight=HomeLayout.drawerRowHeight(if(showSearch&&drawerBaseHeight>0)drawerBaseHeight else viewport,drawerRows,iconSize,labels,LocalDensity.current.fontScale).dp
+                            val effectiveColumns=HomeLayout.drawerColumns(maxWidth.value.toInt(),drawerColumns,iconSize)
+                            LazyVerticalGrid(GridCells.Fixed(effectiveColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
-                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true)
+                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true)
                                 }
                             }
                         }
@@ -958,7 +942,6 @@ class HomeActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.height(4.dp))
                         }
-                        if(!editing&&homeSearchPosition=="top")HomeSearchBar{openUniversalSearch()}
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing&&!drawer) { index ->
                             val tiles=displayedTiles(index,columns)
                             BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
@@ -1028,7 +1011,6 @@ class HomeActivity : ComponentActivity() {
                                 repeat(count){dot->Box(Modifier.width(if(dot==page)15.dp else 5.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha=if(dot==page).98f else .46f)))}
                             }
                         }
-                        if(!editing&&homeSearchPosition=="bottom")HomeSearchBar{openUniversalSearch()}
                         if(showDock) {
                             Row(Modifier.fillMaxWidth().then(swipeModifier).frostedGlass(30.dp).padding(horizontal=8.dp,vertical=5.dp),
                                 horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
@@ -1070,8 +1052,6 @@ class HomeActivity : ComponentActivity() {
             when(dialog) {
                 "searchMode" -> Menu("Search presentation",{dialog="settings"},SearchPresentation.modes.map{(value,label)->
                     (label+if(value==searchMode)" (selected)" else "") to {prefs.edit{putString("search_mode",value)};revision++;dialog="settings"}})
-                "homeSearchPosition" -> Menu("Home search bar",{dialog="settings"},SearchPresentation.positions.map{(value,label)->
-                    (label+if(value==homeSearchPosition)" (selected)" else "") to {prefs.edit{putString("home_search_position",value)};revision++;dialog="settings"}})
                 "deletePage" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
                     confirmButton={TextButton(onClick={if(deleteTarget in 0 until pages()&&deletePage(deleteTarget)){overviewStart=deleteTarget.coerceAtMost(pages()-1);overview=false;requestedPage=overviewStart};dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true);if(mode=="manual")remove("local_launch_history")};revision++;dialog="settings"})
@@ -1098,7 +1078,7 @@ class HomeActivity : ComponentActivity() {
                 "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit { putString("drawer_sort",v) };revision++;dialog=""}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
-                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->(if(v=="search")"Universal Search" else v.replaceFirstChar{it.uppercase()}) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
+                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->(if(v=="search")"Universal Search" else v.replaceFirstChar{it.uppercase()}) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
                 "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Only visible installed apps, a fixed list of device settings and offline arithmetic are searched. Queries are not stored, logged or sent online. Hidden apps remain excluded. No contacts, files, account or internet permission is requested.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
@@ -1113,7 +1093,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.2 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.3 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1289,14 +1269,6 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
-    @Composable private fun HomeSearchBar(open:()->Unit){
-        Row(Modifier.fillMaxWidth().padding(vertical=4.dp).frostedGlass(28.dp).heightIn(min=48.dp)
-            .clickable(onClick=open).semantics{contentDescription="Open home search"}.padding(horizontal=16.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Glyph("search",Color.White)
-            Text("Search apps and actions",color=Color.White,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-    }
     @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
         val scheme=MaterialTheme.colorScheme
         // No saveable state: a closed search or a recreated activity starts with a fresh query.
@@ -1457,12 +1429,12 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp,stableHome:Boolean=false) {
+    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp,stableHome:Boolean=false,fixedDrawerIcon:Boolean=false) {
         val icon=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
         val interaction=if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
-            if(icon!=null)Image(icon,null,Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp))).then(if(mask!=null)Modifier.clip(mask)else Modifier)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            if(icon!=null)Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }

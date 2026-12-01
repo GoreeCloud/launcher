@@ -3,6 +3,12 @@ import org.junit.Assert.*
 import org.junit.Test
 class DrawerOrganizationTest {
     private val a="com.a/.Main";private val b="com.b/.Main";private val c="com.c/.Main"
+    @Test fun appOnlyFilter(){
+        assertTrue(DrawerOrganization.matches("caFE","Café Cafe","Notes","com.notes/.Main"))
+        assertTrue(DrawerOrganization.matches("com.notes","Notes","Notes","com.notes/.Main"))
+        assertFalse(DrawerOrganization.matches("2+3*4","Notes","Notes","com.notes/.Main"))
+        assertFalse(DrawerOrganization.matches("wifi","Notes","Notes","com.notes/.Main"))
+    }
     @Test fun favoritesFilterAndSort(){assertEquals(listOf(c,a),DrawerOrganization.order(listOf(a,b,c),setOf(a,c),true,true))}
     @Test fun noFavoriteReorderingByDefault(){assertEquals(listOf(a,b,c),DrawerOrganization.order(listOf(a,b,c),setOf(c),false,false))}
     @Test fun togglesAndBoundedDecode(){assertEquals(listOf(b),DrawerOrganization.toggle(listOf(a,b),a));assertEquals(listOf(a,b),DrawerOrganization.favorites("$a\n$a\ninvalid\n$b"));assertEquals(200,DrawerOrganization.favorites((1..220).joinToString("\n"){"com.x/.A$it"}).size)}

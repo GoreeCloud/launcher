@@ -1,5 +1,7 @@
 # Universal Search — proposed product roadmap
 
+**Founder direction, December 1, 2026:** Universal Search is independent of the app drawer and activated only by home swipe-down. Drawer search starts hidden and is an app-only filter; home search bars and other activation methods are retired. Pull-down is default; Windowed and Immersive may be selected for the same gesture. Earlier roadmap activation descriptions are superseded by this rule.
+
 Status: phase 1 runtime-qualified in 0.12.0-dev; phase 2 preview in 0.13.0-dev adds Drawer, Windowed and Immersive modes plus opt-in top/above-dock home search bars. Phase 2 runtime acceptance pending. Local ranked visible-app search, bounded decimal arithmetic, allowlisted device actions and existing gesture activation implemented. Keyboard navigation, conversions, history controls, persistent/minimal presentation, integrations and other requirements remain planned. The founder's specification describes a single intelligent search and quick-action interface with windowed, immersive, drawer, persistent and minimal presentation modes.
 
 1. Local foundation: reuse existing application discovery/search, ranking, favorites and explicit local usage consent; add package-name and fuzzy matching, keyboard navigation, configurable activation and settings. Local calculation, conversions and safe device settings actions; no network permission needed.
