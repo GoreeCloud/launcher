@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -368,8 +369,22 @@ class HomeActivity : ComponentActivity() {
         if(dock.size<5)toast("Some dock app types are unavailable; pin a replacement from the drawer")
     }
     private fun seed() {
-        if (prefs.getBoolean("seeded",false) || apps.isEmpty()) return
+        val snapshot=prefs.all
+        if(prefs.getBoolean("seeded",false)||apps.isEmpty())return
+        // Do not seed a fresh workspace until the user has finished or skipped setup.
+        if(SetupOptions.fresh(snapshot)&&SetupOptions.shouldShow(snapshot))return
+        if(!SetupOptions.fresh(snapshot)){prefs.edit{putBoolean("seeded",true)};return}
         recommendedLayout(prefs.getInt("rows",HomeDefaults.ROWS),prefs.getInt("columns",HomeDefaults.COLUMNS))
+    }
+    private fun completeSetup(options:SetupOptions?):Boolean {
+        val snapshot=prefs.all
+        val editor=prefs.edit()
+        options?.values()?.forEach{(key,value)->when(value){is String->editor.putString(key,value);is Boolean->editor.putBoolean(key,value);is Int->editor.putInt(key,value)}}
+        if(options?.homeMode=="manual")editor.remove("local_launch_history")
+        if(!editor.putBoolean("home_onboarding_done",true).commit()){toast("Could not save setup; try again");return false}
+        if(SetupOptions.fresh(snapshot))seed()
+        revision++
+        return true
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
     private fun app(key: String) = apps.find { it.key == key }
@@ -509,7 +524,8 @@ class HomeActivity : ComponentActivity() {
             var wallpaperApplying by remember { mutableStateOf(false) }
             var overviewStart by remember { mutableIntStateOf(0) }
             var deleteTarget by remember { mutableIntStateOf(-1) }
-            var onboarding by remember { mutableStateOf(!prefs.getBoolean("home_onboarding_done",false)) }
+            var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
+            var tipsOpen by rememberSaveable { mutableStateOf(false) }
             var draftMode by remember { mutableStateOf(homeMode()) }
             var temporarySearch by remember { mutableStateOf(false) }
             var dialog by remember { mutableStateOf("") }
@@ -555,8 +571,8 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down","none").orEmpty()
             val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false;overview=false;settingsOpen=false;wallpapersOpen=false; dialog=""; pager.scrollToPage(0) } }
-            BackHandler(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0) {
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
+            BackHandler(!onboarding&&!tipsOpen&&(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
                 when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {editing=false;openEditor()}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
             val swipeModifier=if(!drawer&&!editing&&!overview)Modifier.pointerInput(up,down){
@@ -582,9 +598,21 @@ class HomeActivity : ComponentActivity() {
                     else if(vertical&&dy > threshold)gesture(down)
                 }
             }else Modifier
-            Box(Modifier.fillMaxSize().background(if(drawer||settingsOpen||wallpapersOpen) scheme.background else Color.Black.copy(alpha=.14f))) {
+            Box(Modifier.fillMaxSize().background(if(drawer||settingsOpen||wallpapersOpen||onboarding||tipsOpen) scheme.background else Color.Black.copy(alpha=.14f))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
-                    if(wallpapersOpen){
+                    if(onboarding){
+                        SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),onSkip={
+                            if(completeSetup(null))onboarding=false
+                        },onFinish={options,browse,chooseDefault->
+                            if(completeSetup(options)){
+                                onboarding=false
+                                if(browse){wallpaperChoice=-1;wallpapersOpen=true}
+                                if(chooseDefault)defaultHome()
+                            }
+                        })
+                    }else if(tipsOpen){
+                        TipsPage{tipsOpen=false}
+                    }else if(wallpapersOpen){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
                             Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · 10 originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
@@ -622,6 +650,9 @@ class HomeActivity : ComponentActivity() {
                     }else if(settingsOpen){
                         fun item(title:String,detail:String,action:()->Unit)=SettingEntry(title,detail,action)
                         LauncherSettingsPage(listOf(
+                            SettingGroup("Getting started",listOf(
+                                item("Setup Wizard","Review recommendations and configure your launcher"){onboarding=true},
+                                item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
                             SettingGroup("Home screen",listOf(
                                 item("Home grid","$rows rows × $columns columns"){dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){dialog="columns"},
@@ -921,7 +952,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.9.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.10.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1009,9 +1040,6 @@ class HomeActivity : ComponentActivity() {
                     Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},removes+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
                 }
             }
-            if(onboarding)HomeModeDialog(draftMode,{draftMode=it},{prefs.edit{putBoolean("home_onboarding_done",true)};onboarding=false},{mode->
-                prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true);if(mode=="manual")remove("local_launch_history")};revision++;onboarding=false
-            })
             importCandidate?.let { candidate ->
                 AlertDialog(onDismissRequest={importCandidate=null},title={Text("Replace current layout?")},
                     text={Text("Restore ${candidate["page_count"]} page(s), dock, folders, hidden apps and appearance settings. The current layout will be replaced. Export your current layout first if needed. Widgets are not included.")},
