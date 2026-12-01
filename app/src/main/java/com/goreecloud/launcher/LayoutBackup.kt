@@ -13,7 +13,7 @@ internal object LayoutBackup {
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = setOf("drawer","search","edit","settings","none")
     private val sorts = setOf("ascending","descending")
-    private val ints = mapOf("page_count" to 1..8, "columns" to 4..6, "icon_size" to 40..56)
+    private val ints = mapOf("page_count" to 1..8, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "icon_size" to 40..56)
     private val bools = setOf("labels","light_drawer","show_clock","show_dock")
     private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
