@@ -571,6 +571,7 @@ class HomeActivity : ComponentActivity() {
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=prefs.getBoolean("drawer_search",false)||temporarySearch
+            fun finishEditing(){editing=false}
             fun openEditor(){overviewStart=page;overview=true;editing=false}
             var focusSearch by remember { mutableStateOf(false) }
             fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;favoritesOnly=false;focusSearch=false}
@@ -598,7 +599,7 @@ class HomeActivity : ComponentActivity() {
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
             BackHandler(!onboarding&&!tipsOpen&&(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
-                when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {editing=false;openEditor()}; else -> scope.launch { pager.animateScrollToPage(0) } }
+                when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
             val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
@@ -741,7 +742,7 @@ class HomeActivity : ComponentActivity() {
                                                 if(direction!=0&&target in 0 until count&&changePageOrder(PageOrder.move(count,index,target)))destination=target
                                             })
                                         }
-                                    }.clickable{if(active){requestedPage=index;overview=false;editing=true}else scope.launch{editorPager.animateScrollToPage(index)}}
+                                    }.clickable{if(active){requestedPage=index;overview=false;editing=false}else scope.launch{editorPager.animateScrollToPage(index)}}
                                     .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
                                         if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
@@ -789,6 +790,7 @@ class HomeActivity : ComponentActivity() {
                             EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
                             EditorAction("Launcher Settings","settings",Modifier.weight(1f)){dialog="settings"}
                             EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
+                            EditorAction("Edit shortcuts","edit",Modifier.weight(1f)){requestedPage=current;overview=false;editing=true}
                         }
                     } else {
                         drawerTransition.AnimatedContent(modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
@@ -865,7 +867,15 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().then(swipeModifier),userScrollEnabled=!editing&&!drawer) { index ->
+                        if(editing){
+                            Row(Modifier.fillMaxWidth().frostedGlass(22.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+                                Text(dragHint.ifBlank{if(autoPage(page))"Edit shortcuts · switches to Manual" else "Edit shortcuts"},color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f).padding(start=6.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
+                                GlyphButton("Editing actions","settings"){dialog="editActions"}
+                                TextButton(onClick={finishEditing();dragHint=""}){Text("Done",color=Color.White)}
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing&&!drawer) { index ->
                             val tiles=displayedTiles(index,columns)
                             BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
                                 val offset=(pager.currentPage-index)+pager.currentPageOffsetFraction
@@ -877,25 +887,25 @@ class HomeActivity : ComponentActivity() {
                                 val workspaceWidth=with(LocalDensity.current){maxWidth.toPx()}
                                 val availableHeight=maxHeight
                                 val edgeMargin=with(LocalDensity.current){12.dp.toPx()}
-                                Column(Modifier.fillMaxSize()) {
-                                    val widgetBottom=prefs.getBoolean("widget_bottom_$index",false)
-                                    val topSlot=if(widgetBottom)1 else 0
-                                    val bottomSlot=1-topSlot
-                                    val occupied=widgetIds(index).count{it>=0}
-                                    val widgetLimit=(availableHeight/(if(occupied==2)3 else 2)-(if(editing)48.dp else 0.dp)).coerceIn(48.dp,240.dp).value.toInt()
-                                    if(widgetId(index,topSlot)>=0) WidgetArea(index,topSlot,rev,editing,widgetLimit)
-                                    val gridHeight=(availableHeight-(occupied*(widgetLimit+if(editing)48 else 0)).dp).coerceAtLeast(48.dp)
-                                    val tileHeight=(gridHeight/rows).coerceAtLeast(48.dp)
-                                    val cellHeight=with(LocalDensity.current){tileHeight.toPx()}
-                                    val visibleRows=((tiles.size+columns-1)/columns).coerceAtMost(rows)
-                                    val gridRows=visibleRows.coerceAtLeast(0)
-                                    Spacer(Modifier.weight(1f).fillMaxWidth()
+                                val widgetBottom=prefs.getBoolean("widget_bottom_$index",false)
+                                val topSlot=if(widgetBottom)1 else 0
+                                val bottomSlot=1-topSlot
+                                val widgetHeights=(0 until WidgetSlots.CAPACITY).filter{widgetId(index,it)>=0}.map{prefs.getInt(WidgetSlots.heightKey(index,it),120).coerceIn(80,240)}
+                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,tiles.size,iconSize,labels,LocalDensity.current.fontScale,widgetHeights)
+                                val tileHeight=plan.rowHeight.dp
+                                val cellHeight=with(LocalDensity.current){tileHeight.toPx()}
+                                val workspaceScroll=rememberScrollState()
+                                Column(Modifier.fillMaxSize().then(if(plan.scroll)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
+                                    if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev)
+                                    Spacer(Modifier.fillMaxWidth().height(plan.blankHeight.dp).then(if(plan.scroll)swipeModifier else Modifier)
                                         .semantics { contentDescription="Home workspace";customActions=listOf(
-                                            CustomAccessibilityAction("Open app drawer"){drawer=true;true},
+                                            CustomAccessibilityAction("Open app drawer"){finishEditing();drawer=true;true},
                                             CustomAccessibilityAction("Edit home screen"){openEditor();true}) }
                                         .pointerInput(editing,double) { detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)}) })
-                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=(tileHeight*gridRows).coerceAtMost(gridHeight)),userScrollEnabled=tiles.size>rows*columns&&editing) {
-                                        itemsIndexed(tiles,key={_,k->k}) { i,k ->
+                                    tiles.chunked(columns).forEachIndexed{row,line->
+                                        Row(Modifier.fillMaxWidth()){
+                                        line.forEachIndexed{col,k->key(k){
+                                            val i=row*columns+col
                                             val modifier=if(editing) Modifier.pointerInput(k,tiles,index,count,cellWidth,rtl) {
                                                 var dx=0f;var dy=0f
                                                 fun destination()=Workspace.edgePage(index,count,(i%columns+.5f)*cellWidth+(if(rtl)-dx else dx),workspaceWidth,edgeMargin)
@@ -916,37 +926,22 @@ class HomeActivity : ComponentActivity() {
                                                     })
                                             } else Modifier
                                             var anchor by remember(k){mutableStateOf<Rect?>(null)}
-                                            val tileModifier=modifier.onGloballyPositioned{anchor=it.boundsInWindow()}
+                                            val tileModifier=modifier.weight(1f).onGloballyPositioned{anchor=it.boundsInWindow()}
                                             val menu={selected=k;selectedPage=index;menuAnchor=anchor;dialog=if(k.startsWith("folder:"))"folder" else "app"}
                                             if(k.startsWith("folder:")) FolderTile(k,tileModifier,menu,menu,editing,rev,tileHeight)
-                                            else app(k)?.let { a -> AppTile(a,iconSize,labels,Color.White,if(editing)menu else { {launchApp(k)} },menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight) }
+                                            else app(k)?.let { a -> AppTile(a,iconSize,labels,Color.White,if(editing)menu else { {launchApp(k)} },menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true) }
                                                 ?: Text("Unavailable",color=Color.White,modifier=tileModifier.height(tileHeight).clickable(onClick=menu),fontSize=12.sp)
+                                        }}
+                                        repeat(columns-line.size){Spacer(Modifier.weight(1f).height(tileHeight))}
                                         }
                                     }
-                                    if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev,editing,widgetLimit)
+                                    if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev)
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().height(30.dp).semantics{contentDescription="Page ${page+1} of $count";stateDescription="Page ${page+1} of $count";customActions=listOf(CustomAccessibilityAction("Home Editor"){openEditor();true})+(0 until count).map{dot->CustomAccessibilityAction("Go to page ${dot+1}"){scope.launch{pager.animateScrollToPage(dot)};true}}},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().height(30.dp).then(swipeModifier).semantics{contentDescription="Page ${page+1} of $count";stateDescription="Page ${page+1} of $count";customActions=listOf(CustomAccessibilityAction("Home Editor"){openEditor();true})+(0 until count).map{dot->CustomAccessibilityAction("Go to page ${dot+1}"){scope.launch{pager.animateScrollToPage(dot)};true}}},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                             Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha=.18f)).padding(horizontal=7.dp,vertical=5.dp).combinedClickable(onClick={scope.launch{pager.animateScrollToPage((page+1)%count)}},onLongClick={openEditor()}),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                                 repeat(count){dot->Box(Modifier.width(if(dot==page)15.dp else 5.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha=if(dot==page).98f else .46f)))}
-                            }
-                        }
-                        if(editing) {
-                            Surface(color=scheme.surface,shape=RoundedCornerShape(26.dp)) {
-                                Column(Modifier.padding(8.dp)) {
-                                    Text(dragHint.ifBlank{if(autoPage(page))"Editing recommendations switches to Manual" else "Hold a tile to move it"},modifier=Modifier.fillMaxWidth().height(26.dp).padding(horizontal=6.dp),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                                        TextButton(onClick={dialog="newFolder"}){Text("Folder")}
-                                        TextButton(onClick={selectedPage=page;dialog="widgets"}){Text("Widget")}
-                                        TextButton(onClick={dialog="settings"}){Text("Settings")}
-                                    }
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                                        TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit { putInt("page_count",count+1) };revision++;requestedPage=count}){Text("Add page")}
-                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetIds(page).all{it<0}&&prefs.getInt("pending_page",-1)!=page,onClick={prefs.edit { putInt("page_count",count-1) };revision++;requestedPage=count-2}){Text("Delete empty")}
-                                        TextButton(onClick={editing=false;openEditor()}){Text("Done")}
-                                    }
-                                }
                             }
                         }
                         if(showDock) {
@@ -1010,7 +1005,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.2 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1076,6 +1071,11 @@ class HomeActivity : ComponentActivity() {
                 "movePage" -> Menu("Move to page",{dialog=""},(0 until count).filter{it!=selectedPage}.map{dest->"Page ${dest+1}" to {
                     movePage(selectedPage,dest,selected);dialog=""
                 }})
+                "editActions" -> Menu("Edit shortcuts",{dialog=""},listOf(
+                    "New folder" to {dialog="newFolder"},
+                    "Manage widgets" to {selectedPage=page;finishEditing();dialog="widgets"},
+                    "Home Editor" to {openEditor();dialog=""},
+                    "Launcher Settings" to {finishEditing();dialog="settings"}))
                 "newFolder" -> FolderEditor("New folder","",emptyList(),{dialog=""}){name,members->newFolder(page,name,members);dialog=""}
                 "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit { putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")) };revision++;dialog="folder"}
                 "folder" -> {
@@ -1091,12 +1091,20 @@ class HomeActivity : ComponentActivity() {
                     val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
                     val slots=widgetIds(selectedPage)
                     val free=WidgetSlots.freeSlot(slots)
-                    val removes=slots.mapIndexedNotNull{slot,id->if(id<0)null else {
+                    val actions=slots.flatMapIndexed{slot,id->if(id<0)emptyList() else {
                         val position=if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$selectedPage",false)))"bottom" else "top"
-                        "Remove $position widget" to {removeWidget(selectedPage,slot);dialog=""}
+                        val heightKey=WidgetSlots.heightKey(selectedPage,slot)
+                        val preferred=prefs.getInt(heightKey,120).coerceIn(80,240)
+                        buildList<Pair<String,()->Unit>>{
+                            if(preferred>80)add("Shorter $position widget" to {prefs.edit{putInt(heightKey,(preferred-40).coerceAtLeast(80))};revision++})
+                            if(preferred<240)add("Taller $position widget" to {prefs.edit{putInt(heightKey,(preferred+40).coerceAtMost(240))};revision++})
+                            add("Move $position widget" to {prefs.edit{putBoolean("widget_bottom_$selectedPage",!prefs.getBoolean("widget_bottom_$selectedPage",false))};revision++})
+                            add("Remove $position widget" to {selected=slot.toString();dialog="removeWidget"})
+                        }
                     }}
-                    Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},removes+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
+                    Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},actions+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)}})
                 }
+                "removeWidget" -> AlertDialog(onDismissRequest={dialog="widgets"},title={Text("Remove widget?")},text={Text("The widget will be removed from this home screen. The installed app stays unchanged.")},confirmButton={TextButton(onClick={selected.toIntOrNull()?.let{slot->if(slot in 0 until WidgetSlots.CAPACITY)removeWidget(selectedPage,slot)};dialog="widgets"}){Text("Remove")}},dismissButton={TextButton(onClick={dialog="widgets"}){Text("Cancel")}})
             }
             importCandidate?.let { candidate ->
                 AlertDialog(onDismissRequest={importCandidate=null},title={Text("Replace current layout?")},
@@ -1201,12 +1209,12 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp) {
+    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp,stableHome:Boolean=false) {
         val icon=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
         val interaction=if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
-            if(icon!=null)Image(icon,null,Modifier.size(size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp))).then(if(mask!=null)Modifier.clip(mask)else Modifier)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            if(icon!=null)Image(icon,null,Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp))).then(if(mask!=null)Modifier.clip(mask)else Modifier)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
@@ -1224,20 +1232,13 @@ class HomeActivity : ComponentActivity() {
             Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
-    @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int,editing:Boolean,heightLimit:Int) {
+    @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int) {
         val id=widgetId(page,slot);val info=manager.getAppWidgetInfo(id)
-        val heightKey=WidgetSlots.heightKey(page,slot)
-        val preferred=prefs.getInt(heightKey,120).coerceIn(80,240)
-        val height=preferred.coerceAtMost(heightLimit)
-        Column(Modifier.fillMaxWidth()) {
-            if(info==null) Text("Widget unavailable. Remove in edit mode.",color=Color.White)
-            else BoxWithConstraints(Modifier.fillMaxWidth()) { val width=maxWidth.value.toInt().coerceAtLeast(1); key(id) { AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxWidth().height(height.dp),update={view-> if(Build.VERSION.SDK_INT>=31) view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat()))) else view.updateAppWidgetSize(null,width,height,width,height)}) } }
-            if(editing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceEvenly) {
-                TextButton(enabled=preferred>80,onClick={prefs.edit { putInt(heightKey,(preferred-40).coerceAtLeast(80)) };revision++}){Text("Shorter",color=Color.White)}
-                TextButton(enabled=preferred<240&&height<heightLimit,onClick={prefs.edit { putInt(heightKey,(preferred+40).coerceAtMost(240)) };revision++}){Text("Taller",color=Color.White)}
-                TextButton(onClick={prefs.edit { putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)) };revision++}){Text(if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$page",false)))"Move top" else "Move bottom",color=Color.White)}
-                TextButton(onClick={removeWidget(page,slot)}){Text("Remove",color=Color.White)}
-            }
+        val height=prefs.getInt(WidgetSlots.heightKey(page,slot),120).coerceIn(80,240)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp)) {
+            val width=maxWidth.value.toInt().coerceAtLeast(1)
+            if(info==null)Text("Widget unavailable. Manage in Home Editor.",color=Color.White)
+            else key(id){AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxSize(),update={view->if(Build.VERSION.SDK_INT>=31)view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat())))else view.updateAppWidgetSize(null,width,height,width,height)})}
         }
     }
     @Composable private fun Menu(title:String,close:()->Unit,options:List<Pair<String,()->Unit>>) {

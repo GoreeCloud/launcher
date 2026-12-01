@@ -36,10 +36,18 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           echo no | avdmanager create avd -n launcher_motion_qa -k 'system-images;android-36;default;x86_64'
-          emulator -avd launcher_motion_qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/launcher-emulator.log" 2>&1 &
+          adb start-server
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/emulator/emulator" -version
+          "$ANDROID_HOME/emulator/emulator" -avd launcher_motion_qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/launcher-emulator.log" 2>&1 &
           pid=$!
-          trap 'adb -s emulator-5554 emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
-          timeout 180 adb -s emulator-5554 wait-for-device
+          trap 'rc=$?; if [ "$rc" -ne 0 ]; then tail -100 "$RUNNER_TEMP/launcher-emulator.log" || true; fi; adb -s emulator-5554 emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 90); do
+            if ! kill -0 "$pid" 2>/dev/null; then echo "Emulator process exited"; exit 1; fi
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          test "$(adb -s emulator-5554 get-state)" = device
           for i in $(seq 1 90); do
             if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2

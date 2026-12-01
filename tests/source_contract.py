@@ -37,6 +37,16 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('roles.createRequestRoleIntent(RoleManager.ROLE_HOME)',activity)
         self.assertIn('Settings.ACTION_HOME_SETTINGS',activity)
         self.assertIn('if(completeSetup(options))',activity)
+    def test_home_editor_does_not_show_legacy_bottom_panel(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertNotIn('Text("Delete empty")',activity)
+        self.assertNotIn('Editing recommendations switches to Manual',activity)
+        self.assertIn('overview=false;editing=false}else scope.launch',activity)
+        self.assertIn('EditorAction("Edit shortcuts"',activity)
+        self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
+        self.assertIn('stableHome=true',activity)
+        self.assertIn('HomeLayout.plan(',activity)
+        self.assertNotIn('val widgetLimit=',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
