@@ -12,6 +12,11 @@ internal object Workspace {
         if (from !in items.indices || to !in items.indices || from == to) return items
         return items.toMutableList().apply { add(to, removeAt(from)) }
     }
+    /** Release near a workspace edge transfers to an adjacent page. */
+    fun edgePage(page:Int,count:Int,center:Float,width:Float,margin:Float):Int? {
+        if(width<=0||margin<0||margin*2>=width||page !in 0 until count)return null
+        return when { center <= margin && page>0 -> page-1; center >= width-margin && page<count-1 -> page+1; else -> null }
+    }
     fun transfer(source: List<String>, target: List<String>, key: String): Pair<List<String>, List<String>> {
         if (key !in source || (key !in target && target.size >= MAX_TILES)) return source to target
         return (source - key) to (if (key in target) target else target + key)
