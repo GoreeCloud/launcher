@@ -61,7 +61,10 @@ assert pkg in run("shell","pm","path",pkg)
 try:
     run("shell","am","force-stop",pkg)
     run("shell","am","start","-W","-n",pkg+"/.HomeActivity")
-    if matching("Not now"):tap("Not now")
+    if matching("Skip setup"):
+        expect("Setup Wizard")
+        tap("Skip setup");expect("Skip setup?");tap("Skip")
+    elif matching("Not now"):tap("Not now")
     start = next((n.get("content-desc") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("content-desc",""))),None)
     assert start, "Home page not available"
     count=int(start.rsplit(" ",1)[-1])
