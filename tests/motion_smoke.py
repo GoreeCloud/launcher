@@ -106,7 +106,13 @@ swipe_workspace("up")
 wait_for("All apps")
 wait_for("Sort","content-desc")
 # Use a known installed fixture, not a system app or a long-clickable flag.
-fixture=wait_for("AAA Launcher QA","content-desc",timeout=40)
+# The merged semantics may expose the label as text or content description.
+fixture=None
+deadline=time.monotonic()+40
+while time.monotonic()<deadline and fixture is None:
+    fixture=next((n for n in tree() if n.get("content-desc")=="AAA Launcher QA" or n.get("text")=="AAA Launcher QA"),None)
+    if fixture is None: time.sleep(.5)
+assert fixture is not None,"Installed QA app not visible in drawer"
 x,y=center(fixture)
 touch("swipe",x,y,x,y,800)
 wait_for("App shortcuts")
@@ -139,6 +145,18 @@ open_editor()
 tap("Widgets")
 tap("AAA Launcher QA Widget")
 widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+def widget_ids():
+    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+    root=ET.fromstring(data)
+    assert root.tag=="map"
+    return {n.get("name"):n.get("value") for n in root if re.fullmatch(r"widget_(?:extra_)?[0-9]+",n.get("name",""))}
+bound=widget_ids()
+assert len(bound)==1,"Expected exactly one fixture widget"
+x,y=center(widget)
+touch("tap",x,y)
+wait_for("Disposable launcher test application",all_packages=True)
+touch("keyevent","KEYCODE_BACK")
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
 x,y=center(widget)
 touch("swipe",x,y,x,y,900)
 wait_for("Widget options")
@@ -146,11 +164,12 @@ tap("Remove widget")
 wait_for("Remove widget?")
 tap("Cancel")
 wait_for("Widget options")
-assert any(n.get("text")=="QA widget hold target" for n in tree(True)), "Cancel unexpectedly removed widget"
+assert widget_ids()==bound,"Cancel unexpectedly removed widget"
 tap("Remove widget")
 wait_for("Remove widget?")
 tap("Remove")
 wait_for("Page 1 of 2","content-desc")
+assert not widget_ids(),"Widget binding remains in launcher preferences"
 assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
 assert home()==original,"Default launcher changed"
 print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
