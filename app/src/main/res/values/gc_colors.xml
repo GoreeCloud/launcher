@@ -1,0 +1,14 @@
+<resources>
+  <color name="gc_light_canvas">#ECF0F8</color>
+  <color name="gc_light_surface">#F9FAFD</color>
+  <color name="gc_light_surfaceRaised">#FFFFFF</color>
+  <color name="gc_light_onSurface">#20243A</color>
+  <color name="gc_light_onSurfaceMuted">#5F657B</color>
+  <color name="gc_light_info">#136B8F</color>
+  <color name="gc_dark_canvas">#10131E</color>
+  <color name="gc_dark_surface">#1D2231</color>
+  <color name="gc_dark_surfaceRaised">#252B3D</color>
+  <color name="gc_dark_onSurface">#F2F2FA</color>
+  <color name="gc_dark_onSurfaceMuted">#B3B9CF</color>
+  <color name="gc_dark_info">#9CDFF7</color>
+</resources>

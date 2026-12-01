@@ -1,0 +1,2 @@
+# Source provenance
+Original native Android source, not copied from Nova Launcher. Android platform APIs only. UI token subset generated from GoreeCloud/gc-ui commit 0b74fa80c5e64e38a13ee15d68c258f4e3031854, tokens/gc.v1.tokens.json (Apache-2.0). Uses the existing dark/light semantic surfaces and info accent, not a new brand palette. The original vector icon is provisional. No third-party app artwork is bundled; displayed icons come from installed packages at runtime.
