@@ -1,0 +1,87 @@
+package com.goreecloud.launcher
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.Properties
+
+/** Portable, bounded, non-executable settings format. Widget host IDs are deliberately excluded. */
+internal object LayoutBackup {
+    const val LIMIT = 262144
+    private const val FORMAT = "goreecloud-launcher-layout-1"
+    private val folderId = Regex("folder:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
+    private val shapes = setOf("original","rounded","circle","square")
+    private val gestures = setOf("drawer","search","edit","settings","none")
+    private val sorts = setOf("ascending","descending")
+    private val ints = mapOf("page_count" to 1..8, "columns" to 4..6, "icon_size" to 40..56)
+    private val bools = setOf("labels","light_drawer","show_clock","show_dock")
+    private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts)
+    private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
+    private fun entries(s:String, limit:Int, predicate:(String)->Boolean): List<String> {
+        if(s.isEmpty()) return emptyList()
+        val list=s.split("\n")
+        require(list.size<=limit && list.distinct().size==list.size && list.all(predicate)){"Invalid shortcut list"}
+        return list
+    }
+    fun encode(prefs:Map<String, *>):ByteArray {
+        val count=(prefs["page_count"] as? Int ?: 1).coerceIn(1,8)
+        val p=Properties()
+        p.setProperty("format",FORMAT)
+        p.setProperty("page_count",count.toString())
+        val folders=mutableSetOf<String>()
+        for(i in 0 until count) {
+            val key=Workspace.pageKey(i)
+            val value=prefs[key] as? String ?: ""
+            p.setProperty(key,value)
+            folders += value.lineSequence().filter { folderId.matches(it) }.toList()
+        }
+        for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
+        for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
+        for(key in (ints.keys+bools+enums.keys)-"page_count") prefs[key]?.let { p.setProperty(key,it.toString()) }
+        val bytes=ByteArrayOutputStream().also { p.store(it,"GoreeCloud Launcher layout; contains local app identifiers") }.toByteArray()
+        decode(bytes)
+        return bytes
+    }
+    fun decode(bytes:ByteArray):Map<String,Any> {
+        require(bytes.size in 1..LIMIT){"Backup exceeds size limit"}
+        val p=Properties().apply { load(ByteArrayInputStream(bytes)) }
+        require(p.getProperty("format")==FORMAT){"Unsupported backup format"}
+        val count=p.getProperty("page_count")?.toIntOrNull()
+        require(count!=null && count in 1..8){"Invalid page count"}
+        val out=linkedMapOf<String,Any>("page_count" to count)
+        val folders=mutableSetOf<String>()
+        for(i in 0 until count){
+            val key=Workspace.pageKey(i)
+            val v=p.getProperty(key) ?: error("Missing page")
+            val values=entries(v,Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)}
+            for(id in values.filter{folderId.matches(it)}) require(folders.add(id)){"Duplicate folder reference"}
+            out[key]=v
+        }
+        for(key in listOf("dock","hidden")){
+            val v=p.getProperty(key)?:error("Missing shortcut list")
+            entries(v,if(key=="dock")5 else 2000,::allowedApp);out[key]=v
+        }
+        for(id in folders){
+            val name=p.getProperty("name_$id")?:error("Missing folder name")
+            require(name.isNotBlank()&&name.length<=40&&name.none{it.isISOControl()}){"Invalid folder name"}
+            val members=p.getProperty("members_$id")?:error("Missing folder members")
+            require(entries(members,40,::allowedApp).isNotEmpty()){"Empty folder"}
+            out["name_$id"]=name;out["members_$id"]=members
+        }
+        for((key,range) in ints) if(key!="page_count"&&p.containsKey(key)){
+            val n=p.getProperty(key).toIntOrNull();require(n!=null&&n in range){"Invalid numeric preference"}
+            if(key=="icon_size")require(n in listOf(40,48,56))
+            out[key]=n
+        }
+        for(key in bools)if(p.containsKey(key)){
+            val v=p.getProperty(key);require(v=="true"||v=="false"){"Invalid boolean"};out[key]=v=="true"
+        }
+        for((key,values)in enums)if(p.containsKey(key)){
+            val v=p.getProperty(key);require(v in values){"Invalid option"};out[key]=v
+        }
+        require(p.stringPropertyNames()==out.keys+"format"){"Unexpected backup fields"}
+        return out
+    }
+    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key in ints||key in bools||key in enums||
+        Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")
+}
