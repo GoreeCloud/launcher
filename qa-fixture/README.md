@@ -1,0 +1,2 @@
+# Disposable launcher QA fixture
+A separate application and a clickable RemoteViews widget, solely for the hosted emulator test. It is not bundled with or distributed as part of GoreeCloud Launcher. No permissions, services, data access, or network use. Build with `gradle :qa-fixture:assembleDebug` and install only in a fresh disposable Android emulator. The test grants widget binding to the launcher on the isolated emulator, then verifies cancellation and removal. It never changes the personal device or default launcher.

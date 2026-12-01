@@ -11,6 +11,25 @@ internal object LauncherPresentation {
     fun distance(offset:Float):Float=if(offset.isFinite())abs(offset).coerceIn(0f,1f) else 0f
     fun pageScale(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.045f*distance(offset)
     fun pageAlpha(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.18f*distance(offset)
+    fun drawerDuration(open:Boolean,reducedMotion:Boolean)=if(reducedMotion)0 else if(open)DRAWER_ENTER_MS else DRAWER_EXIT_MS
+    fun darkStatusIcons(light:Boolean,opaqueOverlay:Boolean,drawerProgress:Float)=light&&(opaqueOverlay||drawerProgress>=.72f)
+    fun menuPosition(width:Int,height:Int,menuWidth:Int,menuHeight:Int,gap:Int,anchorX:Int?,anchorTop:Int?,anchorBottom:Int?):Pair<Int,Int>{
+        val maxX=(width-menuWidth).coerceAtLeast(0)
+        val maxY=(height-menuHeight).coerceAtLeast(0)
+        val marginX=gap.coerceIn(0,maxX/2)
+        val marginY=gap.coerceIn(0,maxY/2)
+        val x=(anchorX?.minus(menuWidth/2)?:maxX/2).coerceIn(marginX,maxX-marginX)
+        val above=(anchorTop?:0)-menuHeight-gap
+        val below=(anchorBottom?:height)+gap
+        val y=when{
+            anchorTop==null||anchorBottom==null->maxY/2
+            above>=marginY->above
+            below<=maxY-marginY->below
+            anchorTop>=height-anchorBottom->above
+            else->below
+        }.coerceIn(marginY,maxY-marginY)
+        return x to y
+    }
     fun menuSection(label:String)=when{
         label.contains("favorites")||label.startsWith("Hide")->"Organize"
         label.startsWith("Personalize")||label=="App info"->"App"
