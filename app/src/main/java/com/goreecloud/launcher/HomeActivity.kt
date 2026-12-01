@@ -18,15 +18,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Collator
@@ -62,6 +72,42 @@ class HomeActivity : ComponentActivity() {
     private var revision by mutableIntStateOf(0)
     private var drawer by mutableStateOf(false)
     private var homeRequest by mutableIntStateOf(0)
+    private var importCandidate by mutableStateOf<Map<String,Any>?>(null)
+    private var exportBytes: ByteArray? = null
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){ uri ->
+        val bytes=exportBytes;exportBytes=null
+        if(uri!=null&&bytes!=null) lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) {
+                contentResolver.openOutputStream(uri,"w")?.use { it.write(bytes) } ?: error("Cannot open destination")
+            } }.onSuccess{toast("Layout backup saved")}.onFailure{toast("Could not save backup")}
+        } else if(uri!=null) toast("Export interrupted; please retry")
+    }
+    private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+        if(uri!=null) lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) {
+                val bytes=contentResolver.openInputStream(uri)?.use { stream ->
+                    val out=java.io.ByteArrayOutputStream()
+                    val buffer=ByteArray(8192)
+                    while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=LayoutBackup.LIMIT);out.write(buffer,0,n)}
+                    out.toByteArray()
+                } ?: error("Cannot read backup")
+                LayoutBackup.decode(bytes)
+            } }.onSuccess{importCandidate=it}.onFailure{toast("Invalid or unreadable layout backup")}
+        }
+    }
+    private fun widgetsPresent()=(0 until Workspace.MAX_PAGES).any{widgetId(it)>=0}||prefs.getInt("pending_widget",-1)>=0
+    private fun restoreLayout(candidate:Map<String,Any>){
+        if(widgetsPresent()){toast("Remove widgets and finish pending binding before restoring");return}
+        val editor=prefs.edit()
+        prefs.all.keys.filter(LayoutBackup::ownedKey).forEach{editor.remove(it)}
+        for((key,value)in candidate)when(value){is String->editor.putString(key,value);is Int->editor.putInt(key,value);is Boolean->editor.putBoolean(key,value)}
+        if(editor.putBoolean("seeded",true).commit()){revision++;drawer=false;homeRequest++;toast("Layout restored")}
+        else toast("Layout could not be saved")
+    }
+    private fun exportLayout(){
+        runCatching{LayoutBackup.encode(prefs.all)}.onSuccess{exportBytes=it;exportPicker.launch("GoreeCloud-Launcher-layout.properties")}
+            .onFailure{toast("Layout could not be exported")}
+    }
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { loadApps() }
     }
@@ -206,6 +252,23 @@ class HomeActivity : ComponentActivity() {
             val columns=prefs.getInt("columns",4).coerceIn(4,6)
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val labels=prefs.getBoolean("labels",true)
+            val showClock=prefs.getBoolean("show_clock",true)
+            val showDock=prefs.getBoolean("show_dock",true)
+            val shape=prefs.getString("icon_shape","original").orEmpty()
+            var focusSearch by remember { mutableStateOf(false) }
+            val focusRequester=remember { FocusRequester() }
+            val keyboard=LocalSoftwareKeyboardController.current
+            fun gesture(action:String) {
+                when(action) {
+                    "drawer" -> drawer=true
+                    "search" -> {drawer=true;focusSearch=true}
+                    "edit" -> editing=true
+                    "settings" -> dialog="settings"
+                }
+            }
+            val up=prefs.getString("swipe_up","drawer").orEmpty()
+            val down=prefs.getString("swipe_down","none").orEmpty()
+            val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false; dialog=""; pager.scrollToPage(0) } }
             BackHandler(drawer || editing || page>0) {
@@ -218,15 +281,17 @@ class HomeActivity : ComponentActivity() {
                             Text("All apps",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
                             TextButton(onClick={dialog="settings"}) { Text("Settings") }
                         }
-                        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,label={Text("Search installed apps")},shape=RoundedCornerShape(26.dp))
-                        val matches=apps.filter { it.key !in hidden && (it.label.contains(query.trim(),true)||it.key.contains(query.trim(),true)) }
+                        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().focusRequester(focusRequester),singleLine=true,label={Text("Search installed apps")},shape=RoundedCornerShape(26.dp))
+                        LaunchedEffect(focusSearch){if(focusSearch){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
+                        val found=apps.filter { it.key !in hidden && (it.label.contains(query.trim(),true)||it.key.contains(query.trim(),true)) }
+                        val matches=if(prefs.getString("drawer_sort","ascending")=="descending")found.asReversed() else found
                         if(matches.isEmpty()) Text("No matching apps",Modifier.padding(16.dp))
                         LazyVerticalGrid(GridCells.Fixed(columns),Modifier.weight(1f),contentPadding=PaddingValues(vertical=12.dp)) {
-                            items(matches,key={it.key}) { a -> AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;dialog="app"}) }
+                            items(matches,key={it.key}) { a -> AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;dialog="app"},iconShape=shape) }
                         }
                         TextButton(onClick={drawer=false;query=""},modifier=Modifier.fillMaxWidth()) { Text("Back to home") }
                     } else {
-                        Clock()
+                        if(showClock)Clock()
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing) { index ->
                             val tiles=list(Workspace.pageKey(index))
                             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -235,15 +300,15 @@ class HomeActivity : ComponentActivity() {
                                 Column(Modifier.fillMaxSize()) {
                                     if(widgetId(index)>=0) WidgetArea(index,rev,editing)
                                     Spacer(Modifier.weight(1f).fillMaxWidth()
-                                        .combinedClickable(onClick={},onLongClick={editing=true})
-                                        .pointerInput(editing) {
+                                        .pointerInput(editing,double) { detectTapGestures(onLongPress={editing=true},onDoubleTap={if(!editing)gesture(double)}) }
+                                        .pointerInput(editing,up,down) {
                                             if(!editing) {
                                                 var total=0f
-                                                detectVerticalDragGestures(onDragStart={total=0f},onVerticalDrag={change,amount->change.consume();total+=amount},onDragEnd={if(total < -70.dp.toPx())drawer=true})
+                                                detectVerticalDragGestures(onDragStart={total=0f},onVerticalDrag={change,amount->change.consume();total+=amount},onDragEnd={if(total < -70.dp.toPx())gesture(up) else if(total>70.dp.toPx())gesture(down)})
                                             }
                                         })
                                     if(tiles.isEmpty()) Text("Long press to edit this page",color=Color.White,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
-                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=264.dp),userScrollEnabled=!editing) {
+                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=264.dp),userScrollEnabled=true) {
                                         itemsIndexed(tiles,key={_,k->k}) { i,k ->
                                             val modifier=if(editing) Modifier.pointerInput(k,tiles) {
                                                 var dx=0f;var dy=0f
@@ -253,8 +318,8 @@ class HomeActivity : ComponentActivity() {
                                                 })
                                             } else Modifier
                                             val menu={selected=k;selectedPage=index;dialog=if(k.startsWith("folder:"))"folder" else "app"}
-                                            if(k.startsWith("folder:")) FolderTile(k,modifier,menu,menu,editing)
-                                            else app(k)?.let { a -> AppTile(a,iconSize,labels,Color.White,if(editing)menu else { {launchApp(k)} },menu,modifier,editing) }
+                                            if(k.startsWith("folder:")) FolderTile(k,modifier,menu,menu,editing,rev)
+                                            else app(k)?.let { a -> AppTile(a,iconSize,labels,Color.White,if(editing)menu else { {launchApp(k)} },menu,modifier,editing,iconShape=shape) }
                                                 ?: Text("Unavailable",color=Color.White,modifier=modifier.height(88.dp).clickable(onClick=menu),fontSize=12.sp)
                                         }
                                     }
@@ -262,9 +327,9 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                            TextButton(enabled=page>0,onClick={scope.launch{pager.animateScrollToPage(page-1)}}){Text("‹",color=Color.White)}
+                            TextButton(modifier=Modifier.semantics{contentDescription="Previous home page"},enabled=page>0,onClick={scope.launch{pager.animateScrollToPage(page-1)}}){Text("‹",color=Color.White)}
                             Text("Page ${page+1} of $count",color=Color.White,modifier=Modifier.padding(horizontal=12.dp))
-                            TextButton(enabled=page<count-1,onClick={scope.launch{pager.animateScrollToPage(page+1)}}){Text("›",color=Color.White)}
+                            TextButton(modifier=Modifier.semantics{contentDescription="Next home page"},enabled=page<count-1,onClick={scope.launch{pager.animateScrollToPage(page+1)}}){Text("›",color=Color.White)}
                         }
                         if(editing) {
                             Surface(color=scheme.surface,shape=RoundedCornerShape(26.dp)) {
@@ -287,8 +352,8 @@ class HomeActivity : ComponentActivity() {
                                 Button(onClick={editing=true},colors=ButtonDefaults.buttonColors(containerColor=Color(getColor(R.color.gc_dark_surface)),contentColor=Color.White)){Text("Edit")}
                             }
                         }
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.85f)).padding(6.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-                            list("dock").forEach { k -> app(k)?.let { a -> AppTile(a,iconSize,false,Color.White,{launchApp(k)},{selected=k;selectedPage=page;dialog="app"},Modifier.weight(1f),dock=true) } }
+                        if(showDock) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.85f)).padding(6.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+                            list("dock").forEach { k -> app(k)?.let { a -> AppTile(a,iconSize,false,Color.White,{launchApp(k)},{selected=k;selectedPage=page;dialog="app"},Modifier.weight(1f),dock=true,iconShape=shape) } }
                         }
                     }
                 }
@@ -302,18 +367,36 @@ class HomeActivity : ComponentActivity() {
                     "Icon size ($iconSize dp)" to {dialog="size"},
                     (if(labels)"Hide labels" else "Show labels") to {prefs.edit().putBoolean("labels",!labels).apply();revision++;dialog=""},
                     (if(light)"Dark drawer" else "Light drawer") to {prefs.edit().putBoolean("light_drawer",!light).apply();revision++;dialog=""},
+                    "Icon shape ($shape)" to {dialog="shape"},
+                    "Home gestures" to {dialog="gestures"},
+                    "Drawer sort" to {dialog="sort"},
+                    (if(showClock)"Hide clock" else "Show clock") to {prefs.edit().putBoolean("show_clock",!showClock).apply();revision++;dialog=""},
+                    (if(showDock)"Hide dock" else "Show dock") to {prefs.edit().putBoolean("show_dock",!showDock).apply();revision++;dialog=""},
+                    "Layout backup and restore" to {dialog="backup"},
                     "Manage hidden apps" to {dialog="hidden"},
                     "Change wallpaper" to {dialog="";runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper")) }.onFailure{toast("Wallpaper picker unavailable")}},
                     "Privacy & about" to {dialog="about"}
                 ) + if(prefs.getInt("pending_widget",-1)>=0) listOf<Pair<String,()->Unit>>("Cancel unfinished widget" to {clearPending(true);dialog=""}) else emptyList())
                 "columns","size" -> {val grid=dialog=="columns";Menu(if(grid)"Grid columns" else "Icon size",{dialog=""},(if(grid)listOf(4,5,6)else listOf(40,48,56)).map { n -> n.toString() to {prefs.edit().putInt(if(grid)"columns" else "icon_size",n).apply();revision++;dialog=""} })}
+                "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit().putString("icon_shape",v).apply();revision++;dialog=""}})
+                "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit().putString("drawer_sort",v).apply();revision++;dialog=""}})
+                "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
+                    "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
+                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit().putString(setting,v).apply();revision++;dialog="gestures"}})}
+                "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
+                    "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
+                    "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
+                ))
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.2.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.3.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
                     options += (if(k in tiles)"Remove from page" else "Pin to page ${p+1}") to {toggle(key,k,Workspace.MAX_TILES);dialog=""}
-                    options += (if(k in list("dock"))"Remove from dock" else "Pin to dock") to {toggle("dock",k,5);dialog=""}
+                    val dockItems=list("dock");val di=dockItems.indexOf(k)
+                    options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,5);dialog=""}
+                    if(di>0)options+="Move dock icon left" to {put("dock",Workspace.move(dockItems,di,di-1));dialog=""}
+                    if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {put("dock",Workspace.move(dockItems,di,di+1));dialog=""}
                     if(i>0)options+="Move earlier" to {put(key,Workspace.move(tiles,i,i-1));dialog=""}
                     if(i>=0&&i<tiles.lastIndex)options+="Move later" to {put(key,Workspace.move(tiles,i,i+1));dialog=""}
                     if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
@@ -337,6 +420,12 @@ class HomeActivity : ComponentActivity() {
                     Menu("Add a widget",{dialog=""},if(widgetId(selectedPage)>=0)listOf("Remove current widget" to {removeWidget(selectedPage);dialog=""}) else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
                 }
             }
+            importCandidate?.let { candidate ->
+                AlertDialog(onDismissRequest={importCandidate=null},title={Text("Replace current layout?")},
+                    text={Text("Restore ${candidate["page_count"]} page(s), dock, folders, hidden apps and appearance settings. The current layout will be replaced. Export your current layout first if needed. Widgets are not included.")},
+                    confirmButton={TextButton(onClick={importCandidate=null;restoreLayout(candidate)}){Text("Restore")}},
+                    dismissButton={TextButton(onClick={importCandidate=null}){Text("Cancel")}})
+            }
         }
     }
     @Composable private fun Clock() {
@@ -346,19 +435,26 @@ class HomeActivity : ComponentActivity() {
         Text(android.text.format.DateFormat.getTimeFormat(this).format(now),color=Color.White,fontSize=52.sp,fontWeight=FontWeight.Light)
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false) {
+    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original") {
         val icon=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
         val interaction=if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)68.dp else 88.dp).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-            if(icon!=null)Image(icon,null,Modifier.size(size.dp)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
+            if(icon!=null)Image(icon,null,Modifier.size(size.dp).then(if(mask!=null)Modifier.clip(mask)else Modifier)) else Text(a.label.take(1),color=fg,fontSize=24.sp)
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun FolderTile(id:String,modifier:Modifier,click:()->Unit,long:()->Unit,editing:Boolean) {
+    @Composable private fun FolderTile(id:String,modifier:Modifier,click:()->Unit,long:()->Unit,editing:Boolean,revision:Int) {
         val name=prefs.getString("name_$id","Folder").orEmpty()
         Column(modifier.height(88.dp).fillMaxWidth().then(if(editing)Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)).semantics{contentDescription="Folder $name"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(getColor(R.color.gc_dark_surface))),contentAlignment=Alignment.Center) {Text("▦",color=Color(getColor(R.color.gc_dark_info)),fontSize=26.sp)}
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(getColor(R.color.gc_dark_surface))),contentAlignment=Alignment.Center) {Column(Modifier.padding(5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    val members=list("members_$id").take(4).mapNotNull{app(it)}
+                    for(row in members.chunked(2))Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                        row.forEach{a->val icon=remember(a.icon){runCatching{a.icon.toBitmap(40,40).asImageBitmap()}.getOrNull()};if(icon!=null)Image(icon,null,Modifier.size(17.dp))}
+                    }
+                    if(members.isEmpty())Text("▦",color=Color.White)
+                }}
             Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
