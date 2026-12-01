@@ -25,6 +25,10 @@ import androidx.activity.SystemBarStyle
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -568,7 +572,8 @@ class HomeActivity : ComponentActivity() {
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=prefs.getBoolean("drawer_search",false)||temporarySearch
             fun openEditor(){overviewStart=page;overview=true;editing=false}
-            fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;favoritesOnly=false}
+            var focusSearch by remember { mutableStateOf(false) }
+            fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;favoritesOnly=false;focusSearch=false}
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
@@ -577,7 +582,6 @@ class HomeActivity : ComponentActivity() {
             var dragHint by remember { mutableStateOf("") }
             val layoutDirection=androidx.compose.ui.platform.LocalLayoutDirection.current
             val rtl=layoutDirection==androidx.compose.ui.unit.LayoutDirection.Rtl
-            var focusSearch by remember { mutableStateOf(false) }
             val focusRequester=remember { FocusRequester() }
             val keyboard=LocalSoftwareKeyboardController.current
             fun gesture(action:String) {
@@ -592,42 +596,43 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down","none").orEmpty()
             val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
             BackHandler(!onboarding&&!tipsOpen&&(drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
                 when { wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {editing=false;openEditor()}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
-            val swipeModifier=if(!drawer&&!editing&&!overview)Modifier.pointerInput(up,down){
+            val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+            val drawerTransition=updateTransition(drawer,label="Drawer transition")
+            val drawerProgress by drawerTransition.animateFloat(transitionSpec={
+                tween(LauncherPresentation.drawerDuration(targetState,reducedMotion),easing=FastOutSlowInEasing)
+            },label="Drawer backdrop"){if(it)1f else 0f}
+            val settled=drawerTransition.currentState==drawerTransition.targetState&&!drawerTransition.isRunning
+            val currentGesture by rememberUpdatedState<(String)->Unit>({gesture(it)})
+            val swipeModifier=if(!drawer&&!editing&&!overview&&settled)Modifier.pointerInput(up,down){
                 awaitEachGesture {
                     val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
-                    var vertical=false
-                    var horizontal=false
-                    var dy=0f
-                    var dx=0f
-                    val threshold=70.dp.toPx()
+                    val gate=GestureGate(viewConfiguration.touchSlop,70.dp.toPx())
+                    var released=false
                     do {
-                        val e=awaitPointerEvent(PointerEventPass.Initial)
-                        val change=e.changes.firstOrNull{it.id==start.id}?:break
-                        dx=change.position.x-start.position.x
-                        dy=change.position.y-start.position.y
-                        if(!vertical&&!horizontal&&maxOf(abs(dx),abs(dy))>viewConfiguration.touchSlop){
-                            vertical=abs(dy)>abs(dx)*1.2f
-                            horizontal=!vertical
-                        }
-                        if(vertical)change.consume()
-                    }while(change.pressed)
-                    if(vertical&&dy < -threshold)gesture(up)
-                    else if(vertical&&dy > threshold)gesture(down)
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val change=event.changes.firstOrNull{it.id==start.id}
+                        if(change==null){gate.cancel();break}
+                        if(gate.update(change.position.x-start.position.x,change.position.y-start.position.y,
+                            event.changes.any{it.id!=start.id&&it.pressed},change.isConsumed))change.consume()
+                        released=!change.pressed
+                    }while(!released)
+                    if(released)when(gate.release()){
+                        -1->currentGesture(up)
+                        1->currentGesture(down)
+                    }
                 }
             }else Modifier
-            val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
-            val opaqueScreen=drawer||settingsOpen||wallpapersOpen||onboarding||tipsOpen
-            // "Light status bar" is Android's flag for dark foreground icons.
-            // The home screen and Home Editor show wallpaper, regardless of drawer theme.
+            val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
+            val backdrop=if(opaqueOverlay)1f else drawerProgress.coerceIn(0f,1f)
             SideEffect {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars =
-                    StatusBarContrast.darkIcons(light,opaqueScreen)
+                    LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
             }
-            Box(Modifier.fillMaxSize().background(if(opaqueScreen) scheme.background else Color.Black.copy(alpha=.14f))) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.14f)).background(scheme.background.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
                     if(onboarding){
                         SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),isDefaultHome(),onSkip={
@@ -786,31 +791,38 @@ class HomeActivity : ComponentActivity() {
                             EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
                         }
                     } else {
-                        AnimatedContent(targetState=drawer,modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
-                            if(targetState){
+                        drawerTransition.AnimatedContent(modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
+                            if(reducedMotion){EnterTransition.None togetherWith ExitTransition.None}
+                            else if(targetState){
                                 (slideInVertically(tween(LauncherPresentation.DRAWER_ENTER_MS,easing=FastOutSlowInEasing)){it/3}+fadeIn(tween(200))) togetherWith fadeOut(tween(160))
                             }else{
                                 fadeIn(tween(LauncherPresentation.DRAWER_EXIT_MS)) togetherWith (slideOutVertically(tween(LauncherPresentation.DRAWER_EXIT_MS,easing=FastOutSlowInEasing)){it/3}+fadeOut(tween(180)))
                             }
-                        },label="Home and drawer"){showDrawer->
-                        Column(Modifier.fillMaxSize()){
+                        }){showDrawer->
+                        val acceptsInput=settled&&showDrawer==drawer
+                        val inputGuard=if(acceptsInput)Modifier else Modifier.clearAndSetSemantics{}.pointerInput(Unit){
+                            awaitPointerEventScope{while(true)awaitPointerEvent(PointerEventPass.Initial).changes.forEach{it.consume()}}
+                        }
+                        Column(Modifier.fillMaxSize().then(inputGuard)){
                         if(showDrawer){
                         val drawerState=rememberLazyGridState()
-                        val dismissSwipe=Modifier.pointerInput(drawerState){
+                        val dismissSwipe=if(acceptsInput)Modifier.pointerInput(drawerState){
                             awaitEachGesture{
                                 val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
-                                val atTop=drawerState.firstVisibleItemIndex==0&&drawerState.firstVisibleItemScrollOffset==0
-                                var decided=false;var dismiss=false;var dy=0f
+                                val gate=GestureGate(viewConfiguration.touchSlop,90.dp.toPx(),1.25f,true)
+                                if(drawerState.firstVisibleItemIndex!=0||drawerState.firstVisibleItemScrollOffset!=0)gate.cancel()
+                                var released=false
                                 do{
-                                    val change=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull{it.id==start.id}?:break
-                                    dy=change.position.y-start.position.y
-                                    val dx=change.position.x-start.position.x
-                                    if(!decided&&maxOf(abs(dx),abs(dy))>viewConfiguration.touchSlop){decided=true;dismiss=atTop&&dy>abs(dx)*1.25f}
-                                    if(dismiss)change.consume()
-                                }while(change.pressed)
-                                if(dismiss&&dy>90.dp.toPx()){keyboard?.hide();closeDrawer()}
+                                    val event=awaitPointerEvent(PointerEventPass.Initial)
+                                    val change=event.changes.firstOrNull{it.id==start.id}
+                        if(change==null){gate.cancel();break}
+                                    if(gate.update(change.position.x-start.position.x,change.position.y-start.position.y,
+                                        event.changes.any{it.id!=start.id&&it.pressed},change.isConsumed))change.consume()
+                                    released=!change.pressed
+                                }while(!released)
+                                if(released&&gate.release()==1){keyboard?.hide();closeDrawer()}
                             }
-                        }
+                        }else Modifier
                         Row(Modifier.fillMaxWidth().height(56.dp).then(dismissSwipe),verticalAlignment=Alignment.CenterVertically) {
                             Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
@@ -827,7 +839,7 @@ class HomeActivity : ComponentActivity() {
                                     if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
                                 }
                             }
-                            LaunchedEffect(focusSearch){if(focusSearch){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
+                            LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
                         }
                         val visibleApps=apps.filter { it.key !in hidden && (!favoritesOnly||it.key in favorites) }
                         val categories=visibleApps.map{it.category}.distinct().sortedWith(compareBy<String>{it=="Uncategorized"}.thenBy{it.lowercase(Locale.ROOT)})
@@ -846,7 +858,10 @@ class HomeActivity : ComponentActivity() {
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                             val cellHeight=(maxHeight/drawerRows).coerceAtLeast(58.dp)
                             LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
-                                items(matches,key={it.key}) { a -> AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=null;dialog="app"},iconShape=shape,tileHeight=cellHeight) }
+                                items(matches,key={it.key}) { a ->
+                                    var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
+                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight)
+                                }
                             }
                         }
                     } else {
@@ -995,7 +1010,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1012,7 +1027,7 @@ class HomeActivity : ComponentActivity() {
                     if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
                     if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
                     options+="App info" to {dialog="";appInfo(k)}
-                    AppContextMenu(app(k),menuAnchor,{dialog=""},options)
+                    AppContextMenu(app(k),menuAnchor,{dialog=""},options,reducedMotion)
                 }
                 "personalize" -> Menu("Personalize app",{dialog="app"},listOf(
                     "Custom label" to {dialog="appLabel"},
@@ -1143,21 +1158,20 @@ class HomeActivity : ComponentActivity() {
         }.build()}
         Icon(vector,null,tint=tint,modifier=Modifier.size(23.dp))
     }
-    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>){
+    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean){
         val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
         val position=remember(anchor,gapPx){object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset{
-                val w=popupContentSize.width;val h=popupContentSize.height
-                val x=if(anchor==null)(windowSize.width-w)/2 else anchor.center.x.toInt()-w/2
-                val y=if(anchor==null)(windowSize.height-h)/2 else if(anchor.top.toInt()-h-gapPx>=gapPx)anchor.top.toInt()-h-gapPx else anchor.bottom.toInt()+gapPx
-                return IntOffset(x.coerceIn(0,(windowSize.width-w).coerceAtLeast(0)),y.coerceIn(0,(windowSize.height-h).coerceAtLeast(0)))
+                val (x,y)=LauncherPresentation.menuPosition(windowSize.width,windowSize.height,popupContentSize.width,popupContentSize.height,
+                    gapPx,anchor?.center?.x?.toInt(),anchor?.top?.toInt(),anchor?.bottom?.toInt())
+                return IntOffset(x,y)
             }
         }}
         Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=true)){
             val scheme=MaterialTheme.colorScheme
-            val progress=remember{Animatable(0f)}
-            LaunchedEffect(Unit){progress.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
-            val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-48).coerceIn(180,460).dp
+            val progress=remember{Animatable(if(reducedMotion)1f else 0f)}
+            LaunchedEffect(reducedMotion){if(reducedMotion)progress.snapTo(1f)else progress.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
+            val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-64).coerceIn(96,460).dp
             val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
             Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
                 modifier=Modifier.widthIn(max=304.dp).width(304.dp).padding(6.dp).graphicsLayer{
