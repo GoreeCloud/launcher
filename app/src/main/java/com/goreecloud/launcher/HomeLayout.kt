@@ -4,6 +4,10 @@ import kotlin.math.ceil
 
 /** Widget size and occupied rows affect scroll space, never shortcut icon size. */
 internal object HomeLayout {
+    /** Use fewer columns only when the requested cell cannot fit the actual icon. */
+    fun drawerColumns(width:Int,requested:Int,iconSize:Int):Int =
+        minOf(requested.coerceIn(HomeDefaults.columnRange),(width.coerceAtLeast(0)/(iconSize.coerceIn(40,56)+8)).coerceAtLeast(1))
+
     /** Drawer rows are allowed to scroll when search, IME or result cards consume space. */
     fun drawerRowHeight(viewport:Int,rows:Int,iconSize:Int,labels:Boolean,fontScale:Float):Int {
         val icon=iconSize.coerceIn(40,56)

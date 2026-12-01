@@ -5,8 +5,8 @@ import org.junit.Test
 
 class SearchPresentationTest {
     @Test fun existingLayoutsKeepTheirDefaults(){
-        assertEquals("drawer",SearchPresentation.mode(null))
-        assertEquals("drawer",SearchPresentation.mode("unknown"))
+        assertEquals("pulldown",SearchPresentation.mode(null))
+        assertEquals("pulldown",SearchPresentation.mode("unknown"))
         assertEquals("off",SearchPresentation.position(null))
         assertEquals("off",SearchPresentation.position("unknown"))
     }
@@ -26,10 +26,11 @@ class SearchPresentationTest {
         assertEquals(0f,SearchPresentation.pullProgress(Float.NaN,70f),0f)
     }
     @Test fun modesAndPositionsAreBounded(){
-        assertTrue(SearchPresentation.overlay("windowed"))
-        assertTrue(SearchPresentation.overlay("immersive"))
-        assertFalse(SearchPresentation.overlay("drawer"))
-        assertFalse(SearchPresentation.overlay("other"))
+        assertEquals("windowed",SearchPresentation.mode("windowed"))
+        assertEquals("immersive",SearchPresentation.mode("immersive"))
+        assertEquals("pulldown",SearchPresentation.mode("drawer"))
+        assertEquals("pulldown",SearchPresentation.mode("other"))
+        assertFalse("drawer" in SearchPresentation.modes)
         assertEquals("top",SearchPresentation.position("top"))
         assertEquals("bottom",SearchPresentation.position("bottom"))
     }

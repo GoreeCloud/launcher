@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## Development preview 0.13.2
+## Development preview 0.13.3
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.
 - Two home screens by default (the second empty of shortcuts and widgets, shared dock retained), up to eight swipeable pages; long-press blank workspace to open Home Editor with centered preview and side previews; swipe to select, move left/right, add or confirm deletion (remove widgets first), pin apps to the current page, transfer apps or folders between pages.
@@ -52,13 +52,15 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 
 - Long-press a widget to open launcher-owned options (resize, move, remove with confirmation). Provider taps remain delegated. Home Editor uses equal-height bottom actions and Add page in the header. See [Universal Search roadmap](docs/universal-search-roadmap.md) for planned local-first search.
 
-- Universal Search phase 1: local ranked app search (labels, original names, package identifiers, accent normalization and one-edit/transposition tolerance), offline decimal arithmetic with percentage, and allowlisted Android settings shortcuts. Access through the drawer search glyph, launcher settings or assigned home gesture. No new permissions or query history.
+- Universal Search phase 1: local ranked app search (labels, original names, package identifiers, accent normalization and one-edit/transposition tolerance), offline decimal arithmetic with percentage, and allowlisted Android settings shortcuts. Access exclusively through the home swipe-down gesture. No new permissions or query history.
 
-- Universal Search phase 2: choose Drawer, Windowed, or Immersive presentation; optionally add a home search bar at the top or above the dock. Existing layouts default to Drawer and no home search bar. Shared calculator and settings shortcuts, ranked visible apps, no query history or new permissions. Search presentation preferences are included in layout backups.
+- Universal Search presentation: choose Pull-down (default), Windowed, or Immersive. These apply only to home swipe-down. Shared calculator and settings shortcuts, ranked visible apps, no query history or new permissions. Search presentation preferences are included in layout backups.
 
-- Swipe down on blank home space defaults to Universal Search: a drag-following search-bar preview and top-anchored search panel with a 260 ms entrance. Reduced-motion settings disable the animation. The default migration changes legacy unset or None once, retaining other custom assignments; selecting None afterward stays disabled. Drawer swipe-down still dismisses the drawer; other search entry points retain their selected presentation.
+- Swipe down on blank home space defaults to Universal Search: a drag-following search-bar preview and top-anchored search panel with a 260 ms entrance. Reduced-motion settings disable the animation. The default migration changes legacy unset or None once, retaining other custom assignments; selecting None afterward stays disabled. Drawer swipe-down still dismisses the drawer. No other Universal Search entry point exists.
 
 - Drawer app icons retain their configured size when search, keyboard or instant results reduce the grid viewport; the grid scrolls with minimum accessible row height. Set as default launcher opens Android Home app settings directly from onboarding and settings; fallback role requests handle the result, and the app reports whether the selected default changed. The OS and user retain control of the home role.
+
+- **Current search contract (v0.13.3):** Universal Search is a separate home-only experience, opened exclusively by swipe-down when assigned to Search. Pull-down is the default, with optional Windowed/Immersive presentation for that same gesture. No Universal Search entry point in the drawer, settings, home bar, swipe-up or double tap. Drawer search starts hidden each time and only filters installed visible apps, preserving sort/favorites/categories. Drawer rows retain their pre-search height and icons use an explicit fixed size; narrow screens reduce the effective column count when needed rather than squeezing icons. Legacy backup preferences remain readable but cannot reactivate retired entry points.
 
 ## Build and use
 JDK 21, Gradle 9.4.1, Android SDK 37.1. Run:

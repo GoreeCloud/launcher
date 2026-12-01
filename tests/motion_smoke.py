@@ -6,6 +6,7 @@ import argparse
 import re
 import shlex
 import subprocess
+import struct
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -76,9 +77,12 @@ swipe_workspace("down")
 wait_for("Pull-down · On-device")
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
+tap("Clear search","content-desc")
+touch("text","wifi")
+wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
-print("PASS default swipe-down opens top Universal Search and closes to home",flush=True)
+print("PASS home-only swipe-down Universal Search, calculator, device actions and return to home",flush=True)
 swipe_workspace("left")
 wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
@@ -127,24 +131,45 @@ wait_for("App shortcuts")
 tap("Close app shortcuts","content-desc")
 wait_for("All apps")
 print("PASS drawer app context menu",flush=True)
-tap("Search","content-desc")
-wait_for("Universal Search")
+# Compare the actual uniquely-colored rendered icon, not just the tile's bounds.
+def fixture_icon_pixels(node):
+    left,top,right,bottom=bounds(node)
+    raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35)
+    w,h,fmt=struct.unpack_from("<III",raw)
+    assert fmt in (1,2) and 0<w<=4096 and 0<h<=4096,"Unexpected emulator screenshot format"
+    offset=len(raw)-w*h*4
+    assert offset in (12,16),"Unexpected screenshot stride or header"
+    xs=[];ys=[]
+    for y in range(max(0,top),min(h,bottom)):
+        row=offset+y*w*4
+        for x in range(max(0,left),min(w,right)):
+            i=row+x*4
+            r,g,b=raw[i:i+3]
+            if r>=210 and g<=65 and 105<=b<=190:
+                xs.append(x);ys.append(y)
+    assert len(xs)>100,"QA fixture icon color not detected"
+    return max(xs)-min(xs)+1,max(ys)-min(ys)+1
+fixture_key="content-desc" if fixture.get("content-desc")=="AAA Launcher QA" else "text"
+assert not any(n.get("class")=="android.widget.EditText" for n in tree()),"Drawer search visible on opening"
+before=fixture_icon_pixels(wait_for("AAA Launcher QA",fixture_key))
+tap("Search apps","content-desc")
+wait_for("Search apps")
 touch("text","AAA")
-fixture_after=wait_for("AAA Launcher QA","content-desc" if fixture.get("content-desc")=="AAA Launcher QA" else "text")
-x1,y1,x2,y2=bounds(fixture_after)
+fixture_after=wait_for("AAA Launcher QA",fixture_key)
+keyboard=run("shell","dumpsys","input_method")
+assert re.search(r"(?:mInputShown|mIsInputViewShown|isInputViewShown)=true",keyboard),"Keyboard not shown"
+after=fixture_icon_pixels(fixture_after)
 density=int(re.findall(r"density:\s*(\d+)",run("shell","wm","density"))[-1])
-assert y2-y1>=int(76*density/160)-4,"Drawer tile compressed below icon plus label height with keyboard"
+assert min(before)>=int(36*density/160),"QA icon was undersized before search"
+assert all(abs(a-b)<=3 for a,b in zip(before,after)),f"Rendered icon shrank: {before} -> {after}"
+print(f"PASS actual rendered drawer icon unchanged with keyboard: {before} -> {after}",flush=True)
 tap("Clear search","content-desc")
-print("PASS drawer search retains configured icon row height with keyboard",flush=True)
 touch("text",shlex.quote("2+3*4"))
-wait_for("Instant result · Calculator")
-wait_for("14")
+wait_for("No matching apps")
+assert not any(n.get("text") in ("Instant result · Calculator","14","Device actions","Universal Search") for n in tree()),"Universal Search leaked into app drawer"
 tap("Clear search","content-desc")
-touch("text","wifi")
-wait_for("Wi-Fi settings")
-tap("Clear search","content-desc")
-tap("Search","content-desc")
-print("PASS local calculator and allowlisted device search",flush=True)
+tap("Search apps","content-desc")
+print("PASS drawer filters apps only; no calculator or Universal Search",flush=True)
 if not any(n.get("content-desc")=="Page 1 of 2" for n in tree()):
     touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
@@ -190,7 +215,7 @@ assert home()==original,"Default launcher changed"
 print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
-# Phase 2: select real settings, enable the bar, exercise both search dialogs.
+# Configure presentation only; all modes must open via home swipe-down.
 def settings_item(label):
     for _ in range(8):
         n=next((n for n in tree() if n.get("text")==label),None)
@@ -215,33 +240,41 @@ def back_to_home():
 open_settings()
 settings_item("Search presentation")
 tap("Windowed")
-settings_item("Home search bar")
-tap("Top of home")
 back_to_home()
-tap("Open home search","content-desc")
+swipe_workspace("down")
 wait_for("Windowed · On-device")
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
-tap("Open home search","content-desc")
+swipe_workspace("down")
 wait_for("Windowed · On-device")
 assert not any(n.get("text")=="14" for n in tree()),"Search query survived close"
 tap("Close Universal Search","content-desc")
 open_settings()
 settings_item("Search presentation")
 tap("Immersive")
-settings_item("Home search bar")
-tap("Above dock")
 back_to_home()
-tap("Open home search","content-desc")
+swipe_workspace("down")
 wait_for("Immersive · On-device")
 touch("text","wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 assert home()==original
-print("PASS windowed and immersive search, opt-in home bar and fresh query on reopen",flush=True)
+print("PASS windowed and immersive via home swipe-down only, fresh query on reopen",flush=True)
+swipe_workspace("up")
+wait_for("All apps")
+assert not any(n.get("class")=="android.widget.EditText" for n in tree()),"Drawer search should reset when reopened"
+tap("Search apps","content-desc")
+wait_for("Search apps")
+touch("text","AAA")
+wait_for("AAA Launcher QA",fixture_key)
+assert not any(n.get("text")=="Immersive · On-device" for n in tree()),"Selected presentation changed drawer search"
+tap("Search apps","content-desc")
+touch("keyevent","KEYCODE_BACK")
+wait_for("Page 1 of 2","content-desc")
+print("PASS immersive preference cannot activate Universal Search from drawer",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,

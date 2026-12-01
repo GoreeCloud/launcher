@@ -10,9 +10,9 @@ internal object SearchPresentation {
         if(!alreadyMigrated&&(value==null||value=="none"))DEFAULT_SWIPE_DOWN else null
     fun pullProgress(distance:Float,fullDistance:Float):Float =
         if(distance.isFinite()&&fullDistance.isFinite()&&fullDistance>0f)(distance/fullDistance).coerceIn(0f,1f) else 0f
-    val modes=linkedMapOf("drawer" to "Drawer","windowed" to "Windowed","immersive" to "Immersive")
+    val modes=linkedMapOf(PULL_DOWN to "Pull-down","windowed" to "Windowed","immersive" to "Immersive")
+    // Retained only to decode old layout backup files. No home-bar activation.
     val positions=linkedMapOf("off" to "Hidden","top" to "Top of home","bottom" to "Above dock")
-    fun mode(value:String?)=value?.takeIf{it in modes}?:"drawer"
+    fun mode(value:String?)=value?.takeIf{it in modes}?:PULL_DOWN
     fun position(value:String?)=value?.takeIf{it in positions}?:"off"
-    fun overlay(mode:String)=mode(mode)!="drawer"
 }
