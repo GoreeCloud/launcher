@@ -39,6 +39,10 @@ internal object LayoutBackup {
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
         for(key in (ints.keys+bools+enums.keys)-"page_count") prefs[key]?.let { p.setProperty(key,it.toString()) }
         (prefs["icon_pack"] as? String)?.let { p.setProperty("icon_pack",it) }
+        prefs.filterKeys(Personalization::owns).forEach { (key,value) ->
+            require(value is String && Personalization.valid(key,value)){"Invalid app preference"}
+            p.setProperty(key,value)
+        }
         val bytes=ByteArrayOutputStream().also { p.store(it,"GoreeCloud Launcher layout; contains local app identifiers") }.toByteArray()
         decode(bytes)
         return bytes
@@ -84,9 +88,16 @@ internal object LayoutBackup {
             val v=p.getProperty("icon_pack")
             require(v==""||IconMapping.validPackage(v)){"Invalid icon pack"};out["icon_pack"]=v
         }
+        val overrides=p.stringPropertyNames().filter(Personalization::owns)
+        require(overrides.size<=Personalization.MAX_OVERRIDES){"Too many app preferences"}
+        for(key in overrides){
+            val value=p.getProperty(key)
+            require(Personalization.valid(key,value)){"Invalid app preference"}
+            out[key]=value
+        }
         require(p.stringPropertyNames()==out.keys+"format"){"Unexpected backup fields"}
         return out
     }
     fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="icon_pack"||key in ints||key in bools||key in enums||
-        Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")
+        Regex("home_page_[1-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

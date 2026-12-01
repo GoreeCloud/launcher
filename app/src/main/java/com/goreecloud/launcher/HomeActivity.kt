@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.*
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -59,7 +60,7 @@ import java.text.Collator
 import java.text.DateFormat
 import java.util.*
 
-private data class InstalledApp(val key: String, val label: String, val icon: Drawable)
+private data class InstalledApp(val key: String, val label: String, val icon: Drawable, val originalLabel:String, val category:String)
 private const val HOST_ID = 7401
 private const val BIND = 41
 private const val CONFIGURE = 42
@@ -95,7 +96,7 @@ class HomeActivity : ComponentActivity() {
             } }.onSuccess{importCandidate=it}.onFailure{toast("Invalid or unreadable layout backup")}
         }
     }
-    private fun widgetsPresent()=(0 until Workspace.MAX_PAGES).any{widgetId(it)>=0}||prefs.getInt("pending_widget",-1)>=0
+    private fun widgetsPresent()=(0 until Workspace.MAX_PAGES).any{page->widgetIds(page).any{it>=0}}||prefs.getInt("pending_widget",-1)>=0
     private fun restoreLayout(candidate:Map<String,Any>){
         if(widgetsPresent()){toast("Remove widgets and finish pending binding before restoring");return}
         val editor=prefs.edit()
@@ -134,12 +135,44 @@ class HomeActivity : ComponentActivity() {
         val collator = Collator.getInstance()
         val packName=prefs.getString("icon_pack","").orEmpty()
         val pack=if(packName.isBlank())null else IconPack.open(packageManager,packName)
+        val packs=mutableMapOf<String,IconPack?>()
+        if(packName.isNotBlank())packs[packName]=pack
         apps = packageManager.queryIntentActivities(query, 0).mapNotNull {
             val info = it.activityInfo ?: return@mapNotNull null
             if (info.packageName == packageName) return@mapNotNull null
             val component=ComponentName(info.packageName,info.name)
-            InstalledApp(component.flattenToString(), it.loadLabel(packageManager).toString(), pack?.icon(component)?:it.loadIcon(packageManager))
+            val key=component.flattenToString()
+            val original=it.loadLabel(packageManager).toString()
+            val label=prefs.getString("app_label:$key",null)?:original
+            val category=prefs.getString("app_category:$key",null)?:categoryName(info.applicationInfo.category)
+            val choice=prefs.getString("app_icon:$key","").orEmpty()
+            val override=Personalization.packParts(choice)?.let{(pkg,name)->
+                if(!packs.containsKey(pkg))packs[pkg]=IconPack.open(packageManager,pkg)
+                packs[pkg]?.drawable(name)
+            }
+            val icon=if(choice=="system")it.loadIcon(packageManager) else override?:pack?.icon(component)?:it.loadIcon(packageManager)
+            InstalledApp(key,label,icon,original,category)
         }.distinctBy { it.key }.sortedWith { a,b -> collator.compare(a.label,b.label).takeIf { it != 0 } ?: a.key.compareTo(b.key) }
+    }
+    private fun categoryName(category:Int)=when(category){
+        ApplicationInfo.CATEGORY_GAME->"Games"
+        ApplicationInfo.CATEGORY_AUDIO->"Audio"
+        ApplicationInfo.CATEGORY_VIDEO->"Video"
+        ApplicationInfo.CATEGORY_IMAGE->"Images"
+        ApplicationInfo.CATEGORY_SOCIAL->"Social"
+        ApplicationInfo.CATEGORY_NEWS->"News"
+        ApplicationInfo.CATEGORY_MAPS->"Maps"
+        ApplicationInfo.CATEGORY_PRODUCTIVITY->"Productivity"
+        else->"Uncategorized"
+    }
+    private fun setAppPreference(key:String,value:String?){
+        if(value!=null && (!Personalization.valid(key,value) ||
+                (!prefs.contains(key)&&prefs.all.keys.count(Personalization::owns)>=Personalization.MAX_OVERRIDES))){
+            toast("Invalid preference or customization limit reached");return
+        }
+        val editor=prefs.edit()
+        if(value==null)editor.remove(key) else editor.putString(key,value)
+        editor.apply();loadApps();revision++
     }
     private fun list(key: String): List<String> = if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
         else Workspace.decode(prefs.getString(key,"").orEmpty())
@@ -199,16 +232,18 @@ class HomeActivity : ComponentActivity() {
         prefs.edit().putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")).apply()
         revision++;return true
     }
-    private fun widgetId(page: Int) = prefs.getInt("widget_$page",-1)
+    private fun widgetId(page:Int,slot:Int=0)=prefs.getInt(WidgetSlots.idKey(page,slot),-1)
+    private fun widgetIds(page:Int)=List(WidgetSlots.CAPACITY){widgetId(page,it)}
     private fun clearPending(delete: Boolean) {
         val id=prefs.getInt("pending_widget",-1)
         if (delete && id >= 0) runCatching { widgetHost.deleteAppWidgetId(id) }
-        prefs.edit().remove("pending_widget").remove("pending_page").apply(); revision++
+        prefs.edit().remove("pending_widget").remove("pending_page").remove("pending_slot").apply(); revision++
     }
     private fun beginWidget(page: Int, provider: AppWidgetProviderInfo) {
-        if (widgetId(page)>=0 || prefs.getInt("pending_widget",-1)>=0) { toast("Finish or remove the current widget first"); return }
+        if(page !in 0 until pages()||prefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
+        val slot=WidgetSlots.freeSlot(widgetIds(page))?:run{toast("Both widget positions are occupied");return}
         val id=runCatching { widgetHost.allocateAppWidgetId() }.getOrElse { toast("Widget host unavailable"); return }
-        prefs.edit().putInt("pending_widget",id).putInt("pending_page",page).apply()
+        prefs.edit().putInt("pending_widget",id).putInt("pending_page",page).putInt("pending_slot",slot).apply()
         try {
             if (manager.bindAppWidgetIdIfAllowed(id,provider.provider)) configureWidget()
             else startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
@@ -227,8 +262,9 @@ class HomeActivity : ComponentActivity() {
     }
     private fun finishWidget() {
         val id=prefs.getInt("pending_widget",-1); val page=prefs.getInt("pending_page",-1)
-        if(id<0 || page !in 0 until pages() || widgetId(page)>=0 || manager.getAppWidgetInfo(id)==null) { clearPending(true); return }
-        prefs.edit().putInt("widget_$page",id).remove("pending_widget").remove("pending_page").apply(); revision++
+        val slot=prefs.getInt("pending_slot",0)
+        if(id<0 || page !in 0 until pages() || slot !in 0 until WidgetSlots.CAPACITY || widgetId(page,slot)>=0 || manager.getAppWidgetInfo(id)==null) { clearPending(true); return }
+        prefs.edit().putInt(WidgetSlots.idKey(page,slot),id).remove("pending_widget").remove("pending_page").remove("pending_slot").apply(); revision++
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
@@ -236,9 +272,11 @@ class HomeActivity : ComponentActivity() {
         if(resultCode!=Activity.RESULT_OK) clearPending(true)
         else if(requestCode==BIND) configureWidget() else finishWidget()
     }
-    private fun removeWidget(page: Int) {
-        val id=widgetId(page); if(id>=0) runCatching { widgetHost.deleteAppWidgetId(id) }
-        prefs.edit().remove("widget_$page").remove("widget_height_$page").remove("widget_bottom_$page").apply(); revision++
+    private fun removeWidget(page:Int,slot:Int){
+        val id=widgetId(page,slot)
+        if(id<0)return
+        if(runCatching{widgetHost.deleteAppWidgetId(id)}.isFailure){toast("Could not remove widget; try again");return}
+        prefs.edit().remove(WidgetSlots.idKey(page,slot)).remove(WidgetSlots.heightKey(page,slot)).apply();revision++
     }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun Launcher() {
@@ -258,6 +296,9 @@ class HomeActivity : ComponentActivity() {
             var selected by remember { mutableStateOf("") }
             var selectedPage by remember { mutableIntStateOf(0) }
             var query by remember { mutableStateOf("") }
+            var drawerCategory by remember { mutableStateOf<String?>(null) }
+            var selectedPack by remember { mutableStateOf("") }
+            var pickerQuery by remember { mutableStateOf("") }
             val page=pager.currentPage.coerceIn(0,count-1)
             val columns=prefs.getInt("columns",4).coerceIn(4,6)
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
@@ -297,7 +338,14 @@ class HomeActivity : ComponentActivity() {
                         }
                         OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().focusRequester(focusRequester),singleLine=true,label={Text("Search installed apps")},shape=RoundedCornerShape(26.dp))
                         LaunchedEffect(focusSearch){if(focusSearch){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
-                        val found=apps.filter { it.key !in hidden && (it.label.contains(query.trim(),true)||it.key.contains(query.trim(),true)) }
+                        val visibleApps=apps.filter { it.key !in hidden }
+                        val categories=visibleApps.map{it.category}.distinct().sortedWith(compareBy<String>{it=="Uncategorized"}.thenBy{it.lowercase(Locale.ROOT)})
+                        if(drawerCategory!=null&&drawerCategory !in categories)LaunchedEffect(categories){drawerCategory=null}
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected=drawerCategory==null,onClick={drawerCategory=null},label={Text("All")})
+                            categories.forEach{category->FilterChip(selected=drawerCategory==category,onClick={drawerCategory=category},label={Text(category)})}
+                        }
+                        val found=visibleApps.filter { Personalization.categoryMatches(drawerCategory,it.category)&&Personalization.matches(query,it.label,it.originalLabel,it.key) }
                         val matches=if(prefs.getString("drawer_sort","ascending")=="descending")found.asReversed() else found
                         if(matches.isEmpty()) Text("No matching apps",Modifier.padding(16.dp))
                         LazyVerticalGrid(GridCells.Fixed(columns),Modifier.weight(1f),contentPadding=PaddingValues(vertical=12.dp)) {
@@ -312,11 +360,16 @@ class HomeActivity : ComponentActivity() {
                                 val cellWidth=with(LocalDensity.current){(maxWidth/columns).toPx()}
                                 val cellHeight=with(LocalDensity.current){88.dp.toPx()}
                                 val workspaceWidth=with(LocalDensity.current){maxWidth.toPx()}
-                                val gridHeight=(maxHeight-64.dp).coerceAtLeast(88.dp).coerceAtMost(440.dp)
+                                val availableHeight=maxHeight
+                                val gridHeight=(availableHeight-64.dp).coerceAtLeast(88.dp).coerceAtMost(440.dp)
                                 val edgeMargin=with(LocalDensity.current){12.dp.toPx()}
                                 Column(Modifier.fillMaxSize()) {
                                     val widgetBottom=prefs.getBoolean("widget_bottom_$index",false)
-                                    if(widgetId(index)>=0&&!widgetBottom) WidgetArea(index,rev,editing)
+                                    val topSlot=if(widgetBottom)1 else 0
+                                    val bottomSlot=1-topSlot
+                                    val occupied=widgetIds(index).count{it>=0}
+                                    val widgetLimit=(availableHeight/(if(occupied==2)3 else 2)-(if(editing)48.dp else 0.dp)).coerceIn(48.dp,240.dp).value.toInt()
+                                    if(widgetId(index,topSlot)>=0) WidgetArea(index,topSlot,rev,editing,widgetLimit)
                                     Spacer(Modifier.weight(1f).fillMaxWidth()
                                         .pointerInput(editing,double) { detectTapGestures(onLongPress={editing=true},onDoubleTap={if(!editing)gesture(double)}) }
                                         .pointerInput(editing,up,down) {
@@ -326,7 +379,7 @@ class HomeActivity : ComponentActivity() {
                                             }
                                         })
                                     if(tiles.isEmpty()) Text("Long press to edit this page",color=Color.White,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
-                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=gridHeight),userScrollEnabled=true) {
+                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=(gridHeight-(occupied*(widgetLimit+if(editing)48 else 0)).dp).coerceAtLeast(88.dp)),userScrollEnabled=true) {
                                         itemsIndexed(tiles,key={_,k->k}) { i,k ->
                                             val modifier=if(editing) Modifier.pointerInput(k,tiles,index,count,cellWidth,rtl) {
                                                 var dx=0f;var dy=0f
@@ -352,7 +405,7 @@ class HomeActivity : ComponentActivity() {
                                                 ?: Text("Unavailable",color=Color.White,modifier=modifier.height(88.dp).clickable(onClick=menu),fontSize=12.sp)
                                         }
                                     }
-                                    if(widgetId(index)>=0&&widgetBottom)WidgetArea(index,rev,editing)
+                                    if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev,editing,widgetLimit)
                                 }
                             }
                         }
@@ -372,7 +425,7 @@ class HomeActivity : ComponentActivity() {
                                     }
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                                         TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit().putInt("page_count",count+1).apply();revision++;scope.launch{pager.animateScrollToPage(count)}}){Text("Add page")}
-                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetId(page)<0,onClick={prefs.edit().putInt("page_count",count-1).apply();revision++;scope.launch{pager.scrollToPage(count-2)}}){Text("Delete empty")}
+                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetIds(page).all{it<0}&&prefs.getInt("pending_page",-1)!=page,onClick={prefs.edit().putInt("page_count",count-1).apply();revision++;scope.launch{pager.scrollToPage(count-2)}}){Text("Delete empty")}
                                         TextButton(onClick={editing=false}){Text("Done")}
                                     }
                                 }
@@ -430,7 +483,7 @@ class HomeActivity : ComponentActivity() {
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
                 ))
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.4.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.5.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -443,8 +496,53 @@ class HomeActivity : ComponentActivity() {
                     if(i>=0&&i<tiles.lastIndex)options+="Move later" to {put(key,Workspace.move(tiles,i,i+1));dialog=""}
                     if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
                     if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
+                    if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
                     options+="App info" to {dialog="";appInfo(k)}
                     Menu(app(k)?.label?:"Unavailable app",{dialog=""},options)
+                }
+                "personalize" -> Menu("Personalize app",{dialog="app"},listOf(
+                    "Custom label" to {dialog="appLabel"},
+                    "Drawer category" to {dialog="appCategory"},
+                    "Choose individual icon" to {dialog="appIconPacks"},
+                    "Reset label, category and icon" to {
+                        prefs.edit().remove("app_label:$selected").remove("app_category:$selected").remove("app_icon:$selected").apply();loadApps();revision++;dialog="app"
+                    }))
+                "appLabel","appCategory" -> {
+                    val labelMode=dialog=="appLabel"
+                    val preference=(if(labelMode)"app_label:" else "app_category:")+selected
+                    var value by remember(dialog,selected){mutableStateOf(prefs.getString(preference,"").orEmpty())}
+                    val max=if(labelMode)60 else 30
+                    AlertDialog(onDismissRequest={dialog="personalize"},title={Text(if(labelMode)"Custom label" else "Custom drawer category")},
+                        text={Column{Text(if(labelMode)"Only changes the launcher display name." else "Use a category name to group apps in the drawer.");OutlinedTextField(value,{value=it.take(max)},singleLine=true,label={Text(if(labelMode)"Name" else "Category")})}},
+                        confirmButton={TextButton(enabled=Personalization.validText(value.trim(),max),onClick={setAppPreference(preference,value.trim());dialog="personalize"}){Text("Save")}},
+                        dismissButton={TextButton(onClick={setAppPreference(preference,null);dialog="personalize"}){Text("Use default")}})
+                }
+                "appIconPacks" -> {
+                    val choices=remember(rev){IconPack.choices(packageManager)}
+                    Menu("Individual icon",{dialog="personalize"},listOf<Pair<String,()->Unit>>(
+                        "Follow global icon pack" to {setAppPreference("app_icon:$selected",null);dialog="personalize"},
+                        "Original system icon" to {setAppPreference("app_icon:$selected","system");dialog="personalize"}
+                    )+choices.map{pack->pack.label to {selectedPack=pack.packageName;pickerQuery="";dialog="appIconPicker"}})
+                }
+                "appIconPicker" -> {
+                    val pack=remember(selectedPack){IconPack.open(packageManager,selectedPack)}
+                    val names=remember(pack){pack?.names().orEmpty()}
+                    val filtered=remember(names,pickerQuery){names.filter{it.contains(pickerQuery.trim(),true)}}
+                    AlertDialog(onDismissRequest={dialog="appIconPacks"},title={Text("Choose icon")},text={
+                        Column {
+                            OutlinedTextField(pickerQuery,{pickerQuery=it.take(100)},label={Text("Search icon names")},singleLine=true)
+                            if(filtered.isEmpty())Text("No supported icons")
+                            LazyVerticalGrid(GridCells.Fixed(3),Modifier.fillMaxWidth().heightIn(max=360.dp)){
+                                items(filtered,key={it}){name->
+                                    val image=remember(pack,name){runCatching{pack?.drawable(name)?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
+                                    Column(Modifier.fillMaxWidth().height(78.dp).clickable(enabled=image!=null){setAppPreference("app_icon:$selected","pack:$selectedPack:$name");dialog="personalize"}.padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                        if(image!=null)Image(image,null,Modifier.size(42.dp))
+                                        Text(name,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    },confirmButton={TextButton(onClick={dialog="appIconPacks"}){Text("Close")}})
                 }
                 "movePage" -> Menu("Move to page",{dialog=""},(0 until count).filter{it!=selectedPage}.map{dest->"Page ${dest+1}" to {
                     movePage(selectedPage,dest,selected);dialog=""
@@ -458,7 +556,13 @@ class HomeActivity : ComponentActivity() {
                 }
                 "widgets" -> {
                     val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
-                    Menu("Add a widget",{dialog=""},if(widgetId(selectedPage)>=0)listOf("Remove current widget" to {removeWidget(selectedPage);dialog=""}) else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
+                    val slots=widgetIds(selectedPage)
+                    val free=WidgetSlots.freeSlot(slots)
+                    val removes=slots.mapIndexedNotNull{slot,id->if(id<0)null else {
+                        val position=if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$selectedPage",false)))"bottom" else "top"
+                        "Remove $position widget" to {removeWidget(selectedPage,slot);dialog=""}
+                    }}
+                    Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},removes+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";beginWidget(selectedPage,info)}})
                 }
             }
             importCandidate?.let { candidate ->
@@ -499,17 +603,19 @@ class HomeActivity : ComponentActivity() {
             Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
-    @Composable private fun WidgetArea(page:Int,rev:Int,editing:Boolean) {
-        val id=widgetId(page);val info=manager.getAppWidgetInfo(id)
-        val height=prefs.getInt("widget_height_$page",120).coerceIn(80,240)
+    @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int,editing:Boolean,heightLimit:Int) {
+        val id=widgetId(page,slot);val info=manager.getAppWidgetInfo(id)
+        val heightKey=WidgetSlots.heightKey(page,slot)
+        val preferred=prefs.getInt(heightKey,120).coerceIn(80,240)
+        val height=preferred.coerceAtMost(heightLimit)
         Column(Modifier.fillMaxWidth()) {
             if(info==null) Text("Widget unavailable. Remove in edit mode.",color=Color.White)
             else BoxWithConstraints(Modifier.fillMaxWidth()) { val width=maxWidth.value.toInt().coerceAtLeast(1); key(id) { AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxWidth().height(height.dp),update={view-> if(Build.VERSION.SDK_INT>=31) view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat()))) else view.updateAppWidgetSize(null,width,height,width,height)}) } }
-            if(editing) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height-40).coerceAtLeast(80)).apply();revision++}){Text("Shorter",color=Color.White)}
-                TextButton(onClick={prefs.edit().putInt("widget_height_$page",(height+40).coerceAtMost(240)).apply();revision++}){Text("Taller",color=Color.White)}
-                TextButton(onClick={prefs.edit().putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)).apply();revision++}){Text(if(prefs.getBoolean("widget_bottom_$page",false))"Top" else "Bottom",color=Color.White)}
-                TextButton(onClick={removeWidget(page)}){Text("Remove",color=Color.White)}
+            if(editing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceEvenly) {
+                TextButton(enabled=preferred>80,onClick={prefs.edit().putInt(heightKey,(preferred-40).coerceAtLeast(80)).apply();revision++}){Text("Shorter",color=Color.White)}
+                TextButton(enabled=preferred<240&&height<heightLimit,onClick={prefs.edit().putInt(heightKey,(preferred+40).coerceAtMost(240)).apply();revision++}){Text("Taller",color=Color.White)}
+                TextButton(onClick={prefs.edit().putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)).apply();revision++}){Text(if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$page",false)))"Move top" else "Move bottom",color=Color.White)}
+                TextButton(onClick={removeWidget(page,slot)}){Text("Remove",color=Color.White)}
             }
         }
     }
@@ -531,6 +637,6 @@ class HomeActivity : ComponentActivity() {
                 val choices=apps.filter{it.label.contains(filter,true)}
                 items(choices.size){i->val a=choices[i];Row(Modifier.fillMaxWidth().clickable{members=Workspace.toggle(members,a.key,40)},verticalAlignment=Alignment.CenterVertically){Checkbox(a.key in members,{members=Workspace.toggle(members,a.key,40)});Text(a.label)}}
             }
-        }},confirmButton={TextButton(enabled=name.isNotBlank()&&members.isNotEmpty(),onClick={save(name.trim(),members)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+        }},confirmButton={TextButton(enabled=Personalization.validText(name.trim(),40)&&members.isNotEmpty(),onClick={save(name.trim(),members)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
     }
 }
