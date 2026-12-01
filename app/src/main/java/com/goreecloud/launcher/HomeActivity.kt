@@ -709,6 +709,10 @@ class HomeActivity : ComponentActivity() {
                                 item("Sort apps",if(prefs.getString("drawer_sort","ascending")=="descending")"Z–A" else "A–Z"){dialog="sort"},
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
+                            SettingGroup("Universal Search",listOf(
+                                item("Open Universal Search","Apps, offline calculations and device settings"){settingsOpen=false;drawer=true;temporarySearch=true;focusSearch=true},
+                                item("Activation methods","Assign Universal Search to a home gesture"){dialog="gestures"},
+                                item("Search privacy","Local processing · hidden apps excluded · no query history"){dialog="searchPrivacy"})),
                             SettingGroup("Appearance",listOf(
                                 item("Wallpapers","10 built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
                                 item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
@@ -841,7 +845,7 @@ class HomeActivity : ComponentActivity() {
                             Surface(shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
                                 Row(Modifier.padding(horizontal=12.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
                                     Glyph("search",scheme.onSurfaceVariant)
-                                    TextField(query,{query=it},Modifier.weight(1f).focusRequester(focusRequester),singleLine=true,placeholder={Text("Search apps")},colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
+                                    TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focusRequester),singleLine=true,placeholder={Text("Universal Search")},colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
                                     if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
                                 }
                             }
@@ -854,13 +858,51 @@ class HomeActivity : ComponentActivity() {
                             FilterChip(selected=drawerCategory==null,onClick={drawerCategory=null},label={Text("All")})
                             categories.forEach{category->FilterChip(selected=drawerCategory==category,onClick={drawerCategory=category},label={Text(category)})}
                         }
-                        val found=visibleApps.filter { Personalization.categoryMatches(if(showCategories)drawerCategory else null,it.category)&&Personalization.matches(if(showSearch)query else "",it.label,it.originalLabel,it.key) }
-                        val sortedKeys=DrawerOrganization.order(found.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
-                        val foundByKey=found.associateBy{it.key}
-                        val matches=sortedKeys.mapNotNull{foundByKey[it]}
+                        val searchQuery=if(showSearch)query.trim() else ""
+                        val eligible=visibleApps.filter{Personalization.categoryMatches(if(showCategories)drawerCategory else null,it.category)}
+                        val foundByKey=eligible.associateBy{it.key}
+                        val matches=remember(eligible,searchQuery,hidden,favoritesOnly,favorites,rev){
+                            val keys=if(searchQuery.isBlank())DrawerOrganization.order(eligible.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
+                            else UniversalSearch.rank(searchQuery,eligible.map{UniversalSearch.App(it.key,it.label,it.originalLabel)},hidden.toSet())
+                            keys.mapNotNull{foundByKey[it]}
+                        }
+                        val calculation=remember(searchQuery){UniversalSearch.calculate(searchQuery)}
+                        val quickActions=remember(searchQuery){UniversalSearch.matchingActions(searchQuery)}
+                        if(searchQuery.isNotBlank()){
+                            if(calculation!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text("Instant result · Calculator",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                        Text(calculation,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(onClick={
+                                        getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Calculation",calculation));toast("Result copied")
+                                    }){Text("Copy")}
+                                }
+                            }
+                            if(quickActions.isNotEmpty()){
+                                Text("Device actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    quickActions.forEach{action->AssistChip(onClick={
+                                        val destination=when(action.key){
+                                            "wifi"->Settings.ACTION_WIFI_SETTINGS
+                                            "bluetooth"->Settings.ACTION_BLUETOOTH_SETTINGS
+                                            "display"->Settings.ACTION_DISPLAY_SETTINGS
+                                            "battery"->Settings.ACTION_BATTERY_SAVER_SETTINGS
+                                            "storage"->Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+                                            "notifications"->Settings.ACTION_NOTIFICATION_SETTINGS
+                                            else->null
+                                        }
+                                        if(action.key=="launcher"){closeDrawer();keyboard?.hide();settingsOpen=true}
+                                        else if(destination!=null)runCatching{startActivity(Intent(destination));closeDrawer();keyboard?.hide()}.onFailure{toast("Settings screen unavailable")}
+                                    },label={Text(action.title)},leadingIcon={Glyph("settings",scheme.onSurfaceVariant)})}
+                                }
+                            }
+                            if(matches.isNotEmpty())Text("Applications · ${matches.size}",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(vertical=6.dp))
+                        }
                         if(appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
-                        else if(matches.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
+                        else if(matches.isEmpty()&&calculation==null&&quickActions.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                             val cellHeight=(maxHeight/drawerRows).coerceAtLeast(58.dp)
                             LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
@@ -995,7 +1037,8 @@ class HomeActivity : ComponentActivity() {
                 "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit { putString("drawer_sort",v) };revision++;dialog=""}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
-                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
+                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->(if(v=="search")"Universal Search" else v.replaceFirstChar{it.uppercase()}) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
+                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Only visible installed apps, a fixed list of device settings and offline arithmetic are searched. Queries are not stored, logged or sent online. Hidden apps remain excluded. No contacts, files, account or internet permission is requested.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -1009,7 +1052,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.11.3 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.12.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()

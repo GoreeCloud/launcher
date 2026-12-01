@@ -60,6 +60,17 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("minLines=2,maxLines=2",activity)
         self.assertEqual(activity.count('contentDescription="Add page"'),1)
         self.assertLess(activity.index('contentDescription="Add page"'),activity.index('EditorAction("Wallpapers"'))
+    def test_universal_search_local_only(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        search=(base/"UniversalSearch.kt").read_text()
+        self.assertIn("UniversalSearch.rank(searchQuery",activity)
+        self.assertIn("hidden.toSet()",activity)
+        self.assertIn("UniversalSearch.calculate(searchQuery)",activity)
+        self.assertIn("UniversalSearch.matchingActions(searchQuery)",activity)
+        self.assertIn("it.key !in excluded",search)
+        self.assertIn("require(depth<=12)",search)
+        self.assertIn("Queries are not stored",activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

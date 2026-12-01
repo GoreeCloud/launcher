@@ -1,6 +1,6 @@
 # Universal Search — proposed product roadmap
 
-Status: requirements captured; not a claim of implemented capabilities. The founder's specification describes a single intelligent search and quick-action interface with windowed, immersive, drawer, persistent and minimal presentation modes.
+Status: phase 1 partial implementation in 0.12.0-dev; runtime acceptance pending. Local ranked visible-app search, bounded decimal arithmetic, allowlisted device actions and existing gesture activation implemented. Keyboard navigation, conversions, history controls, separate search modes, integrations and other requirements remain planned. The founder's specification describes a single intelligent search and quick-action interface with windowed, immersive, drawer, persistent and minimal presentation modes.
 
 1. Local foundation: reuse existing application discovery/search, ranking, favorites and explicit local usage consent; add package-name and fuzzy matching, keyboard navigation, configurable activation and settings. Local calculation, conversions and safe device settings actions; no network permission needed.
 2. Android integration: supported launcher shortcuts/deep links, opt-in contact access, user-selected document access, provider-specific calendar and other content APIs. Preserve hidden-app exclusions by default; explicit inclusion control. Do not promise inaccessible app-private data.
