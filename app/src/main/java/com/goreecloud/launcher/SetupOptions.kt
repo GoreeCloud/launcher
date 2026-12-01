@@ -7,7 +7,7 @@ internal data class SetupOptions(
     val homeMode:String="manual",val light:Boolean=false,val labels:Boolean=true,
     val dock:Boolean=true,val categories:Boolean=false,val search:Boolean=false,
     val shape:String="original",val iconSize:Int=48,
-    val up:String="drawer",val down:String="none",val doubleTap:String="none"
+    val up:String="drawer",val down:String=SearchPresentation.DEFAULT_SWIPE_DOWN,val doubleTap:String="none"
 ){
     fun values():Map<String,Any> = mapOf(
         "rows" to rows.coerceIn(HomeDefaults.rowRange),"columns" to columns.coerceIn(HomeDefaults.columnRange),
@@ -17,7 +17,7 @@ internal data class SetupOptions(
         "icon_shape" to shape.takeIf{it in shapes}.orEmpty().ifBlank{"original"},
         "icon_size" to iconSize.takeIf{it in sizes}.let{it?:48},
         "swipe_up" to up.takeIf{it in gestures}.orEmpty().ifBlank{"drawer"},
-        "swipe_down" to down.takeIf{it in gestures}.orEmpty().ifBlank{"none"},
+        "swipe_down" to (down.takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN),
         "double_tap" to doubleTap.takeIf{it in gestures}.orEmpty().ifBlank{"none"})
     companion object {
         val shapes=listOf("original","rounded","circle","square")
@@ -32,7 +32,7 @@ internal data class SetupOptions(
                 s("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual",b("light_drawer",false),b("labels",true),
                 b("show_dock",true),b("drawer_categories",false),b("drawer_search",false),
                 s("icon_shape","original").takeIf{it in shapes}?:"original",i("icon_size",48).takeIf{it in sizes}?:48,
-                s("swipe_up","drawer").takeIf{it in gestures}?:"drawer",s("swipe_down","none").takeIf{it in gestures}?:"none",s("double_tap","none").takeIf{it in gestures}?:"none")
+                s("swipe_up","drawer").takeIf{it in gestures}?:"drawer",s("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN,s("double_tap","none").takeIf{it in gestures}?:"none")
         }
         fun shouldShow(p:Map<String,*>)=p["home_onboarding_done"]!=true
         fun fresh(p:Map<String,*>)=p["seeded"]!=true&&!p.containsKey("home")&&!p.containsKey("dock")

@@ -38,6 +38,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -132,6 +133,11 @@ class HomeActivity : ComponentActivity() {
     private var recoveryBusy by mutableStateOf(false)
     private var drawer by mutableStateOf(false)
     private var homeRequest by mutableIntStateOf(0)
+    private var homeSettingsPending=false
+    private val homeRoleRequest=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        revision++
+        toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose GoreeCloud Launcher in Android Settings → Default apps → Home app.")
+    }
     private var importCandidate by mutableStateOf<Map<String,Any>?>(null)
     private var exportBytes: ByteArray? = null
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){ uri ->
@@ -226,6 +232,13 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!prefs.getBoolean("swipe_down_default_v2",false)){
+            val migrated=SearchPresentation.migratedSwipeDown(prefs.getString("swipe_down",null),false)
+            prefs.edit{
+                if(migrated!=null)putString("swipe_down",migrated)
+                putBoolean("swipe_down_default_v2",true)
+            }
+        }
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         val filter = IntentFilter().apply {
@@ -240,7 +253,13 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { runCatching { widgetHost.stopListening() }; super.onStop() }
-    override fun onResume() { super.onResume(); loadApps(); revision++ }
+    override fun onResume() {
+        super.onResume(); loadApps(); revision++
+        if(homeSettingsPending){
+            homeSettingsPending=false
+            toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
+        }
+    }
     override fun onDestroy() { unregisterReceiver(changes); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
     private fun loadApps() {
@@ -434,18 +453,31 @@ class HomeActivity : ComponentActivity() {
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName==packageName
     }.getOrDefault(false)
     private fun defaultHome() {
-        if(isDefaultHome()){toast("GoreeCloud Launcher is already your default home");return}
-        if(Build.VERSION.SDK_INT>=29){
-            val opened=runCatching {
+        // Android's Home picker is the primary path. ROLE_HOME requests on some
+        // devices can return without presenting a chooser; don't treat launch as success.
+        val opened=runCatching {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            homeSettingsPending=true
+            true
+        }.getOrDefault(false)
+        if(opened){toast("Select GoreeCloud Launcher as your Home app");return}
+        if(Build.VERSION.SDK_INT>=29&&!isDefaultHome()){
+            val requested=runCatching {
                 val roles=getSystemService(RoleManager::class.java)
                 if(roles!=null&&roles.isRoleAvailable(RoleManager.ROLE_HOME)){
-                    startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
+                    homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
                 }else false
             }.getOrDefault(false)
-            if(opened)return
+            if(requested)return
         }
-        runCatching{startActivity(Intent(Settings.ACTION_HOME_SETTINGS))}
-            .onFailure{toast("Open Android default apps settings and select GoreeCloud Launcher")}
+        runCatching{
+            startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            homeSettingsPending=true
+            toast("Choose Home app → GoreeCloud Launcher")
+        }.onFailure{
+            runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}
+            toast("Open Android Settings → Apps → Default apps → Home app and choose GoreeCloud Launcher")
+        }
     }
     private fun toggle(key: String, item: String, cap: Int) {
         val old=list(key); val next=Workspace.toggle(old,item,cap)
@@ -615,7 +647,7 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             val up=prefs.getString("swipe_up","drawer").orEmpty()
-            val down=prefs.getString("swipe_down","none").orEmpty()
+            val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").orEmpty()
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
@@ -628,24 +660,35 @@ class HomeActivity : ComponentActivity() {
                 tween(LauncherPresentation.drawerDuration(targetState,reducedMotion),easing=FastOutSlowInEasing)
             },label="Drawer backdrop"){if(it)1f else 0f}
             val settled=drawerTransition.currentState==drawerTransition.targetState&&!drawerTransition.isRunning
-            val currentGesture by rememberUpdatedState<(String)->Unit>({gesture(it)})
-            val swipeModifier=if(!drawer&&!editing&&!overview&&settled)Modifier.pointerInput(up,down){
+            var pullPreview by remember { mutableFloatStateOf(0f) }
+            val currentGesture by rememberUpdatedState<(String,Boolean)->Unit>({action,downward->
+                if(downward&&action=="search"){
+                    closeDrawer();searchOverlay=SearchPresentation.PULL_DOWN
+                }else gesture(action)
+            })
+            val swipeModifier=if(!drawer&&!editing&&!overview&&settled&&searchOverlay==null)Modifier.pointerInput(up,down,reducedMotion){
                 awaitEachGesture {
                     val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
                     val gate=GestureGate(viewConfiguration.touchSlop,70.dp.toPx())
                     var released=false
-                    do {
-                        val event=awaitPointerEvent(PointerEventPass.Initial)
-                        val change=event.changes.firstOrNull{it.id==start.id}
-                        if(change==null){gate.cancel();break}
-                        if(gate.update(change.position.x-start.position.x,change.position.y-start.position.y,
-                            event.changes.any{it.id!=start.id&&it.pressed},change.isConsumed))change.consume()
-                        released=!change.pressed
-                    }while(!released)
-                    if(released)when(gate.release()){
-                        -1->currentGesture(up)
-                        1->currentGesture(down)
-                    }
+                    try{
+                        do {
+                            val event=awaitPointerEvent(PointerEventPass.Initial)
+                            val change=event.changes.firstOrNull{it.id==start.id}
+                            if(change==null){gate.cancel();break}
+                            val dy=change.position.y-start.position.y
+                            val vertical=gate.update(change.position.x-start.position.x,dy,
+                                event.changes.any{it.id!=start.id&&it.pressed},change.isConsumed)
+                            if(vertical)change.consume()
+                            pullPreview=if(vertical&&down=="search"&&!reducedMotion)
+                                SearchPresentation.pullProgress(dy,70.dp.toPx()) else 0f
+                            released=!change.pressed
+                        }while(!released)
+                        if(released)when(gate.release()){
+                            -1->currentGesture(up,false)
+                            1->currentGesture(down,true)
+                        }
+                    }finally{pullPreview=0f}
                 }
             }else Modifier
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
@@ -738,7 +781,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                                 item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Already your default home" else "Android default launcher settings"){defaultHome()})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local data, no network or telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -898,11 +941,11 @@ class HomeActivity : ComponentActivity() {
                         else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
                         else if(matches.isEmpty()&&calculation==null&&quickActions.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-                            val cellHeight=(maxHeight/drawerRows).coerceAtLeast(58.dp)
+                            val cellHeight=HomeLayout.drawerRowHeight(maxHeight.value.toInt(),drawerRows,iconSize,labels,LocalDensity.current.fontScale).dp
                             LazyVerticalGrid(GridCells.Fixed(drawerColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
-                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight)
+                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true)
                                 }
                             }
                         }
@@ -1005,6 +1048,17 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
+                if(pullPreview>0f&&!drawer&&!editing&&!overview&&!opaqueOverlay&&searchOverlay==null){
+                    Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp)
+                        .fillMaxWidth().graphicsLayer{alpha=pullPreview;translationY=-(1f-pullPreview)*64.dp.toPx()},
+                        shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,shadowElevation=6.dp){
+                        Row(Modifier.height(52.dp).padding(horizontal=16.dp).clearAndSetSemantics{},
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                            Glyph("search",scheme.onSurfaceVariant)
+                            Text("Universal Search",color=scheme.onSurfaceVariant,style=MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
             }
             searchOverlay?.let{mode->
                 key(mode){
@@ -1059,7 +1113,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={prefs.edit{remove("local_launch_history")};revision++;dialog="";toast("Launch history cleared")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.13.2 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1257,15 +1311,24 @@ class HomeActivity : ComponentActivity() {
         val calculation=remember(query){UniversalSearch.calculate(query)}
         val actions=remember(query){UniversalSearch.matchingActions(query)}
         val immersive=mode=="immersive"
+        val pullDown=mode==SearchPresentation.PULL_DOWN
+        val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+        val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
         Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
-            Surface(modifier=if(immersive)Modifier.fillMaxSize() else Modifier.fillMaxWidth(.92f).widthIn(max=560.dp).fillMaxHeight(.82f),
-                shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
+            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
+                if(!immersive)Box(Modifier.matchParentSize().clickable(
+                    interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
+                val panel=if(immersive)Modifier.fillMaxSize() else Modifier.widthIn(max=560.dp).fillMaxWidth(.94f)
+                    .fillMaxHeight(if(pullDown).78f else .82f).then(if(pullDown)Modifier.graphicsLayer{
+                        translationY=-(1f-reveal.value)*96.dp.toPx();alpha=reveal.value
+                    }else Modifier)
+                Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
                 Column(Modifier.fillMaxSize().imePadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
                             Text("Universal Search",style=MaterialTheme.typography.titleLarge)
-                            Text(if(immersive)"Immersive · On-device" else "Windowed · On-device",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                            Text(when{pullDown->"Pull-down · On-device";immersive->"Immersive · On-device";else->"Windowed · On-device"},style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
                         }
                         GlyphButton("Close Universal Search","close",dismiss)
                     }
@@ -1280,7 +1343,10 @@ class HomeActivity : ComponentActivity() {
                             if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
                         }
                     }
-                    LaunchedEffect(Unit){focus.requestFocus();keyboard?.show()}
+                    LaunchedEffect(Unit){
+                        if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
+                        focus.requestFocus();keyboard?.show()
+                    }
                     // One scroll container: large fonts or keyboard cannot strand result cards.
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
@@ -1303,6 +1369,7 @@ class HomeActivity : ComponentActivity() {
                 }
             }
         }
+    }
     }
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {

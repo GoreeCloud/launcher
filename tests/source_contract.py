@@ -36,6 +36,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('if(!isDefaultLauncher)',wizard)
         self.assertIn('roles.createRequestRoleIntent(RoleManager.ROLE_HOME)',activity)
         self.assertIn('Settings.ACTION_HOME_SETTINGS',activity)
+        self.assertIn('homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))',activity)
+        self.assertIn('homeSettingsPending',activity)
+        self.assertIn('Default home unchanged',activity)
+        default_method=activity[activity.index("private fun defaultHome()"):activity.index("private fun toggle(")]
+        self.assertLess(default_method.index("Settings.ACTION_HOME_SETTINGS"),default_method.index("homeRoleRequest.launch"))
         self.assertIn('if(completeSetup(options))',activity)
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
@@ -71,6 +76,23 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("it.key !in excluded",search)
         self.assertIn("require(depth<=12)",search)
         self.assertIn("Queries are not stored",activity)
+    def test_drawer_icon_size_is_independent_of_search_height(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("HomeLayout.drawerRowHeight(maxHeight.value.toInt()",activity)
+        self.assertIn("tileHeight=cellHeight,stableHome=true",activity)
+        self.assertNotIn("(maxHeight/drawerRows).coerceAtLeast(58.dp)",activity)
+    def test_swipe_down_search_default(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        presentation=(base/"SearchPresentation.kt").read_text()
+        self.assertIn('DEFAULT_SWIPE_DOWN="search"',presentation)
+        self.assertIn('swipe_down_default_v2',activity)
+        self.assertIn('downward&&action=="search"',activity)
+        self.assertIn('searchOverlay=SearchPresentation.PULL_DOWN',activity)
+        self.assertIn('SearchPresentation.pullProgress(dy,70.dp.toPx())',activity)
+        self.assertIn('finally{pullPreview=0f}',activity)
+        self.assertIn('if(pullDown)Alignment.TopCenter',activity)
+        self.assertIn('if(pullDown&&!reducedMotion)reveal.animateTo',activity)
     def test_search_presentation_opt_in(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()

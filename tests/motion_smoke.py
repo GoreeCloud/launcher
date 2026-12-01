@@ -1,6 +1,6 @@
 """Fresh disposable Android emulator acceptance test; never use a personal phone.
 Run with --serial emulator-5554 --confirm-disposable-emulator after a fresh install.
-Does not change default home, wallpaper, or launch third-party apps.
+Only the disposable emulator may change its default home during the final role test; it restores the original home. No wallpaper changes or personal device access.
 """
 import argparse
 import re
@@ -53,9 +53,10 @@ def tap(label,key="text"):
 def swipe_workspace(direction):
     x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
     x=(x1+x2)//2;y=(y1+y2)//2
-    if direction=="up":
+    if direction in ("up","down"):
         assert y2-y1>160
-        touch("swipe",x,y2-12,x,y1+12,350)
+        start,end=(y2-12,y1+12) if direction=="up" else (y1+12,y2-12)
+        touch("swipe",x,start,x,end,350)
     else:
         assert x2-x1>160
         start,end=(x2-25,x1+25) if direction=="left" else (x1+25,x2-25)
@@ -71,6 +72,13 @@ wait_for("Set as default launcher")
 tap("Finish setup without changing default")
 wait_for("Page 1 of 2","content-desc")
 print("PASS first-launch review and optional default action",flush=True)
+swipe_workspace("down")
+wait_for("Pull-down · On-device")
+touch("text",shlex.quote("2+3*4"))
+wait_for("14")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+print("PASS default swipe-down opens top Universal Search and closes to home",flush=True)
 swipe_workspace("left")
 wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
@@ -121,6 +129,13 @@ wait_for("All apps")
 print("PASS drawer app context menu",flush=True)
 tap("Search","content-desc")
 wait_for("Universal Search")
+touch("text","AAA")
+fixture_after=wait_for("AAA Launcher QA","content-desc" if fixture.get("content-desc")=="AAA Launcher QA" else "text")
+x1,y1,x2,y2=bounds(fixture_after)
+density=int(re.findall(r"density:\s*(\d+)",run("shell","wm","density"))[-1])
+assert y2-y1>=int(76*density/160)-4,"Drawer tile compressed below icon plus label height with keyboard"
+tap("Clear search","content-desc")
+print("PASS drawer search retains configured icon row height with keyboard",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("Instant result · Calculator")
 wait_for("14")
@@ -227,3 +242,44 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 assert home()==original
 print("PASS windowed and immersive search, opt-in home bar and fresh query on reopen",flush=True)
+
+# Both buttons must open the genuine Android chooser. Do not simulate acceptance
+# by directly granting the launcher role. Select the actual system option once,
+# then restore the original home only on this already-verified disposable emulator.
+def system_home_choice():
+    deadline=time.monotonic()+35
+    while time.monotonic()<deadline:
+        try:
+            found=next((n for n in tree(True) if n.get("text")=="GoreeCloud Launcher"
+                        and ("permissioncontroller" in n.get("package","") or n.get("package")=="com.android.settings")),None)
+            if found is not None: return found
+        except (subprocess.SubprocessError,ET.ParseError): pass
+        time.sleep(.5)
+    raise AssertionError("Android Home app chooser did not show GoreeCloud Launcher")
+
+open_settings()
+settings_item("Set as default launcher")
+system_home_choice()
+touch("keyevent","KEYCODE_BACK")
+wait_for("Launcher Settings")
+assert home()==original,"Cancel changed default home"
+print("PASS settings default-home chooser and cancellation",flush=True)
+# Reenter settings to reset scroll position before locating the setup wizard.
+back_to_home()
+open_settings()
+settings_item("Setup Wizard")
+wait_for("Setup Wizard")
+tap("Review recommended settings")
+tap("Set as default launcher")
+choice=system_home_choice()
+try:
+    touch("tap",*center(choice))
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline and not home().startswith(PKG+"/"):
+        time.sleep(.5)
+    assert home().startswith(PKG+"/"),"System did not select GoreeCloud Launcher"
+    print("PASS onboarding chooser selects GoreeCloud Launcher",flush=True)
+finally:
+    if home()!=original:
+        run("shell","cmd","package","set-home-activity","--user","0",original)
+    assert home()==original,"Disposable emulator original home not restored"

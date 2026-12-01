@@ -101,7 +101,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         OptionChips("Swipe up",SetupOptions.gestures,options.up,::gestureLabel){options=options.copy(up=it)}
                         OptionChips("Swipe down",SetupOptions.gestures,options.down,::gestureLabel){options=options.copy(down=it)}
                         OptionChips("Double tap",SetupOptions.gestures,options.doubleTap,::gestureLabel){options=options.copy(doubleTap=it)}
-                        InfoCard("Recommended","Swipe up opens all apps. Swipe down at the top of the drawer closes it. Long-press empty home space opens Home Editor.")
+                        InfoCard("Recommended","Swipe up opens all apps. Swipe down on home pulls down Universal Search; swipe down at the top of the drawer closes it. Long-press empty home space opens Home Editor.")
                     }
                     6->{StepTitle("A few things to try","Practice gestures here without changing your actual home.");GesturePractice();LauncherTips()}
                     else->{
@@ -112,7 +112,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         InfoCard("Your layout",if(fresh)"Two home screens, second workspace empty; up to ${HomeDefaults.homeCount(options.columns)} apps seeded above the dock." else "Existing app shortcuts, pages and widgets are retained. Changing automatic/manual selection changes which shortcuts are displayed.")
                         if(options.homeMode=="manual")Text("Saving Manual removes any local launch history.",style=MaterialTheme.typography.bodySmall)
                         ToggleCard("Browse wallpapers after setup","Optional; browse after finishing without changing the default launcher, or open Wallpapers from settings later.",browseWallpapers){browseWallpapers=it}
-                        InfoCard("Default launcher",if(isDefaultLauncher)"GoreeCloud Launcher is already your default home." else "Set GoreeCloud Launcher as your default home to open it whenever you use Android’s Home gesture or button. Android asks you to confirm. You can also keep your current launcher.")
+                        InfoCard("Default launcher",if(isDefaultLauncher)"GoreeCloud Launcher is already your default home." else "Set GoreeCloud Launcher as your default home to open it whenever you use Android’s Home gesture or button. Android opens Home app settings; choose GoreeCloud Launcher there. You can also keep your current launcher.")
                     }
                 }
             }
@@ -180,6 +180,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
 @Composable internal fun LauncherTips(){
     listOf(
         "Open the drawer" to "Swipe up on the home screen, with the recommended gesture selected.",
+        "Universal Search" to "Swipe down on empty home space to pull down the search panel, or customize the gesture in Launcher Settings.",
         "Return home" to "Swipe down from the top of the app list, or use Android navigation.",
         "Customize a page" to "Long-press empty home space. Home Editor has Wallpapers, Launcher Settings, Widgets and a plus button.",
         "Organize your apps" to "Long-press an app for pinning, favorites, personalization and app info.",

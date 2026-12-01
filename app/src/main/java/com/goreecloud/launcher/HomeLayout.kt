@@ -4,6 +4,13 @@ import kotlin.math.ceil
 
 /** Widget size and occupied rows affect scroll space, never shortcut icon size. */
 internal object HomeLayout {
+    /** Drawer rows are allowed to scroll when search, IME or result cards consume space. */
+    fun drawerRowHeight(viewport:Int,rows:Int,iconSize:Int,labels:Boolean,fontScale:Float):Int {
+        val icon=iconSize.coerceIn(40,56)
+        val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)
+        val labelHeight=if(labels)ceil(20*scale).toInt() else 0
+        return maxOf(48,icon+labelHeight+8,viewport.coerceAtLeast(0)/rows.coerceIn(HomeDefaults.rowRange))
+    }
     data class Plan(val rowHeight:Int,val blankHeight:Int,val scroll:Boolean,val appRows:Int)
     fun plan(viewport:Int,columns:Int,tiles:Int,iconSize:Int,labels:Boolean,fontScale:Float,widgetHeights:List<Int>):Plan {
         val cols=columns.coerceIn(HomeDefaults.columnRange)
