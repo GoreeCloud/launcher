@@ -13,7 +13,7 @@ internal object LayoutBackup {
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = setOf("drawer","search","edit","settings","none")
     private val sorts = setOf("ascending","descending")
-    private val ints = mapOf("page_count" to 1..8, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
+    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
     private val bools = setOf("labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search")
     private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
@@ -70,7 +70,7 @@ internal object LayoutBackup {
         }
         for(key in listOf("dock","hidden")){
             val v=p.getProperty(key)?:error("Missing shortcut list")
-            entries(v,if(key=="dock")5 else 2000,::allowedApp);out[key]=v
+            entries(v,if(key=="dock")DockLayout.MAX_APPS else 2000,::allowedApp);out[key]=v
         }
         if(p.containsKey("favorites")){val v=p.getProperty("favorites");entries(v,DrawerOrganization.FAVORITES_LIMIT,::allowedApp);out["favorites"]=v}
         for(id in folders){

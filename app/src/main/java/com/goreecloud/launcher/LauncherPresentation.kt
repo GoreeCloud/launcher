@@ -31,6 +31,7 @@ internal object LauncherPresentation {
         return x to y
     }
     fun menuSection(label:String)=when{
+        label=="Lock"||label=="Unlock"->"Privacy"
         label.contains("favorites")||label.startsWith("Hide")->"Organize"
         label.startsWith("Personalize")||label=="App info"->"App"
         else->"Home & dock"
