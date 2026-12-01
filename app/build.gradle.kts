@@ -9,8 +9,8 @@ android {
         applicationId = "com.goreecloud.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.8.0-dev"
+        versionCode = 10
+        versionName = "0.9.0-dev"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }

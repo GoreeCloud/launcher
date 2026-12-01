@@ -1,0 +1,11 @@
+package com.goreecloud.launcher
+import org.junit.Assert.*
+import org.junit.Test
+class DrawerOrganizationTest {
+    private val a="com.a/.Main";private val b="com.b/.Main";private val c="com.c/.Main"
+    @Test fun favoritesFilterAndSort(){assertEquals(listOf(c,a),DrawerOrganization.order(listOf(a,b,c),setOf(a,c),true,true))}
+    @Test fun noFavoriteReorderingByDefault(){assertEquals(listOf(a,b,c),DrawerOrganization.order(listOf(a,b,c),setOf(c),false,false))}
+    @Test fun togglesAndBoundedDecode(){assertEquals(listOf(b),DrawerOrganization.toggle(listOf(a,b),a));assertEquals(listOf(a,b),DrawerOrganization.favorites("$a\n$a\ninvalid\n$b"));assertEquals(200,DrawerOrganization.favorites((1..220).joinToString("\n"){"com.x/.A$it"}).size)}
+    @Test fun favoritesRoundTrip(){val p=mapOf("home" to "", "dock" to "", "hidden" to "", "favorites" to "$a\n$b");assertEquals("$a\n$b",LayoutBackup.decode(LayoutBackup.encode(p))["favorites"])}
+    @Test fun duplicateKeysRejected(){val p=mapOf("home" to "", "dock" to "", "hidden" to "");val b=LayoutBackup.encode(p);assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(b+"home=\n".toByteArray())};assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(b+"h\\u006fme=\n".toByteArray())}}
+}
