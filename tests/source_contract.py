@@ -6,9 +6,13 @@ NS = "{http://schemas.android.com/apk/res/android}"
 class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
-    def test_no_permissions_or_services(self):
+    def test_no_new_runtime_permissions_and_only_system_bound_service(self):
         self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET"})
-        self.assertFalse(self.m.findall("./application/service"))
+        services=self.m.findall("./application/service")
+        self.assertEqual(len(services),1)
+        self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")
+        self.assertEqual(services[0].get(NS+"permission"),"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE")
+        self.assertEqual(services[0].find("./intent-filter/action").get(NS+"name"),"android.service.notification.NotificationListenerService")
         self.assertEqual(self.m.find("application").get(NS+"allowBackup"), "false")
     def test_no_cloud_or_device_transfer(self):
         self.assertEqual(self.m.find("application").get(NS+"dataExtractionRules"), "@xml/data_extraction_rules")
@@ -165,6 +169,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val saved=editor.commit()",setter)
         self.assertIn("if(!saved)",setter)
         self.assertIn('remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit()',activity)
+    def test_badges_opt_in_and_profile_scoped(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        listener=(base/"NotificationBadges.kt").read_text()
+        self.assertIn("NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))",activity)
+        self.assertIn("Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",activity)
+        self.assertIn("getBoolean(NotificationBadges.ENABLED,false)",listener)
+        self.assertIn("r.canShowBadge()",listener)
+        self.assertIn("users.getSerialNumberForUser(user)",listener)
+        self.assertIn("NotificationBadges.clear()",listener)
+        self.assertNotIn(".extras",listener)
+        self.assertNotIn("java.net",listener)
+        self.assertIn("Request Android Home role",activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

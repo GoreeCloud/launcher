@@ -318,6 +318,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
         super.onResume(); loadApps(); revision++
+        NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
             toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
@@ -619,6 +620,50 @@ class HomeActivity : ComponentActivity() {
         }
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName==packageName
     }.getOrDefault(false)
+    private fun requestHomeRole(){
+        if(isDefaultHome()){toast("GoreeCloud Launcher is already your default home");return}
+        val requested=runCatching{
+            if(Build.VERSION.SDK_INT<29)return@runCatching false
+            val roles=getSystemService(RoleManager::class.java)
+            if(roles==null||!roles.isRoleAvailable(RoleManager.ROLE_HOME))return@runCatching false
+            homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
+        }.getOrDefault(false)
+        if(!requested)defaultHome()
+    }
+    private fun badgeEnabled()=prefs.getBoolean(NotificationBadges.ENABLED,false)
+    private fun badgeDetail()=when{
+        !badgeEnabled()->"Off · no notification counts"
+        !NotificationBadges.granted(this)->"Allow Android notification access"
+        else->"On · active notifications only"
+    }
+    private fun setBadges(enabled:Boolean){
+        if(!prefs.edit().putBoolean(NotificationBadges.ENABLED,enabled).commit()){
+            toast("Could not save badge setting");return
+        }
+        revision++
+        NotificationBadges.refreshBinding(this,enabled)
+        if(enabled&&!NotificationBadges.granted(this))openNotificationAccess()
+    }
+    private fun openNotificationAccess(){
+        runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+            .onFailure{toast("Open Android Settings → Special app access → Notification access")}
+    }
+    @Composable private fun badgeCount(key:String):Int{
+        if(!badgeEnabled()||!NotificationBadges.granted(this))return 0
+        val pkg=packageOf(key)?:return 0
+        val serial=SearchDiscovery.serial(key)?:runCatching{
+            getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(android.os.Process.myUserHandle())
+        }.getOrDefault(-1L)
+        return NotificationBadges.counts.value[BadgeCounts.key(pkg,serial)]?:0
+    }
+    @Composable private fun NotificationBadge(count:Int,modifier:Modifier){
+        if(count<=0)return
+        val scheme=MaterialTheme.colorScheme
+        Surface(modifier=modifier.semantics{contentDescription="$count active notifications"},
+            shape=CircleShape,color=scheme.error,contentColor=scheme.onError,border=BorderStroke(1.dp,scheme.surface)){
+            Text(BadgeCounts.label(count),Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,maxLines=1)
+        }
+    }
     private fun defaultHome() {
         // Android's Home picker is the primary path. ROLE_HOME requests on some
         // devices can return without presenting a chooser; don't treat launch as success.
@@ -1015,7 +1060,10 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                                 item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()})),
+                            SettingGroup("Notification badges",listOf(
+                                item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
+                                item("Android notification access","Manage or revoke system access"){openNotificationAccess()})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -1372,6 +1420,7 @@ class HomeActivity : ComponentActivity() {
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
                 "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
                 "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
+                "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Text("Show counts of active badge-eligible notifications at the top-right of app icons. Android notification access is required. Only package/profile counts are kept in memory; no message content, notification history or network transfer. Work counts appear only when Android makes them accessible. This is not an unread-message count.")},confirmButton={TextButton(onClick={setBadges(!badgeEnabled());dialog=""}){Text(if(badgeEnabled())"Turn off" else "Enable badges")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
@@ -1747,6 +1796,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }else Text(glyph,Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                 }
+                NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))
                 if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)
             }
             Text(a.label,style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -1906,7 +1956,7 @@ class HomeActivity : ComponentActivity() {
             else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
-            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)} else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }

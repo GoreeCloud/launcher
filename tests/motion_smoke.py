@@ -451,6 +451,48 @@ assert_search_history_erased()
 back_to_home()
 print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
 
+# Synthetic notifications only, on the guarded disposable emulator.
+# Enable the real listener through the emulator's system service, never on a personal device.
+fixture="com.goreecloud.launcher.qa"
+listener=PKG+"/.BadgeNotificationListener"
+assert "allow_listener" in run("shell","cmd","notification","help")
+run("shell","pm","grant",fixture,"android.permission.POST_NOTIFICATIONS")
+open_settings()
+settings_item("Show notification badges")
+tap("Enable badges")
+# Android may open the notification access screen. Grant only in disposable QA.
+try:
+    run("shell","cmd","notification","allow_listener",listener)
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","post")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_for("2")
+    tap("Close Universal Search","content-desc")
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_for("AAA Launcher QA, Standard profile","content-desc")
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        if not any(n.get("text")=="2" for n in tree()):break
+        time.sleep(.25)
+    else:raise AssertionError("Cleared notification badge still shown")
+    tap("Close Universal Search","content-desc")
+    wait_for("Page 1 of 2","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Turn off")
+    wait_for("Off · no notification counts")
+    back_to_home()
+    print("PASS opt-in notification badge count and clearing on disposable emulator",flush=True)
+finally:
+    run("shell","cmd","notification","disallow_listener",listener)
+
+
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
