@@ -403,6 +403,42 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS optional AI provider choice and cancellation without a network request",flush=True)
 
+# Verify actual suggestion consent and deletion with the disposable fixture.
+assert "search_launch_history" not in layout_state(), "History recorded before consent"
+swipe_workspace("down")
+wait_for("Frequent")
+tap("Frequent")
+tap("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
+touch("text","AAA")
+tap("AAA Launcher QA, Standard profile","content-desc")
+wait_for("Disposable launcher test application",all_packages=True)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
+assert "com.goreecloud.launcher.qa/" in layout_state().get("search_launch_history",""),"Approved launch was not recorded"
+swipe_workspace("down")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+tap("Recent")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Search suggestions")
+assert "search_launch_history" not in layout_state(),"Revocation did not erase suggestion history"
+back_to_home()
+swipe_workspace("down")
+tap("Frequent")
+tap("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
+assert "search_launch_history" not in layout_state(),"Re-enabling suggestions resurrected history"
+tap("Close Universal Search","content-desc")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Search suggestions")
+back_to_home()
+print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
+
+
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
 # then restore the original home only on this already-verified disposable emulator.
