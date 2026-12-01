@@ -890,7 +890,6 @@ class HomeActivity : ComponentActivity() {
                                             "display"->Settings.ACTION_DISPLAY_SETTINGS
                                             "battery"->Settings.ACTION_BATTERY_SAVER_SETTINGS
                                             "storage"->Settings.ACTION_INTERNAL_STORAGE_SETTINGS
-                                            "notifications"->Settings.ACTION_NOTIFICATION_SETTINGS
                                             else->null
                                         }
                                         if(action.key=="launcher"){closeDrawer();keyboard?.hide();settingsOpen=true}

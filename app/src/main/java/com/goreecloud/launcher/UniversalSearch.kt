@@ -17,7 +17,6 @@ internal object UniversalSearch {
         Action("display","Display settings","display screen brightness"),
         Action("battery","Battery settings","battery power"),
         Action("storage","Storage settings","storage disk"),
-        Action("notifications","Notification settings","notifications alerts"),
         Action("launcher","Launcher settings","launcher home settings"))
     fun normalize(s:String):String=Normalizer.normalize(s.take(MAX_QUERY),Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).trim().replace(Regex("\\s+")," ")
