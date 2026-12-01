@@ -567,12 +567,9 @@ class HomeActivity : ComponentActivity() {
     }
     private fun searchRecords():Map<String,UsageRank.Record>{
         if(!searchHistoryEnabled())return emptyMap()
-        val existing=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
-        val search=UsageRank.decode(prefs.getString(SearchDiscovery.HISTORY_KEY,"").orEmpty())
-        return (existing.keys+search.keys).associateWith{key->
-            val a=existing[key];val b=search[key]
-            UsageRank.Record(maxOf(a?.count?:0,b?.count?:0),maxOf(a?.last?:0,b?.last?:0))
-        }
+        // Consent for Universal Search is independent of automatic home recommendations.
+        // Never resurrect home history after search history is disabled and erased.
+        return UsageRank.decode(prefs.getString(SearchDiscovery.HISTORY_KEY,"").orEmpty())
     }
     private fun appLocked(key:String)=packageOf(key)?.let(pinStore::locked)==true
     private fun launchApp(key:String){
