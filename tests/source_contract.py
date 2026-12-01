@@ -27,6 +27,16 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(q), 9)
         self.assertEqual({x.get(NS+"name") for x in q.findall("./intent/action")}, {"android.intent.action.MAIN","org.adw.launcher.THEMES","com.novalauncher.THEME","com.anddoes.launcher.THEME","android.intent.action.DIAL","android.intent.action.SENDTO","android.intent.action.VIEW","android.media.action.STILL_IMAGE_CAMERA"})
         self.assertEqual(q.find("./intent/category").get(NS+"name"), "android.intent.category.LAUNCHER")
+    def test_onboarding_explicit_default_launcher_action(self):
+        wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn('Button(onClick={onFinish(options,false,true)}',wizard)
+        self.assertIn('Text("Set as default launcher")',wizard)
+        self.assertIn('Finish setup without changing default',wizard)
+        self.assertIn('if(!isDefaultLauncher)',wizard)
+        self.assertIn('roles.createRequestRoleIntent(RoleManager.ROLE_HOME)',activity)
+        self.assertIn('Settings.ACTION_HOME_SETTINGS',activity)
+        self.assertIn('if(completeSetup(options))',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
