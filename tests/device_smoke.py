@@ -1,0 +1,82 @@
+"""Explicit opt-in smoke test on an unlocked, authorized Android test device.
+
+Does not install/uninstall packages, change default launcher, grant permissions,
+or clear data. Adds then removes a temporary empty workspace page. Uses only
+the launcher's accessibility tree and returns to the previous default home.
+Run: python3 tests/device_smoke.py --serial TEST_SERIAL --confirm-test-device
+"""
+import argparse
+import re
+import subprocess
+import time
+import uuid
+import xml.etree.ElementTree as ET
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--serial", required=True)
+parser.add_argument("--confirm-test-device", action="store_true", required=True)
+args = parser.parse_args()
+adb = ["adb", "-s", args.serial]
+pkg = "com.goreecloud.launcher"
+remote = "/data/local/tmp/gc-launcher-smoke-" + uuid.uuid4().hex + ".xml"
+
+def run(*args):
+    return subprocess.check_output(adb + list(args), text=True, timeout=30)
+
+def home():
+    return run("shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME").strip().splitlines()[-1]
+
+def nodes():
+    try:
+        run("shell", "uiautomator", "dump", remote)
+        root = ET.fromstring(run("exec-out", "cat", remote))
+        return [n for n in root.iter("node") if n.get("package") == pkg]
+    finally:
+        run("shell", "rm", "-f", remote)
+
+def matching(label, key="text"):
+    return [n for n in nodes() if n.get(key) == label]
+
+def expect(label, key="text"):
+    for _ in range(3):
+        if matching(label,key):
+            print("PASS",label,flush=True)
+            return
+        time.sleep(.4)
+    raise AssertionError("Missing expected control: " + label)
+
+def tap(label,key="text"):
+    matches = matching(label,key)
+    assert matches, "Missing control: " + label
+    x1,y1,x2,y2=map(int,re.findall(r"\d+",matches[0].get("bounds","")))
+    assert x2>x1 and y2>y1
+    run("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+    time.sleep(.6)
+
+original_home = home()
+assert original_home.startswith(tuple("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")), "No resolved default launcher"
+assert pkg not in original_home, "Use a test device with a different default home"
+assert run("get-state").strip()=="device"
+assert pkg in run("shell","pm","path",pkg)
+try:
+    run("shell","am","force-stop",pkg)
+    run("shell","am","start","-W","-n",pkg+"/.HomeActivity")
+    start = next((n.get("text") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("text",""))),None)
+    assert start, "Home page not available"
+    count=int(start.rsplit(" ",1)[-1])
+    assert count<8, "Need one free page slot for a temporary page"
+    expect(start)
+    tap("Edit");tap("Add page")
+    expect(f"Page {count+1} of {count+1}")
+    tap("Delete empty")
+    expect(f"Page {count} of {count}")
+    tap("Done")
+    tap("⌃  All apps");expect("All apps");expect("Search installed apps")
+    tap("Back to home")
+    expect(f"Page {count} of {count}")
+    tap("Edit");tap("Settings");expect("Home settings")
+    tap("Close");tap("Done")
+    assert home()==original_home,"Default home changed"
+    print("PASS default launcher preserved",flush=True)
+finally:
+    run("shell","input","keyevent","KEYCODE_HOME")
