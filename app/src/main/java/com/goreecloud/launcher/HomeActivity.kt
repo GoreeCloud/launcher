@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,18 +171,17 @@ class HomeActivity : ComponentActivity() {
                 (!prefs.contains(key)&&prefs.all.keys.count(Personalization::owns)>=Personalization.MAX_OVERRIDES))){
             toast("Invalid preference or customization limit reached");return
         }
-        val editor=prefs.edit()
-        if(value==null)editor.remove(key) else editor.putString(key,value)
-        editor.apply();loadApps();revision++
+        prefs.edit { if(value==null)remove(key) else putString(key,value) }
+        loadApps();revision++
     }
     private fun list(key: String): List<String> = if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
         else Workspace.decode(prefs.getString(key,"").orEmpty())
-    private fun put(key: String, items: List<String>) { prefs.edit().putString(key,items.joinToString("\n")).apply(); revision++ }
+    private fun put(key: String, items: List<String>) { prefs.edit { putString(key,items.joinToString("\n")) }; revision++ }
     private fun pages() = prefs.getInt("page_count",1).coerceIn(1,Workspace.MAX_PAGES)
     private fun seed() {
         if (prefs.getBoolean("seeded",false) || apps.isEmpty()) return
         val dock = apps.take(4).map { it.key }
-        prefs.edit().putString("dock",dock.joinToString("\n")).putString("home",apps.drop(4).take(8).joinToString("\n"){it.key}).putBoolean("seeded",true).apply()
+        prefs.edit { putString("dock",dock.joinToString("\n")).putString("home",apps.drop(4).take(8).joinToString("\n"){it.key}).putBoolean("seeded",true) }
         revision++
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
@@ -218,18 +218,18 @@ class HomeActivity : ComponentActivity() {
         val key=Workspace.pageKey(page); val old=list(key)
         if (old.size >= Workspace.MAX_TILES) { toast("Page is full"); return }
         val id="folder:"+UUID.randomUUID()
-        prefs.edit().putString("name_$id",name.trim().take(40)).putString("members_$id",members.distinct().take(40).joinToString("\n"))
-            .putString(key,(old+id).joinToString("\n")).apply(); revision++
+        prefs.edit { putString("name_$id",name.trim().take(40)).putString("members_$id",members.distinct().take(40).joinToString("\n"))
+            .putString(key,(old+id).joinToString("\n")) }; revision++
     }
     private fun removeFolder(page: Int, id: String) {
-        prefs.edit().remove("name_$id").remove("members_$id")
-            .putString(Workspace.pageKey(page),(list(Workspace.pageKey(page))-id).joinToString("\n")).apply(); revision++
+        prefs.edit { remove("name_$id").remove("members_$id")
+            .putString(Workspace.pageKey(page),(list(Workspace.pageKey(page))-id).joinToString("\n")) }; revision++
     }
     private fun movePage(source:Int,target:Int,item:String):Boolean {
         val src=Workspace.pageKey(source);val dst=Workspace.pageKey(target)
         val before=list(src);val after=Workspace.transfer(before,list(dst),item)
         if(after.first==before){toast("Cannot move to this page");return false}
-        prefs.edit().putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")).apply()
+        prefs.edit { putString(src,after.first.joinToString("\n")).putString(dst,after.second.joinToString("\n")) }
         revision++;return true
     }
     private fun widgetId(page:Int,slot:Int=0)=prefs.getInt(WidgetSlots.idKey(page,slot),-1)
@@ -237,13 +237,13 @@ class HomeActivity : ComponentActivity() {
     private fun clearPending(delete: Boolean) {
         val id=prefs.getInt("pending_widget",-1)
         if (delete && id >= 0) runCatching { widgetHost.deleteAppWidgetId(id) }
-        prefs.edit().remove("pending_widget").remove("pending_page").remove("pending_slot").apply(); revision++
+        prefs.edit { remove("pending_widget").remove("pending_page").remove("pending_slot") }; revision++
     }
     private fun beginWidget(page: Int, provider: AppWidgetProviderInfo) {
         if(page !in 0 until pages()||prefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
         val slot=WidgetSlots.freeSlot(widgetIds(page))?:run{toast("Both widget positions are occupied");return}
         val id=runCatching { widgetHost.allocateAppWidgetId() }.getOrElse { toast("Widget host unavailable"); return }
-        prefs.edit().putInt("pending_widget",id).putInt("pending_page",page).putInt("pending_slot",slot).apply()
+        prefs.edit { putInt("pending_widget",id).putInt("pending_page",page).putInt("pending_slot",slot) }
         try {
             if (manager.bindAppWidgetIdIfAllowed(id,provider.provider)) configureWidget()
             else startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
@@ -264,7 +264,7 @@ class HomeActivity : ComponentActivity() {
         val id=prefs.getInt("pending_widget",-1); val page=prefs.getInt("pending_page",-1)
         val slot=prefs.getInt("pending_slot",0)
         if(id<0 || page !in 0 until pages() || slot !in 0 until WidgetSlots.CAPACITY || widgetId(page,slot)>=0 || manager.getAppWidgetInfo(id)==null) { clearPending(true); return }
-        prefs.edit().putInt(WidgetSlots.idKey(page,slot),id).remove("pending_widget").remove("pending_page").remove("pending_slot").apply(); revision++
+        prefs.edit { putInt(WidgetSlots.idKey(page,slot),id).remove("pending_widget").remove("pending_page").remove("pending_slot") }; revision++
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
@@ -276,7 +276,7 @@ class HomeActivity : ComponentActivity() {
         val id=widgetId(page,slot)
         if(id<0)return
         if(runCatching{widgetHost.deleteAppWidgetId(id)}.isFailure){toast("Could not remove widget; try again");return}
-        prefs.edit().remove(WidgetSlots.idKey(page,slot)).remove(WidgetSlots.heightKey(page,slot)).apply();revision++
+        prefs.edit { remove(WidgetSlots.idKey(page,slot)).remove(WidgetSlots.heightKey(page,slot)) };revision++
     }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun Launcher() {
@@ -284,12 +284,20 @@ class HomeActivity : ComponentActivity() {
         val light=prefs.getBoolean("light_drawer",false)
         val scheme=if(light) lightColorScheme(
             primary=Color(getColor(R.color.gc_light_info)),background=Color(getColor(R.color.gc_light_canvas)),
-            surface=Color(getColor(R.color.gc_light_surface)),onSurface=Color(getColor(R.color.gc_light_onSurface)))
+            surface=Color(getColor(R.color.gc_light_surface)),onSurface=Color(getColor(R.color.gc_light_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_light_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_light_onSurfaceMuted)))
         else darkColorScheme(primary=Color(getColor(R.color.gc_dark_info)),background=Color(getColor(R.color.gc_dark_canvas)),
-            surface=Color(getColor(R.color.gc_dark_surface)),onSurface=Color(getColor(R.color.gc_dark_onSurface)))
+            surface=Color(getColor(R.color.gc_dark_surface)),onSurface=Color(getColor(R.color.gc_dark_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_dark_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_dark_onSurfaceMuted)))
         MaterialTheme(colorScheme=scheme) {
             val count=pages()
             val pager=rememberPagerState { count }
+            var requestedPage by remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(count,requestedPage) {
+                val target=requestedPage ?: return@LaunchedEffect
+                if(target in 0 until count) {
+                    pager.scrollToPage(target)
+                    requestedPage=null
+                }
+            }
             val scope=rememberCoroutineScope()
             var editing by remember { mutableStateOf(false) }
             var dialog by remember { mutableStateOf("") }
@@ -424,8 +432,8 @@ class HomeActivity : ComponentActivity() {
                                         TextButton(onClick={dialog="settings"}){Text("Settings")}
                                     }
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
-                                        TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit().putInt("page_count",count+1).apply();revision++;scope.launch{pager.animateScrollToPage(count)}}){Text("Add page")}
-                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetIds(page).all{it<0}&&prefs.getInt("pending_page",-1)!=page,onClick={prefs.edit().putInt("page_count",count-1).apply();revision++;scope.launch{pager.scrollToPage(count-2)}}){Text("Delete empty")}
+                                        TextButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit { putInt("page_count",count+1) };revision++;requestedPage=count}){Text("Add page")}
+                                        TextButton(enabled=page==count-1&&count>1&&list(Workspace.pageKey(page)).isEmpty()&&widgetIds(page).all{it<0}&&prefs.getInt("pending_page",-1)!=page,onClick={prefs.edit { putInt("page_count",count-1) };revision++;requestedPage=count-2}){Text("Delete empty")}
                                         TextButton(onClick={editing=false}){Text("Done")}
                                     }
                                 }
@@ -449,41 +457,41 @@ class HomeActivity : ComponentActivity() {
                     "Set as default home" to {dialog="";defaultHome()},
                     "Grid columns ($columns)" to {dialog="columns"},
                     "Icon size ($iconSize dp)" to {dialog="size"},
-                    (if(labels)"Hide labels" else "Show labels") to {prefs.edit().putBoolean("labels",!labels).apply();revision++;dialog=""},
-                    (if(light)"Dark drawer" else "Light drawer") to {prefs.edit().putBoolean("light_drawer",!light).apply();revision++;dialog=""},
+                    (if(labels)"Hide labels" else "Show labels") to {prefs.edit { putBoolean("labels",!labels) };revision++;dialog=""},
+                    (if(light)"Dark drawer" else "Light drawer") to {prefs.edit { putBoolean("light_drawer",!light) };revision++;dialog=""},
                     "Icon shape ($shape)" to {dialog="shape"},
                     "Icon pack" to {dialog="packs"},
                     "Home gestures" to {dialog="gestures"},
                     "Drawer sort" to {dialog="sort"},
-                    (if(showClock)"Hide clock" else "Show clock") to {prefs.edit().putBoolean("show_clock",!showClock).apply();revision++;dialog=""},
-                    (if(showDock)"Hide dock" else "Show dock") to {prefs.edit().putBoolean("show_dock",!showDock).apply();revision++;dialog=""},
+                    (if(showClock)"Hide clock" else "Show clock") to {prefs.edit { putBoolean("show_clock",!showClock) };revision++;dialog=""},
+                    (if(showDock)"Hide dock" else "Show dock") to {prefs.edit { putBoolean("show_dock",!showDock) };revision++;dialog=""},
                     "Layout backup and restore" to {dialog="backup"},
                     "Manage hidden apps" to {dialog="hidden"},
                     "Change wallpaper" to {dialog="";runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper")) }.onFailure{toast("Wallpaper picker unavailable")}},
                     "Privacy & about" to {dialog="about"}
                 ) + if(prefs.getInt("pending_widget",-1)>=0) listOf<Pair<String,()->Unit>>("Cancel unfinished widget" to {clearPending(true);dialog=""}) else emptyList())
-                "columns","size" -> {val grid=dialog=="columns";Menu(if(grid)"Grid columns" else "Icon size",{dialog=""},(if(grid)listOf(4,5,6)else listOf(40,48,56)).map { n -> n.toString() to {prefs.edit().putInt(if(grid)"columns" else "icon_size",n).apply();revision++;dialog=""} })}
-                "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit().putString("icon_shape",v).apply();revision++;dialog=""}})
+                "columns","size" -> {val grid=dialog=="columns";Menu(if(grid)"Grid columns" else "Icon size",{dialog=""},(if(grid)listOf(4,5,6)else listOf(40,48,56)).map { n -> n.toString() to {prefs.edit { putInt(if(grid)"columns" else "icon_size",n) };revision++;dialog=""} })}
+                "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString("icon_shape",v) };revision++;dialog=""}})
                 "packs" -> {
                     val choices=remember(rev){IconPack.choices(packageManager)}
                     Menu("Installed icon packs",{dialog=""},listOf<Pair<String,()->Unit>>(
-                        (if(packName.isEmpty())"System icons (selected)" else "System icons") to {prefs.edit().remove("icon_pack").apply();loadApps();revision++;dialog=""}
+                        (if(packName.isEmpty())"System icons (selected)" else "System icons") to {prefs.edit { remove("icon_pack") };loadApps();revision++;dialog=""}
                     )+choices.map{pack->(pack.label+if(pack.packageName==packName)" (selected)" else "") to {
                         if(IconPack.open(packageManager,pack.packageName)==null)toast("Pack has no supported XML appfilter")
-                        else {prefs.edit().putString("icon_pack",pack.packageName).apply();loadApps();revision++}
+                        else {prefs.edit { putString("icon_pack",pack.packageName) };loadApps();revision++}
                         dialog=""
                     }})
                 }
-                "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit().putString("drawer_sort",v).apply();revision++;dialog=""}})
+                "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit { putString("drawer_sort",v) };revision++;dialog=""}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
-                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit().putString(setting,v).apply();revision++;dialog="gestures"}})}
+                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},listOf("drawer","search","edit","settings","none").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
                 ))
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.5.0 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.5.1 development preview. Launcher preferences and app search stay on your device. No internet permission, ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val key=Workspace.pageKey(p);val tiles=list(key);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -505,7 +513,7 @@ class HomeActivity : ComponentActivity() {
                     "Drawer category" to {dialog="appCategory"},
                     "Choose individual icon" to {dialog="appIconPacks"},
                     "Reset label, category and icon" to {
-                        prefs.edit().remove("app_label:$selected").remove("app_category:$selected").remove("app_icon:$selected").apply();loadApps();revision++;dialog="app"
+                        prefs.edit { remove("app_label:$selected").remove("app_category:$selected").remove("app_icon:$selected") };loadApps();revision++;dialog="app"
                     }))
                 "appLabel","appCategory" -> {
                     val labelMode=dialog=="appLabel"
@@ -548,7 +556,7 @@ class HomeActivity : ComponentActivity() {
                     movePage(selectedPage,dest,selected);dialog=""
                 }})
                 "newFolder" -> FolderEditor("New folder","",emptyList(),{dialog=""}){name,members->newFolder(page,name,members);dialog=""}
-                "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit().putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")).apply();revision++;dialog="folder"}
+                "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit { putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")) };revision++;dialog="folder"}
                 "folder" -> {
                     val k=selected;val members=list("members_$k")
                     Menu(prefs.getString("name_$k","Folder").orEmpty(),{dialog=""},members.map{a->(app(a)?.label?:a) to {dialog="";launchApp(a)}}+
@@ -612,9 +620,9 @@ class HomeActivity : ComponentActivity() {
             if(info==null) Text("Widget unavailable. Remove in edit mode.",color=Color.White)
             else BoxWithConstraints(Modifier.fillMaxWidth()) { val width=maxWidth.value.toInt().coerceAtLeast(1); key(id) { AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxWidth().height(height.dp),update={view-> if(Build.VERSION.SDK_INT>=31) view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat()))) else view.updateAppWidgetSize(null,width,height,width,height)}) } }
             if(editing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.SpaceEvenly) {
-                TextButton(enabled=preferred>80,onClick={prefs.edit().putInt(heightKey,(preferred-40).coerceAtLeast(80)).apply();revision++}){Text("Shorter",color=Color.White)}
-                TextButton(enabled=preferred<240&&height<heightLimit,onClick={prefs.edit().putInt(heightKey,(preferred+40).coerceAtMost(240)).apply();revision++}){Text("Taller",color=Color.White)}
-                TextButton(onClick={prefs.edit().putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)).apply();revision++}){Text(if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$page",false)))"Move top" else "Move bottom",color=Color.White)}
+                TextButton(enabled=preferred>80,onClick={prefs.edit { putInt(heightKey,(preferred-40).coerceAtLeast(80)) };revision++}){Text("Shorter",color=Color.White)}
+                TextButton(enabled=preferred<240&&height<heightLimit,onClick={prefs.edit { putInt(heightKey,(preferred+40).coerceAtMost(240)) };revision++}){Text("Taller",color=Color.White)}
+                TextButton(onClick={prefs.edit { putBoolean("widget_bottom_$page",!prefs.getBoolean("widget_bottom_$page",false)) };revision++}){Text(if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$page",false)))"Move top" else "Move bottom",color=Color.White)}
                 TextButton(onClick={removeWidget(page,slot)}){Text("Remove",color=Color.White)}
             }
         }
