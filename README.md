@@ -87,3 +87,13 @@ For an authorized, unlocked test phone with a different default launcher and few
 
 ## Remaining acceptance
 Physical phone, actual widget provider consent/configuration and cancellation, gesture and visual checks, upgrade acceptance, accessibility and release signing; freeform widget resizing/placement, folder drag grouping, continuous cross-page dragging, broader icon pack compatibility, notification dots, work profiles, real-device backup/import acceptance and MIPS integration. No Stable or Nova parity claim.
+
+### v0.16.0 development preview
+
+- Optional upper-right active notification counts on app icons; profile badges remain upper-left. Android notification access is explicitly approved by the user. Counts are profile-scoped, in-memory only, exclude ongoing and summary notifications, and respect Android badge eligibility. No notification message content, history, or network forwarding.
+- Alternative explicit Android Home role request in Launcher Settings → Gestures & interaction, alongside the existing Android Home settings picker. Physical default-home troubleshooting remains necessary.
+
+### v0.16.1 development preview
+
+- Count, Dot, Off badge styles; existing enabled counts stay enabled.
+- Optional folder-drop preview in Gestures & interaction: deliberate center hover for 550 ms over another app or existing home folder; ordinary placement remains the default. Runtime qualification pending.

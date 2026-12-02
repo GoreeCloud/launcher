@@ -318,6 +318,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
         super.onResume(); loadApps(); revision++
+        NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
             toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
@@ -619,6 +620,54 @@ class HomeActivity : ComponentActivity() {
         }
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName==packageName
     }.getOrDefault(false)
+    private fun requestHomeRole(){
+        if(isDefaultHome()){toast("GoreeCloud Launcher is already your default home");return}
+        val requested=runCatching{
+            if(Build.VERSION.SDK_INT<29)return@runCatching false
+            val roles=getSystemService(RoleManager::class.java)
+            if(roles==null||!roles.isRoleAvailable(RoleManager.ROLE_HOME))return@runCatching false
+            homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));true
+        }.getOrDefault(false)
+        if(!requested)defaultHome()
+    }
+    private fun badgeStyle()=BadgeStyle.resolve(prefs.getBoolean(NotificationBadges.ENABLED,false),prefs.getString(BadgeStyle.KEY,null))
+    private fun badgeEnabled()=badgeStyle()!=BadgeStyle.OFF
+    private fun badgeDetail()=when{
+        !badgeEnabled()->"Off · no notification counts"
+        !NotificationBadges.granted(this)->"Allow Android notification access"
+        badgeStyle()==BadgeStyle.DOT->"Dot · active notifications only"
+        else->"Count · active notifications only"
+    }
+    private fun setBadgeStyle(style:BadgeStyle){
+        val enabled=style!=BadgeStyle.OFF
+        if(!prefs.edit().putString(BadgeStyle.KEY,style.stored).putBoolean(NotificationBadges.ENABLED,enabled).commit()){
+            toast("Could not save badge setting");return
+        }
+        revision++
+        NotificationBadges.refreshBinding(this,enabled)
+        if(enabled&&!NotificationBadges.granted(this))openNotificationAccess()
+    }
+    private fun openNotificationAccess(){
+        runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+            .onFailure{toast("Open Android Settings → Special app access → Notification access")}
+    }
+    @Composable private fun badgeCount(key:String):Int{
+        if(!badgeEnabled()||!NotificationBadges.granted(this))return 0
+        val pkg=packageOf(key)?:return 0
+        val serial=SearchDiscovery.serial(key)?:runCatching{
+            getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(android.os.Process.myUserHandle())
+        }.getOrDefault(-1L)
+        return NotificationBadges.counts.value[BadgeCounts.key(pkg,serial)]?:0
+    }
+    @Composable private fun NotificationBadge(count:Int,modifier:Modifier){
+        val style=remember(revision){badgeStyle()}
+        if(!style.visible(count))return
+        val scheme=MaterialTheme.colorScheme
+        Surface(modifier=modifier.semantics{contentDescription=if(style==BadgeStyle.DOT)"Active notifications" else "$count active notifications"},
+            shape=CircleShape,color=scheme.error,contentColor=scheme.onError,border=BorderStroke(1.dp,scheme.surface)){
+            if(style==BadgeStyle.DOT)Box(Modifier.size(11.dp)) else Text(BadgeCounts.label(count),Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,maxLines=1)
+        }
+    }
     private fun defaultHome() {
         // Android's Home picker is the primary path. ROLE_HOME requests on some
         // devices can return without presenting a chooser; don't treat launch as success.
@@ -768,6 +817,49 @@ class HomeActivity : ComponentActivity() {
             var dragPoint by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var dragRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val dropBounds=remember{mutableStateMapOf<String,Rect>()}
+            val folderGate=remember{FolderDropGate()}
+            val folderDrops= prefs.getBoolean("folder_drop_enabled",false)
+            var folderReady by remember{mutableStateOf<FolderDropGate.Target?>(null)}
+            fun folderTarget(point:androidx.compose.ui.geometry.Offset):FolderDropGate.Target?{
+                if(!folderDrops||drawer||dragSource==null||pager.isScrollInProgress)return null
+                val pageIndex=pager.currentPage
+                val cells=pageCells(pageIndex)
+                for(i in cells.indices){
+                    val k=cells[i]?:continue
+                    if(k==dragKey||(!k.startsWith("folder:")&&app(k)==null))continue
+                    val r=dropBounds["slot:page:$pageIndex:$i"]?:continue
+                    if(kotlin.math.abs(point.x-r.center.x)>r.width*.25f||kotlin.math.abs(point.y-r.center.y)>r.height*.25f)continue
+                    return FolderDropGate.Target(pageIndex,i,k,if(k.startsWith("folder:"))FolderDropGate.Kind.FOLDER else FolderDropGate.Kind.APP)
+                }
+                return null
+            }
+            fun commitFolderDrop(proposal:FolderDropGate.Proposal,source:String):Boolean{
+                val key=proposal.source;val t=proposal.target
+                if(!folderDrops||app(key)==null||t.page !in 0 until pages())return false
+                val cells=pageCells(t.page)
+                if(cells.getOrNull(t.slot)!=t.key||t.key==key)return false
+                val from=source.removePrefix("page:").toIntOrNull()
+                if(source!="drawer"&&source!="dock"&&from==null)return false
+                if(from!=null&&(from !in 0 until pages()||key !in pageCells(from)))return false
+                if(source=="dock"&&key !in list("dock"))return false
+                val existing=t.kind==FolderDropGate.Kind.FOLDER
+                if(!existing&&app(t.key)==null)return false
+                val members=if(existing)list("members_${t.key}") else listOf(t.key)
+                if(key in members||members.size>=40){toast("Folder already contains this app or is full");return false}
+                val id=if(existing)t.key else "folder:"+UUID.randomUUID()
+                val next=WorkspaceSlots.remove(cells,key).toMutableList()
+                next[t.slot]=id
+                val editor=prefs.edit().putString("members_$id",(members+key).joinToString("\n"))
+                if(!existing)editor.putString("name_$id","Folder")
+                finishManualEdit(editor,t.page,next.filterNotNull(),next)
+                if(source=="dock")editor.putString("dock",(list("dock")-key).joinToString("\n"))
+                if(from!=null&&from!=t.page){
+                    val remaining=WorkspaceSlots.remove(pageCells(from),key)
+                    finishManualEdit(editor,from,remaining.filterNotNull(),remaining)
+                }
+                if(!editor.commit()){toast("Could not save folder");return false}
+                revision++;toast(if(existing)"Added to folder" else "Folder created");return true
+            }
             fun placeShortcut(key:String,source:String,destination:String,position:Int):Boolean{
                 if(app(key)==null)return false
                 val from=source.removePrefix("page:").toIntOrNull()
@@ -795,9 +887,9 @@ class HomeActivity : ComponentActivity() {
                 revision++;return true
             }
             fun startIconDrag(key:String,source:String,point:androidx.compose.ui.geometry.Offset){
-                dragKey=key;dragSource=source;dragPoint=point
+                dragKey=key;dragSource=source;dragPoint=point;folderGate.begin(key);folderReady=null
             }
-            fun cancelIconDrag(){dragSource=null;dragKey=""}
+            fun cancelIconDrag(){folderGate.cancel();folderReady=null;dragSource=null;dragKey=""}
             fun dropAt(point:androidx.compose.ui.geometry.Offset):String? {
                 if(drawer)return null
                 val candidates=dropBounds.entries.filter{entry->
@@ -809,6 +901,9 @@ class HomeActivity : ComponentActivity() {
             }
             fun finishIconDrag(){
                 val source=dragSource?:return
+                val hit=folderTarget(dragPoint)
+                val proposal=folderGate.release(hit,hit!=null,android.os.SystemClock.uptimeMillis())
+                if(proposal!=null&&commitFolderDrop(proposal,source)){cancelIconDrag();return}
                 val target=dropAt(dragPoint)
                 if(target!=null){
                     val parts=target.split(':')
@@ -914,9 +1009,19 @@ class HomeActivity : ComponentActivity() {
                     accepts={source->settled&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
                     start={key,source,point->startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
-                    move={dragPoint=it},end={finishIconDrag()},cancel={cancelIconDrag()})
+                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()})
             }
-            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear()}}
+            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
+            val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
+            LaunchedEffect(dragSource,hoveredFolder){
+                folderReady=null
+                val now=android.os.SystemClock.uptimeMillis()
+                folderGate.observe(hoveredFolder,hoveredFolder!=null,now)
+                if(hoveredFolder!=null){
+                    delay(550)
+                    if(folderGate.observe(hoveredFolder,true,android.os.SystemClock.uptimeMillis()))folderReady=hoveredFolder
+                }
+            }
             val rootWidth=with(LocalDensity.current){androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()}
             val edgeMargin=with(LocalDensity.current){30.dp.toPx()}
             val dragEdge=if(dragSource!=null&&!drawer&&rootWidth>edgeMargin*2)
@@ -1015,7 +1120,10 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                                 item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Folder drops (preview)",if(folderDrops)"On · hold over icon to group" else "Off · preserve ordinary icon movement"){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
+                            SettingGroup("Notification badges",listOf(
+                                item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
+                                item("Android notification access","Manage or revoke system access"){openNotificationAccess()})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -1216,8 +1324,9 @@ class HomeActivity : ComponentActivity() {
                                                     val i=row*columns+col
                                                     val target="slot:page:$index:$i"
                                                     val highlighted=dragSource!=null&&dropAt(dragPoint)==target
+                                                    val folderHighlighted=folderReady?.let{it.page==index&&it.slot==i}==true
                                                     Box(Modifier.weight(1f).height(tileHeight).onGloballyPositioned{if(index==page)dropBounds[target]=it.boundsInWindow()}
-                                                        .then(if(highlighted)Modifier.background(Color.White.copy(alpha=.18f),RoundedCornerShape(12.dp))else Modifier),
+                                                        .then(if(folderHighlighted)Modifier.border(2.dp,scheme.primary,RoundedCornerShape(12.dp)) else if(highlighted)Modifier.background(Color.White.copy(alpha=.18f),RoundedCornerShape(12.dp))else Modifier),
                                                         contentAlignment=Alignment.Center){
                                                         if(k==null){
                                                             Box(Modifier.fillMaxSize().then(swipeModifier).pointerInput(editing,double){detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)})})
@@ -1372,10 +1481,21 @@ class HomeActivity : ComponentActivity() {
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
                 "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
                 "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
+                "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
+                    BadgeStyle.entries.forEach{style->
+                        val chosen=badgeStyle()==style
+                        Row(Modifier.fillMaxWidth().clickable{setBadgeStyle(style);dialog=""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(selected=chosen,onClick=null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(style.stored.replaceFirstChar{it.uppercase()})
+                        }
+                    }
+                }},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.15.0 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.1 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1747,6 +1867,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }else Text(glyph,Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
                 }
+                NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))
                 if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)
             }
             Text(a.label,style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -1906,7 +2027,7 @@ class HomeActivity : ComponentActivity() {
             else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
-            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)} else Text(a.label.take(1),color=fg,fontSize=24.sp)
+            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }

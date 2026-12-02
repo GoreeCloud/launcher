@@ -230,15 +230,15 @@ print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
-def settings_item(label):
+def settings_item(label,click=True):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
     for _ in range(20):
         nodes=tree()
         n=next((n for n in nodes if n.get("text")==label),None)
         if n is not None:
-            touch("tap",*center(n))
-            return
+            if click: touch("tap",*center(n))
+            return n
         touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
     print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
     raise AssertionError("Settings item not found: "+label)
@@ -451,6 +451,180 @@ assert_search_history_erased()
 back_to_home()
 print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
 
+# Synthetic notifications only, on the guarded disposable emulator.
+# Enable the real listener through the emulator's system service, never on a personal device.
+fixture="com.goreecloud.launcher.qa"
+listener=PKG+"/.BadgeNotificationListener"
+
+def wait_badge(kind):
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline:
+        nodes=tree()
+        descriptions=[n.get("content-desc","") for n in nodes]
+        fixture_visible=any("AAA Launcher QA, Standard profile" in d for d in descriptions)
+        count_visible=any("2 active notifications" in d for d in descriptions) or any(n.get("text")=="2" for n in nodes)
+        dot_visible=any("Active notifications" in d for d in descriptions)
+        if fixture_visible and ((kind=="count" and count_visible) or (kind=="dot" and dot_visible and not count_visible) or (kind=="off" and not dot_visible and not count_visible)):
+            return
+        time.sleep(.35)
+    raise AssertionError("Fixture badge state not reached: "+kind)
+
+# Android cmd help can return -1/255 even when the help text is valid.
+notification_help=subprocess.run(adb+["shell","cmd","notification","help"],text=True,capture_output=True,timeout=35)
+assert "allow_listener" in (notification_help.stdout+notification_help.stderr), "Notification listener command not advertised"
+run("shell","pm","grant",fixture,"android.permission.POST_NOTIFICATIONS")
+open_settings()
+settings_item("Show notification badges")
+tap("Count")
+# Android may open the notification access screen. Grant only in disposable QA.
+try:
+    run("shell","cmd","notification","allow_listener",listener)
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","post")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("count")
+    tap("Close Universal Search","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Dot")
+    back_to_home()
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("dot")
+    tap("Close Universal Search","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Count")
+    back_to_home()
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("count")
+    tap("Close Universal Search","content-desc")
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("off")
+    tap("Close Universal Search","content-desc")
+    wait_for("Page 1 of 2","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Off")
+    # Verify the persisted opt-out, not only a potentially clipped settings subtitle.
+    deadline=time.monotonic()+12
+    while time.monotonic()<deadline:
+        prefs_xml=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        enabled=prefs_xml.find("./boolean[@name='notification_badges_enabled']")
+        style=prefs_xml.find("./string[@name='notification_badge_style']")
+        if enabled is not None and enabled.get("value")=="false" and style is not None and style.text=="off":break
+        time.sleep(.4)
+    else:raise AssertionError("Notification badge opt-out did not persist")
+    settings_item("Off · no notification counts",click=False)
+    # Keep OS access granted while new notifications arrive, to verify the app's own Off setting.
+    back_to_home()
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","post")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("off")
+    tap("Close Universal Search","content-desc")
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    print("PASS notification count, dot, clearing and persisted Off with new notifications",flush=True)
+finally:
+    run("shell","cmd","notification","disallow_listener",listener)
+
+
+
+# A separate synthetic folder test runs only after the original drag and badge checks.
+# Enable two otherwise-disabled fixture aliases so prior single-fixture tests are unchanged.
+def set_folder_fixtures(enabled):
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity",
+        "--es","folder_fixture","enable" if enabled else "disable")
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        available=run("shell","cmd","package","query-activities","--brief",
+            "-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",fixture)
+        found=[bool(re.search(r"com\.goreecloud\.launcher\.qa/(?:com\.goreecloud\.launcher\.qa)?\.Folder"+letter+r"\b",available)) for letter in ("B","C")]
+        if all(value==enabled for value in found):return
+        time.sleep(.4)
+    raise AssertionError("Synthetic folder aliases not in requested state")
+
+set_folder_fixtures(True)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Folder drops (preview)")
+wait_for("On · hold over icon to group")
+back_to_home()
+
+def place_fixture_on_page2(label):
+    swipe_workspace("up")
+    wait_for("All apps")
+    tap("Search apps","content-desc")
+    wait_for("Search apps")
+    touch("text",shlex.quote(label.replace(" ","%s")))
+    n=wait_for(label,"content-desc")
+    x,y=center(n)
+    touch("swipe",x,y,x,y,800)
+    wait_for("App shortcuts")
+    tap("Move app")
+    tap("Home page 2")
+    wait_for("Page 2 of 2","content-desc")
+    wait_for(label,"content-desc")
+
+def hover_drop(source_label,target_label):
+    start=center(wait_for(source_label,"content-desc"))
+    end=center(wait_for(target_label,"content-desc"))
+    assert start!=end
+    touch("motionevent","DOWN",*start)
+    try:
+        time.sleep(.85)
+        touch("motionevent","MOVE",*end)
+        time.sleep(.9)
+        touch("motionevent","UP",*end)
+    except BaseException:
+        touch("motionevent","CANCEL",*end)
+        raise
+
+place_fixture_on_page2("AAA Launcher QA")
+place_fixture_on_page2("ZZZ Folder B QA")
+before=fixture_positions()
+assert len(before)==2
+hover_drop("ZZZ Folder B QA","AAA Launcher QA")
+wait_for("Folder Folder","content-desc")
+after=fixture_positions()
+assert len(after)==1 and next(iter(after)).startswith("folder:"),"Expected one folder in place of two shortcuts"
+folder=next(iter(after))
+members=layout_state().get("members_"+folder,"").splitlines()
+assert set(members)==set(before),"Folder membership must preserve both fixture shortcuts"
+place_fixture_on_page2("ZZZ Folder C QA")
+third=next(k for k in fixture_positions() if k!=folder)
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert fixture_positions()==after,"Adding a member changed the folder position"
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+tap("Folder Folder","content-desc")
+wait_for("3 apps")
+tap("Remove")
+wait_for("Remove folder?")
+tap("Remove")
+wait_for("Page 2 of 2","content-desc")
+assert not layout_state().get("home_page_1"),"Synthetic folder cleanup failed"
+swipe_workspace("right")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Folder drops (preview)")
+wait_for("Off · preserve ordinary icon movement")
+back_to_home()
+set_folder_fixtures(False)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
+print("PASS deliberate home folder creation and addition; sparse position preserved",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
