@@ -20,8 +20,9 @@ parser.add_argument("--new-apk",required=True,type=Path)
 parser.add_argument("--final-apk",required=True,type=Path)
 parser.add_argument("--old-code",required=True,type=int)
 parser.add_argument("--new-code",required=True,type=int)
+parser.add_argument("--final-code",required=True,type=int)
 args=parser.parse_args()
-assert args.new_code>args.old_code
+assert args.final_code>args.new_code>args.old_code
 assert re.fullmatch(r"emulator-\d+",args.serial)
 adb=["adb","-s",args.serial]
 def run(*parts):
@@ -209,12 +210,11 @@ leave_settings()
 find("Page 1 of 2","content-desc")
 assert_vault_configured()
 
-# Test whether the same new signing identity can replace the bridge with a
-# production-only-shaped APK. Both synthetic release-shaped APKs use the same
-# candidate code; final publication needs a monotonic real release version.
+# Verify the same new signer can replace the bridge with a strictly newer
+# production-only-shaped APK. Synthetic keys only; no publication approval.
 run("shell","am","force-stop",PKG)
 assert "Success" in run("install","-r",args.final_apk)
-assert installed_code()==args.new_code
+assert installed_code()==args.final_code
 assert home()==original,"Production-only-shaped update changed default home"
 launch()
 find("Page 1 of 2","content-desc")
