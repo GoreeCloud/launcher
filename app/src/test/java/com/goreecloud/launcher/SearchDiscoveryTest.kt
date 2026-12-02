@@ -37,4 +37,10 @@ class SearchDiscoveryTest {
         assertFalse(restored.containsKey(SearchDiscovery.HISTORY_KEY))
         assertFalse(restored.containsKey(SearchDiscovery.HISTORY_ENABLED))
     }
+    @Test fun responsiveTwoRowLimit(){
+        assertEquals(2,SearchDiscovery.SUGGESTION_ROWS)
+        for(columns in 1..6)assertEquals(columns*2,SearchDiscovery.suggestionLimit(columns))
+        assertEquals(2,SearchDiscovery.suggestionLimit(0))
+        assertEquals(12,SearchDiscovery.suggestionLimit(99))
+    }
 }

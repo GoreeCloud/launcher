@@ -776,13 +776,14 @@ class HomeActivity : ComponentActivity() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun Launcher() {
         val rev=revision
-        val light=prefs.getBoolean("light_drawer",false)
+        val light=prefs.getBoolean("light_drawer",true)
         val scheme=if(light) lightColorScheme(
-            primary=Color(getColor(R.color.gc_light_info)),background=Color(getColor(R.color.gc_light_canvas)),
+            primary=Color(getColor(R.color.gc_light_info)),onPrimary=Color.White,background=Color(getColor(R.color.gc_light_canvas)),onBackground=Color(getColor(R.color.gc_light_onSurface)),
             surface=Color(getColor(R.color.gc_light_surface)),onSurface=Color(getColor(R.color.gc_light_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_light_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_light_onSurfaceMuted)))
-        else darkColorScheme(primary=Color(getColor(R.color.gc_dark_info)),background=Color(getColor(R.color.gc_dark_canvas)),
+        else darkColorScheme(primary=Color(getColor(R.color.gc_dark_info)),onPrimary=Color(getColor(R.color.gc_dark_canvas)),background=Color(getColor(R.color.gc_dark_canvas)),onBackground=Color(getColor(R.color.gc_dark_onSurface)),
             surface=Color(getColor(R.color.gc_dark_surface)),onSurface=Color(getColor(R.color.gc_dark_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_dark_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_dark_onSurfaceMuted)))
         MaterialTheme(colorScheme=scheme) {
+          CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             val count=pages()
             val pager=rememberPagerState { count }
             var requestedPage by remember { mutableStateOf<Int?>(null) }
@@ -1036,6 +1037,8 @@ class HomeActivity : ComponentActivity() {
             SideEffect {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars =
                     LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
+                WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightNavigationBars =
+                    LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
             }
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=.14f)).background(scheme.background.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
@@ -1119,7 +1122,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon labels",if(labels)"Shown" else "Hidden"){prefs.edit{putBoolean("labels",!labels)};revision++},
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
-                                item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
+                                item("Launcher theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
                             SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Folder drops (preview)",if(folderDrops)"On · hold over icon to group" else "Off · preserve ordinary icon movement"){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
                             SettingGroup("Notification badges",listOf(
                                 item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
@@ -1293,7 +1296,7 @@ class HomeActivity : ComponentActivity() {
                         if(editing){
                             Row(Modifier.fillMaxWidth().frostedGlass(22.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
                                 Text(if(autoPage(page))"Edit Mode · switches to Manual" else "Edit Mode",color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f).padding(start=6.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
-                                GlyphButton("Editing actions","settings"){dialog="editActions"}
+                                IconButton(onClick={dialog="editActions"},modifier=Modifier.semantics{contentDescription="Editing actions"}){Glyph("settings",Color.White)}
                                 TextButton(onClick={finishEditing();dragHint=""}){Text("Done",color=Color.White)}
                             }
                             Spacer(Modifier.height(4.dp))
@@ -1495,7 +1498,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.1 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.4 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1634,6 +1637,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
+    }
     @Composable private fun HomeModeDialog(mode:String,choose:(String)->Unit,close:()->Unit,save:(String)->Unit){
         AlertDialog(onDismissRequest=close,title={Text("Choose home apps")},text={Column {
             Text("Choose how apps above the dock are selected. Usage is counted only when you launch an app through GoreeCloud Launcher; no system usage permission or network.")
@@ -1759,6 +1763,8 @@ class HomeActivity : ComponentActivity() {
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                     val gridColumns=(maxWidth.value.toInt()/(searchIconSize+18)).coerceIn(1,6)
+                    // Cap suggestions by actual responsive column count, never typed matches.
+                    val displayed=if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
                     LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
                         if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
@@ -1776,16 +1782,16 @@ class HomeActivity : ComponentActivity() {
                         if(query.isBlank()&&tab=="New/Updated")item{
                             Text("Installed or updated · other profiles use available install dates",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
                         }
-                        if(matched.isNotEmpty())items((matched.size+gridColumns-1)/gridColumns){row->
+                        if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                                matched.drop(row*gridColumns).take(gridColumns).forEach{entry->
+                                displayed.drop(row*gridColumns).take(gridColumns).forEach{entry->
                                     key(entry.entry.key){
                                         SearchResultTile(entry,searchIconSize,Modifier.weight(1f),visible.count{it.entry.component==entry.entry.component}>1){
                                             keyboard?.hide();onLaunch(entry.entry.key)
                                         }
                                     }
                                 }
-                                repeat(gridColumns-minOf(gridColumns,matched.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
+                                repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
                             }
                         }
                         item{
@@ -1870,7 +1876,7 @@ class HomeActivity : ComponentActivity() {
                 NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))
                 if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)
             }
-            Text(a.label,style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            Text(a.label,style=MaterialTheme.typography.labelMedium.copy(lineBreak=androidx.compose.ui.text.style.LineBreak.Heading),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             if(duplicate||profile!=SearchDiscovery.STANDARD)Text(profile,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1)
         }
     }

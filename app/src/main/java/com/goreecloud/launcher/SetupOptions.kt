@@ -4,7 +4,7 @@ package com.goreecloud.launcher
 internal data class SetupOptions(
     val rows:Int=HomeDefaults.ROWS,val columns:Int=HomeDefaults.COLUMNS,
     val drawerRows:Int=HomeDefaults.ROWS,val drawerColumns:Int=HomeDefaults.COLUMNS,
-    val homeMode:String="manual",val light:Boolean=false,val labels:Boolean=true,
+    val homeMode:String="manual",val light:Boolean=true,val labels:Boolean=true,
     val dock:Boolean=true,val categories:Boolean=false,val search:Boolean=false,
     val shape:String="original",val iconSize:Int=48,
     val up:String="drawer",val down:String=SearchPresentation.DEFAULT_SWIPE_DOWN,val doubleTap:String="none"
@@ -30,7 +30,7 @@ internal data class SetupOptions(
             fun s(key:String,default:String)=p[key] as? String?:default
             return SetupOptions(i("rows",6).coerceIn(HomeDefaults.rowRange),i("columns",5).coerceIn(HomeDefaults.columnRange),
                 i("drawer_rows",6).coerceIn(HomeDefaults.rowRange),i("drawer_columns",5).coerceIn(HomeDefaults.columnRange),
-                s("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual",b("light_drawer",false),b("labels",true),
+                s("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual",b("light_drawer",true),b("labels",true),
                 b("show_dock",true),b("drawer_categories",false),false,
                 s("icon_shape","original").takeIf{it in shapes}?:"original",i("icon_size",48).takeIf{it in sizes}?:48,
                 s("swipe_up","drawer").takeIf{it in gesturesFor("swipe_up")}?:"drawer",s("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN,s("double_tap","none").takeIf{it in gesturesFor("double_tap")}?:"none")
