@@ -275,12 +275,12 @@ print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
-def settings_item(label,click=True):
+def settings_item(label,click=True,key="text"):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
     for _ in range(20):
         nodes=tree()
-        n=next((n for n in nodes if n.get("text")==label),None)
+        n=next((n for n in nodes if n.get(key)==label),None)
         if n is not None:
             if click: touch("tap",*center(n))
             return n
@@ -466,8 +466,8 @@ tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
 wait_for("Search options")
 assert_secure_window(False)
-tap("Calculator","content-desc")
-tap("Device actions","content-desc")
+settings_item("Calculator",key="content-desc")
+settings_item("Device actions",key="content-desc")
 def search_option(key,expected):
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -487,16 +487,14 @@ tap("Clear search","content-desc")
 touch("text","wifi")
 assert not any(n.get("text")=="Wi-Fi settings" for n in tree()),"Disabled device action appeared"
 tap("Universal Search Settings","content-desc")
-tap("Calculator","content-desc")
-tap("Device actions","content-desc")
+settings_item("Calculator",key="content-desc")
+settings_item("Device actions",key="content-desc")
 search_option("search_calculator_enabled","true")
 search_option("search_actions_enabled","true")
 settings_item("Configure AI Support")
 wait_for("AI Support configuration")
 assert_secure_window(True)
-settings_item("AI provider",click=False)
-settings_item("GoreeCloud AI",click=False)
-settings_item("OpenRouter")
+settings_item("OpenRouter",click=False)
 settings_item("OpenRouter API key",click=False)
 tap("Back")
 wait_for("Universal Search Settings")

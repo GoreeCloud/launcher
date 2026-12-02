@@ -17,6 +17,13 @@ internal object UniversalSearch {
         Action("display","Display settings","display screen brightness"),
         Action("battery","Battery settings","battery power"),
         Action("storage","Storage settings","storage disk"),
+        Action("notifications","Notification access settings","notification notifications"),
+        Action("sound","Sound settings","sound volume audio ringtone"),
+        Action("date","Date and time settings","date time clock timezone"),
+        Action("accessibility","Accessibility settings","accessibility"),
+        Action("airplane","Airplane mode settings","airplane flight"),
+        Action("language","Language settings","language locale"),
+        Action("applications","App settings","apps applications"),
         Action("launcher","Launcher settings","launcher home settings"))
     fun normalize(s:String):String=Normalizer.normalize(s.take(MAX_QUERY),Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT).trim().replace(Regex("\\s+")," ")

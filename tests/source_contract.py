@@ -6,8 +6,8 @@ NS = "{http://schemas.android.com/apk/res/android}"
 class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
-    def test_no_new_runtime_permissions_and_only_system_bound_service(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET"})
+    def test_scoped_runtime_permissions_and_only_system_bound_service(self):
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET","android.permission.READ_CONTACTS"})
         services=self.m.findall("./application/service")
         self.assertEqual(len(services),1)
         self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")
@@ -127,7 +127,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("count>=5",pin)
         self.assertIn('require(approved&&query.isNotBlank()',ai)
         self.assertIn("instanceFollowRedirects=false",ai)
-        self.assertIn('allow_cloud_processing",false',ai)
+        self.assertIn('data_collection","deny',ai)
+        self.assertNotIn('GoreeCloud AI',ai)
         self.assertIn("aiConsent=query",activity)
         self.assertEqual(self.m.find("application").get(NS+"usesCleartextTraffic"),"false")
     def test_activity_owned_drag_and_sparse_positions(self):
@@ -227,7 +228,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("weight(1f,fill=immersive)",search)
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
-        self.assertIn('if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
+        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
     def test_dedicated_search_settings_and_session_credentials(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -238,7 +239,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
         self.assertIn('if(searchSettings&&!aiCredentialSettings)',activity)
         self.assertIn('securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff',activity)
-        self.assertIn('aiEnabled,aiBusy,onConfigure={aiCredentialSettings=true}',activity)
+        self.assertIn('aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled',activity)
         self.assertIn('SearchAiCredentialsPage(',activity)
         self.assertIn('private fun SearchSettingsGroup',page)
         self.assertNotIn('SearchAi.Config',page[page.index('internal fun UniversalSearchSettingsPage'):page.index('private fun SearchSettingsScaffold')])
@@ -253,10 +254,24 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('PasswordVisualTransformation()',page)
         self.assertIn('KeyboardType.Password',page)
         self.assertIn('toggleable(value=checked,role=Role.Switch',page)
-        self.assertIn('SearchAi.endpoint(provider,endpoint)!=null',page)
+        self.assertIn('SearchAi.valid(SearchAi.Config(model.trim(),token.trim()))',page)
         self.assertNotIn('rememberSaveable',page)
         self.assertNotIn('SharedPreferences',page)
         self.assertNotIn('SearchAi.ask(',page)
+    def test_local_sources_and_explicit_web_search(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        native=(base/"NativeSearchSources.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        for key in ("apps","contacts","shortcuts","web","calculator","actions"):
+            self.assertIn('getBoolean("search_'+key+'_enabled",true)',activity)
+        self.assertIn("contactsGranted(context)",native)
+        self.assertIn("hasShortcutHostPermission()",native)
+        self.assertIn("Process.myUserHandle()",native)
+        self.assertIn("s.`package` in allowed",native)
+        self.assertIn("contactPermission.launch(android.Manifest.permission.READ_CONTACTS)",activity)
+        self.assertIn("NativeSearchSources.webUri(query)",activity)
+        self.assertNotIn("SearchAi.ask",native)
+        self.assertNotIn("SharedPreferences",native)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

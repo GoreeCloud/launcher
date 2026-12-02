@@ -23,12 +23,23 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun UniversalSearchSettingsPage(
     mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
+    apps:Boolean,contacts:Boolean,shortcuts:Boolean,web:Boolean,contactsGranted:Boolean,shortcutGranted:Boolean,
+    onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
 ){
     val scheme=MaterialTheme.colorScheme
     SearchSettingsScaffold("Universal Search Settings",onBack){
         SearchSettingsGroup("Search options"){
+            SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
+            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp)){Text("Allow contacts access")}
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Web search","Open selected query in browser",web,onWeb)
+            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
@@ -90,36 +101,23 @@ private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()-
 internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,onBack:()->Unit,
     onEnable:(SearchAi.Config)->Unit,onDisable:()->Unit){
     val scheme=MaterialTheme.colorScheme
-    var provider by remember(config){mutableStateOf(config?.provider?:SearchAi.GOREECLOUD)}
-    var endpoint by remember(config){mutableStateOf(config?.endpoint.orEmpty())}
-    var model by remember(config){mutableStateOf(config?.model.orEmpty())}
+    var model by remember(config){mutableStateOf(config?.model?:SearchAi.DEFAULT_MODEL)}
     var token by remember(config){mutableStateOf(config?.token.orEmpty())}
-    val valid=SearchAi.endpoint(provider,endpoint)!=null&&model.isNotBlank()&&token.isNotBlank()&&token.none{it.isISOControl()}
+    val valid=SearchAi.valid(SearchAi.Config(model.trim(),token.trim()))
     SearchSettingsScaffold("AI Support configuration",onBack){
-        Text("AI provider",style=MaterialTheme.typography.titleMedium,color=scheme.primary)
+        Text("OpenRouter",style=MaterialTheme.typography.titleMedium,color=scheme.primary)
         Text(if(config!=null)"Enabled for this search session" else "Disabled",style=MaterialTheme.typography.labelLarge)
-        Text("Only explicitly approved questions are sent. Credentials stay in memory for this search session and are not saved.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        // A vertical choice list avoids clipped provider chips on narrow displays.
-        listOf(SearchAi.GOREECLOUD,SearchAi.OPENROUTER).forEach{value->
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(provider==value,enabled=!busy,
-                role=Role.RadioButton,onClick={if(provider!=value){provider=value;token="";model="";endpoint=""}}),
-                verticalAlignment=Alignment.CenterVertically){
-                RadioButton(selected=provider==value,onClick=null,enabled=!busy)
-                Spacer(Modifier.width(12.dp));Text(value)
-            }
-        }
-        if(provider==SearchAi.GOREECLOUD)OutlinedTextField(endpoint,{endpoint=it.take(300)},Modifier.fillMaxWidth(),label={Text("HTTPS server URL")},singleLine=true,enabled=!busy)
+        Text("Only explicitly approved questions are sent. Your API key stays in memory for this search session.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         OutlinedTextField(model,{model=it.take(128)},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true,enabled=!busy)
         OutlinedTextField(token,{token=it.take(4096)},Modifier.fillMaxWidth(),
-            label={Text(if(provider==SearchAi.OPENROUTER)"OpenRouter API key" else "GoreeCloud API token")},
+            label={Text("OpenRouter API key")},
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
             singleLine=true,enabled=!busy)
-        Text(if(provider==SearchAi.GOREECLOUD)"Requires a compatible deployed HTTPS API. Uses the local Ollama route with cloud processing disabled." else "External provider. Charges may apply; data-collection-denied routing is requested.",
-            style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        Button(onClick={onEnable(SearchAi.Config(provider,endpoint.trim(),model.trim(),token.trim()))},enabled=valid&&!busy,modifier=Modifier.fillMaxWidth()){
+        Text("External processing may incur charges. Data-collection-denied routing is requested.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Button(onClick={onEnable(SearchAi.Config(model.trim(),token.trim()))},enabled=valid&&!busy,modifier=Modifier.fillMaxWidth()){
             Text(if(config==null)"Enable AI for this session" else "Apply AI configuration")
         }
-        if(config!=null)OutlinedButton(onClick={token="";endpoint="";model="";onDisable()},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
+        if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
         Text("Configuring a provider does not send a request. Each question requires separate approval.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }

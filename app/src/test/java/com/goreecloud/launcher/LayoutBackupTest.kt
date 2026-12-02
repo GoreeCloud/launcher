@@ -8,6 +8,13 @@ class LayoutBackupTest {
         val result=LayoutBackup.decode(LayoutBackup.encode(values))
         assertEquals(values.filterKeys{!it.startsWith("widget_")&&!it.startsWith("pending_")},result)
     }
+    @Test fun searchSourcePreferencesOnly(){
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+mapOf("search_apps_enabled" to false,"search_contacts_enabled" to false,"search_web_enabled" to true,"openrouter_token" to "synthetic-not-exported")))
+        assertEquals(false,result["search_apps_enabled"])
+        assertEquals(false,result["search_contacts_enabled"])
+        assertEquals(true,result["search_web_enabled"])
+        assertFalse(result.containsKey("openrouter_token"))
+    }
     @Test fun unknownFieldRejected() {
         val bytes=LayoutBackup.encode(values)+"widget_0=1\n".toByteArray()
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(bytes)}

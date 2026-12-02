@@ -197,6 +197,7 @@ class HomeActivity : ComponentActivity() {
     private var drawer by mutableStateOf(false)
     private var homeRequest by mutableIntStateOf(0)
     private var homeSettingsPending=false
+    private val contactPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){revision++}
     private val homeRoleRequest=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
         revision++
         toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose GoreeCloud Launcher in Android Settings → Default apps → Home app.")
@@ -1469,7 +1470,7 @@ class HomeActivity : ComponentActivity() {
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
                 "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->(if(v=="search")"Universal Search" else v.replaceFirstChar{it.uppercase()}) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
-                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Only visible installed apps, a fixed list of device settings and offline arithmetic are searched. Local queries are not stored or sent online automatically. Optional AI sends only an explicitly approved question. Hidden apps remain excluded. No contacts or files permissions are requested. Frequent and Recent use optional local launch counts; accessible work profiles are searched separately; the catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Frequent and Recent use optional local launch counts; accessible work profiles are searched separately; the catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -1502,7 +1503,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.17.2 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.0 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1658,6 +1659,13 @@ class HomeActivity : ComponentActivity() {
             "display"->Settings.ACTION_DISPLAY_SETTINGS
             "battery"->Settings.ACTION_BATTERY_SAVER_SETTINGS
             "storage"->Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+            "notifications"->Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+            "sound"->Settings.ACTION_SOUND_SETTINGS
+            "date"->Settings.ACTION_DATE_SETTINGS
+            "accessibility"->Settings.ACTION_ACCESSIBILITY_SETTINGS
+            "airplane"->Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            "language"->Settings.ACTION_LOCALE_SETTINGS
+            "applications"->Settings.ACTION_APPLICATION_SETTINGS
             else->null
         }
         if(action.key=="launcher"){close();openSettings()}
@@ -1707,6 +1715,35 @@ class HomeActivity : ComponentActivity() {
             keys.mapNotNull{byKey[it]}
         }
         val searchIconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
+        var appsEnabled by remember{mutableStateOf(prefs.getBoolean("search_apps_enabled",true))}
+        var contactsEnabled by remember{mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
+        var shortcutsEnabled by remember{mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
+        var webEnabled by remember{mutableStateOf(prefs.getBoolean("search_web_enabled",true))}
+        val contactsGranted=remember(revision){NativeSearchSources.contactsGranted(this)}
+        val shortcutGranted=remember(revision){NativeSearchSources.shortcutsGranted(this)}
+        val blockedPackages=remember(hidden,revision){hidden.mapNotNull{packageOf(it)}.toSet()}
+        val shortcutPackages=remember(allApps,blockedPackages,revision){allApps.filter{!appLocked(it.key)}.mapNotNull{packageOf(it.key)}.toSet()-blockedPackages}
+        val contactResult by produceState("" to emptyList<NativeSearchSources.Contact>(),query,contactsEnabled,contactsGranted){
+            val q=query
+            value=q to emptyList()
+            if(contactsEnabled&&contactsGranted&&q.trim().length>=2){
+                delay(180)
+                value=q to withContext(Dispatchers.IO){NativeSearchSources.contacts(this@HomeActivity,q)}
+            }
+        }
+        val shortcutResult by produceState("" to emptyList<NativeSearchSources.Shortcut>(),query,shortcutsEnabled,shortcutGranted,shortcutPackages){
+            val q=query
+            value=q to emptyList()
+            if(shortcutsEnabled&&shortcutGranted&&q.trim().length>=2){
+                delay(180)
+                value=q to withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,q,shortcutPackages)}
+            }
+        }
+        val contacts=if(contactsEnabled&&contactsGranted&&contactResult.first==query)contactResult.second else emptyList()
+        val shortcuts=if(shortcutsEnabled&&shortcutGranted&&shortcutResult.first==query)shortcutResult.second.filter{it.pkg in shortcutPackages} else emptyList()
+        fun saveSource(key:String,value:Boolean,update:()->Unit){
+            if(prefs.edit().putBoolean(key,value).commit()){update();revision++}else toast("Could not save search setting")
+        }
         var calculatorEnabled by remember{mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
         var actionsEnabled by remember{mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
@@ -1715,9 +1752,7 @@ class HomeActivity : ComponentActivity() {
         var aiEnabled by remember{mutableStateOf(false)}
         var searchSettings by remember{mutableStateOf(false)}
         var aiCredentialSettings by remember{mutableStateOf(false)}
-        var aiProvider by remember{mutableStateOf(SearchAi.GOREECLOUD)}
-        var aiEndpoint by remember{mutableStateOf("")}
-        var aiModel by remember{mutableStateOf("")}
+        var aiModel by remember{mutableStateOf(SearchAi.DEFAULT_MODEL)}
         var aiToken by remember{mutableStateOf("")}
         var aiAnswer by remember{mutableStateOf("")}
         var aiBusy by remember{mutableStateOf(false)}
@@ -1743,7 +1778,7 @@ class HomeActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
                             TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
-                                placeholder={Text("Search apps and actions",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
+                                placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
@@ -1756,7 +1791,7 @@ class HomeActivity : ComponentActivity() {
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         focus.requestFocus();keyboard?.show()
                     }
-                    if(query.isBlank()){
+                    if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
                                 Column(Modifier.weight(1f).heightIn(min=44.dp).clickable{tab=section}
@@ -1772,19 +1807,19 @@ class HomeActivity : ComponentActivity() {
                     BoxWithConstraints(Modifier.weight(1f,fill=immersive).fillMaxWidth()){
                     val gridColumns=SearchDiscovery.columns(maxWidth.value.toInt(),searchIconSize,LocalDensity.current.fontScale)
                     // Cap suggestions by actual responsive column count, never typed matches.
-                    val displayed=if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
+                    val displayed=if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
                     LazyColumn(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
                         if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                         else if(appsLoadFailed)item{TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}}
-                        if(query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
+                        if(appsEnabled&&query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
                             Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text("Private suggestions are off",style=MaterialTheme.typography.titleSmall)
                                 Text("Enable local launch counts and timestamps for Frequent and Recent. No system usage access or query history.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                                 TextButton(onClick={if(setSearchHistory(true))historyEnabled=true}){Text("Enable local suggestions")}
                             }
                         }
-                        if(matched.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||tab=="New/Updated"||historyEnabled))item{
+                        if(displayed.isEmpty()&&contacts.isEmpty()&&shortcuts.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
                         if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
@@ -1798,6 +1833,30 @@ class HomeActivity : ComponentActivity() {
                                 }
                                 repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
                             }
+                        }
+                        if(query.isNotBlank()&&contacts.isNotEmpty())item{
+                            Text("Contacts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                            contacts.forEach{contact->
+                                TextButton(onClick={
+                                    if(NativeSearchSources.contactsGranted(this@HomeActivity)){
+                                        runCatching{startActivity(Intent(Intent.ACTION_VIEW,contact.uri));dismiss()}.onFailure{toast("Contact viewer unavailable")}
+                                    }
+                                },modifier=Modifier.fillMaxWidth()){Text(contact.name,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                            }
+                        }
+                        if(query.isNotBlank()&&shortcuts.isNotEmpty())item{
+                            Text("App shortcuts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                            shortcuts.forEach{shortcut->
+                                TextButton(onClick={
+                                    val stillAllowed=apps.any{packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
+                                    if(stillAllowed&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
+                                        runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());dismiss()}.onFailure{toast("Shortcut unavailable")}
+                                    }else toast("Shortcut unavailable")
+                                },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                            }
+                        }
+                        if(query.isNotBlank()&&webEnabled)item{
+                            TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}},modifier=Modifier.fillMaxWidth()){Text("Search web",modifier=Modifier.fillMaxWidth())}
                         }
                         if(aiEnabled)item{
                             run {
@@ -1824,7 +1883,13 @@ class HomeActivity : ComponentActivity() {
                 properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
-                    aiEnabled,aiBusy,onConfigure={aiCredentialSettings=true},
+                    aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
+                    onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
+                    onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},
+                    onShortcuts={v->saveSource("search_shortcuts_enabled",v){shortcutsEnabled=v}},
+                    onWeb={v->saveSource("search_web_enabled",v){webEnabled=v}},
+                    onContactPermission={contactPermission.launch(android.Manifest.permission.READ_CONTACTS)},
+                    onConfigure={aiCredentialSettings=true},
                     onBack={keyboard?.hide();searchSettings=false},
                     onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
                     onHistory={value->if(setSearchHistory(value))historyEnabled=value},
@@ -1837,20 +1902,20 @@ class HomeActivity : ComponentActivity() {
                 properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
                 SearchAiCredentialsPage(
-                    if(aiEnabled)SearchAi.Config(aiProvider,aiEndpoint,aiModel,aiToken) else null,
+                    if(aiEnabled)SearchAi.Config(aiModel,aiToken) else null,
                     aiBusy,
                     onBack={keyboard?.hide();aiCredentialSettings=false},
                     onEnable={config->
-                        aiProvider=config.provider;aiEndpoint=config.endpoint;aiModel=config.model;aiToken=config.token
+                        aiModel=config.model;aiToken=config.token
                         aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
                     },
-                    onDisable={aiEnabled=false;aiToken="";aiEndpoint="";aiModel="";aiAnswer="";aiConsent=null})
+                    onDisable={aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiConsent=null})
             }
         }
         aiConsent?.let{question->
-            AlertDialog(onDismissRequest={aiConsent=null},title={Text("Send question to $aiProvider?")},text={Text("Only this question will be sent over HTTPS. No installed app list, PIN, files or search history. "+if(aiProvider==SearchAi.OPENROUTER)"External processing may cost money." else "The server must be configured and reachable.")},
+            AlertDialog(onDismissRequest={aiConsent=null},title={Text("Send question to OpenRouter?")},text={Text("Only the text you enter will be sent over HTTPS. No contact catalog, installed app list, PIN, files or search history. External processing may cost money.")},
                 confirmButton={TextButton(onClick={
-                    val config=SearchAi.Config(aiProvider,aiEndpoint,aiModel.trim(),aiToken.trim())
+                    val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
                     aiConsent=null;aiBusy=true;aiAnswer=""
                     aiScope.launch{
                         val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true)}}
@@ -1940,6 +2005,11 @@ class HomeActivity : ComponentActivity() {
         Icon(vector,null,tint=tint,modifier=modifier.size(size))
     }
     @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean){
+        val pkg=a?.key?.let{packageOf(it)}
+        val allowed=if(pkg!=null&&a!=null&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
+        val nativeActions by produceState(emptyList<NativeSearchSources.Shortcut>(),allowed,revision){
+            value=withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,"",allowed,allowEmpty=true)}
+        }
         val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
         val position=remember(anchor,gapPx){object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset{
@@ -1965,6 +2035,18 @@ class HomeActivity : ComponentActivity() {
                             if(bitmap!=null)Image(bitmap,null,Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
                             GlyphButton("Close app shortcuts","close",close)
+                        }
+                    }
+                    val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
+                    if(visibleNativeActions.isNotEmpty()){
+                        item{Text("App actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=10.dp))}
+                        items(visibleNativeActions.size){i->
+                            val shortcut=visibleNativeActions[i]
+                            TextButton(onClick={
+                                if(a!=null&&shortcut.pkg==packageOf(a.key)&&!appLocked(a.key)&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
+                                    runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());close()}.onFailure{toast("Shortcut unavailable")}
+                                }else toast("Shortcut unavailable")
+                            },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
                         }
                     }
                     groups.forEach{(section,actions)->
