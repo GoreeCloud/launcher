@@ -149,7 +149,7 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
             Text(if(rememberKey)"Save and enable AI" else "Enable for this session")
         }
         if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy&&!checking,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
-        Text("Saving does not send a request. Checking the key contacts OpenRouter. Each AI question requires separate approval.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask AI is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
 @Composable

@@ -1504,7 +1504,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.2 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.3 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1769,6 +1769,7 @@ class HomeActivity : ComponentActivity() {
         var aiConsent by remember{mutableStateOf<String?>(null)}
         val aiScope=rememberCoroutineScope()
         var expandedAnswer by remember{mutableStateOf(false)}
+        var initialSearchFocus by remember{mutableStateOf(true)}
         fun requestAnswer(question:String,useWeb:Boolean){
             if(aiBusy||!aiEnabled||question.isBlank())return
             val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
@@ -1776,6 +1777,7 @@ class HomeActivity : ComponentActivity() {
             aiScope.launch{
                 val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
                 aiBusy=false
+                if(query!=question||aiAnswerQuery!=question)return@launch
                 result.onSuccess{answer->
                     aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
                     aiSources=answer.sources
@@ -1807,19 +1809,19 @@ class HomeActivity : ComponentActivity() {
                     Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
                         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
                                 placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
+                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
                     }
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
-                        focus.requestFocus();keyboard?.show()
+                        if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
                     }
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -1886,11 +1888,11 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
                                 if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
                                 if(aiEnabled){
                                     FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
-                                    OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("Ask with web")}
+                                    OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("AI + web")}
                                 }
                             }
                         }
@@ -1976,7 +1978,14 @@ class HomeActivity : ComponentActivity() {
             }
         }
         aiConsent?.let{question->
-            AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask OpenRouter with web search?" else "Send question to OpenRouter?")},text={Text("Only your typed question will be sent over HTTPS. No local catalog, PIN, files or history. "+if(aiWebRequested)"Web search may send derived queries to external search engines and incur additional charges." else "External processing may cost money.")},
+            AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask with web?" else "Send to OpenRouter?")},text={
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Surface(shape=RoundedCornerShape(12.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
+                        Text(question,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(if(aiWebRequested)"Your question and derived web queries may be processed externally. Charges may apply." else "Only this question is sent. Charges may apply.",style=MaterialTheme.typography.bodySmall)
+                }
+            },
                 confirmButton={TextButton(onClick={requestAnswer(question,aiWebRequested)}){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
         }
     }
