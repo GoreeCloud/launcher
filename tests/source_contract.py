@@ -221,6 +221,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SearchDiscovery.suggestionLimit",search)
         self.assertIn("imePadding()",search)
         self.assertIn("HorizontalDivider(color=scheme.outlineVariant)",search)
+        self.assertIn("weight(1f,fill=immersive)",search)
+        self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
+        self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
         self.assertIn('if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
