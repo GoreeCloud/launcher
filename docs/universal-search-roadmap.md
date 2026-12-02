@@ -23,3 +23,6 @@ Founder reference: floating rounded home-only swipe-down panel, compact search f
 
 ## Founder direction: OpenRouter and native search v0.18.0
 OpenRouter supersedes the earlier GoreeCloud AI provider route. Default-enabled local sources are individually configurable; contacts require Android consent and shortcuts require native host access. Browser search is explicit, not automatic. Native shortcut search and app-menu actions exclude hidden/locked packages and are current-profile only. No Sesame/Branch or automatic third-party query transfer.
+
+## OpenRouter persistence and web answers v0.18.1
+Optional encrypted device-local credentials, explicit current-key budget lookup, Auto/custom model ID, separate Ask AI and Ask with web consent. Web search uses documented server tool, max_results 3 and step-count stop condition; show only validated HTTPS citation annotations. Do not call provider for synthetic tests. Key limits are administered in OpenRouter; local app displays returned usage and remaining limit, not a hard local spending guarantee.

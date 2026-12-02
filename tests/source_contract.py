@@ -272,6 +272,22 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("NativeSearchSources.webUri(query)",activity)
         self.assertNotIn("SearchAi.ask",native)
         self.assertNotIn("SharedPreferences",native)
+    def test_openrouter_encrypted_storage_and_explicit_web(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        vault=(base/"OpenRouterVault.kt").read_text()
+        ai=(base/"SearchAi.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        for part in ("AndroidKeyStore","AES/GCM/NoPadding","setRandomizedEncryptionRequired(true)","encrypted_config"):
+            self.assertIn(part,vault)
+        self.assertIn('openRouterVault.save(config)',activity)
+        self.assertIn('openRouterVault.clear()',activity)
+        self.assertIn('if(web){',ai)
+        self.assertIn('openrouter:web_search',ai)
+        self.assertIn('step_count_is',ai)
+        self.assertIn('url_citation',ai)
+        self.assertIn('SearchAi.safeSource(source.url)',activity)
+        self.assertIn('https://openrouter.ai/api/v1/key',ai)
+        self.assertNotIn("openrouter_vault",(base/"LayoutBackup.kt").read_text())
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

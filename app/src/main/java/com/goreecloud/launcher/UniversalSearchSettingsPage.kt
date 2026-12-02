@@ -3,6 +3,7 @@ package com.goreecloud.launcher
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
@@ -18,6 +19,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** General settings never receive credentials. The independent secure editor owns secret input. */
 @Composable
@@ -63,7 +68,7 @@ internal fun UniversalSearchSettingsPage(
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!busy,onClick=onConfigure).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     Text("Configure AI Support",style=MaterialTheme.typography.titleSmall)
-                    Text(if(aiEnabled)"Enabled for this session" else "Disabled",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                    Text(if(aiEnabled)"Configured" else "Disabled",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                 }
                 Text("›",style=MaterialTheme.typography.titleLarge,color=scheme.primary)
             }
@@ -98,27 +103,51 @@ private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()-
     }
 }
 @Composable
-internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,onBack:()->Unit,
-    onEnable:(SearchAi.Config)->Unit,onDisable:()->Unit){
+internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,remembered:Boolean,onBack:()->Unit,
+    onEnable:(SearchAi.Config,Boolean)->Unit,onDisable:()->Unit){
     val scheme=MaterialTheme.colorScheme
     var model by remember(config){mutableStateOf(config?.model?:SearchAi.DEFAULT_MODEL)}
     var token by remember(config){mutableStateOf(config?.token.orEmpty())}
+    var rememberKey by remember(config){mutableStateOf(if(config==null)true else remembered)}
+    var budget by remember(config){mutableStateOf<SearchAi.Budget?>(null)}
+    var checking by remember{mutableStateOf(false)}
+    var checkError by remember{mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
     val valid=SearchAi.valid(SearchAi.Config(model.trim(),token.trim()))
     SearchSettingsScaffold("AI Support configuration",onBack){
         Text("OpenRouter",style=MaterialTheme.typography.titleMedium,color=scheme.primary)
-        Text(if(config!=null)"Enabled for this search session" else "Disabled",style=MaterialTheme.typography.labelLarge)
-        Text("Only explicitly approved questions are sent. Your API key stays in memory for this search session.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        OutlinedTextField(model,{model=it.take(128)},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true,enabled=!busy)
-        OutlinedTextField(token,{token=it.take(4096)},Modifier.fillMaxWidth(),
+        Text(if(config!=null)"Configured" else "Disabled",style=MaterialTheme.typography.labelLarge)
+        Text("Only explicitly approved questions are sent. Save your key encrypted on this device or use it for one search session.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        OutlinedTextField(model,{model=it.take(128);budget=null;checkError=false},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true,enabled=!busy&&!checking)
+        OutlinedTextField(token,{token=it.take(4096);budget=null;checkError=false},Modifier.fillMaxWidth(),
             label={Text("OpenRouter API key")},
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
-            singleLine=true,enabled=!busy)
-        Text("External processing may incur charges. Data-collection-denied routing is requested.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        Button(onClick={onEnable(SearchAi.Config(model.trim(),token.trim()))},enabled=valid&&!busy,modifier=Modifier.fillMaxWidth()){
-            Text(if(config==null)"Enable AI for this session" else "Apply AI configuration")
+            singleLine=true,enabled=!busy&&!checking)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            listOf("Auto" to SearchAi.DEFAULT_MODEL,"Custom" to "").forEach{(label,id)->
+                AssistChip(onClick={model=id},label={Text(label)},enabled=!busy&&!checking)
+            }
         }
-        if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
-        Text("Configuring a provider does not send a request. Each question requires separate approval.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        SearchSettingToggle("Remember API key","Encrypted on this device only",rememberKey){if(!checking&&!busy)rememberKey=it}
+        OutlinedButton(onClick={
+            val candidate=SearchAi.Config(model.trim(),token.trim())
+            checking=true;checkError=false;budget=null
+            scope.launch{
+                val result=withContext(Dispatchers.IO){runCatching{SearchAi.budget(candidate)}}
+                checking=false;result.onSuccess{budget=it}.onFailure{checkError=true}
+            }
+        },enabled=valid&&!busy&&!checking,modifier=Modifier.fillMaxWidth()){Text(if(checking)"Checking…" else "Check key and budget")}
+        if(checkError)Text("Key check failed. Verify your key and connection.",color=scheme.error)
+        budget?.let{b->
+            fun dollars(value:Double?)=value?.let{String.format(Locale.US,"$%.2f",it)}?:"Not set"
+            Text("Key usage: "+dollars(b.used)+" · remaining: "+dollars(b.remaining)+" · limit: "+dollars(b.limit),style=MaterialTheme.typography.bodyMedium)
+        }
+        Text("Set hard spending limits in OpenRouter. Requests may incur charges. Data-collection-denied routing is requested.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Button(onClick={onEnable(SearchAi.Config(model.trim(),token.trim()),rememberKey)},enabled=valid&&!busy&&!checking,modifier=Modifier.fillMaxWidth()){
+            Text(if(rememberKey)"Save and enable AI" else "Enable for this session")
+        }
+        if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy&&!checking,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
+        Text("Saving does not send a request. Checking the key contacts OpenRouter. Each AI question requires separate approval.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
 @Composable

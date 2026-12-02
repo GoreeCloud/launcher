@@ -129,7 +129,9 @@ result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 footer=bounds(wait_for("AI Support"))
 assert footer[1]>=result[3],"Search footer overlaps result"
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
-assert footer[1]-result[3]<=int(40*density),"Unnecessary blank space before AI footer"
+web_row=bounds(wait_for("Search web"))
+assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search web overlaps results or footer"
+assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("Clear search","content-desc")
 print("PASS compact search tabs, private-history default and standard profile badge",flush=True)
 touch("text",shlex.quote("2+3*4"))
@@ -496,6 +498,8 @@ wait_for("AI Support configuration")
 assert_secure_window(True)
 settings_item("OpenRouter",click=False)
 settings_item("OpenRouter API key",click=False)
+settings_item("Remember API key",click=False,key="content-desc")
+settings_item("Check key and budget",click=False)
 tap("Back")
 wait_for("Universal Search Settings")
 assert_secure_window(False)

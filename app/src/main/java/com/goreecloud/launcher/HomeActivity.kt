@@ -182,6 +182,7 @@ class HomeActivity : ComponentActivity() {
     }
     private fun cancelCapturedDrag(){touchTarget=null;dragCaptured=false;dragHooks?.cancel()}
     private val pinStore by lazy{AppPinStore(this)}
+    private val openRouterVault by lazy{OpenRouterVault(this)}
     private data class PinRequest(val key:String,val mode:String)
     private var pinRequest by mutableStateOf<PinRequest?>(null)
     private val manager by lazy { AppWidgetManager.getInstance(this) }
@@ -1503,7 +1504,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.0 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.1 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1749,12 +1750,21 @@ class HomeActivity : ComponentActivity() {
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
         val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
         var activeMode by remember{mutableStateOf(mode)}
-        var aiEnabled by remember{mutableStateOf(false)}
+        val savedAi=remember{openRouterVault.load()}
+        var aiRemembered by remember{mutableStateOf(savedAi!=null)}
+        var aiEnabled by remember{mutableStateOf(savedAi!=null)}
         var searchSettings by remember{mutableStateOf(false)}
         var aiCredentialSettings by remember{mutableStateOf(false)}
-        var aiModel by remember{mutableStateOf(SearchAi.DEFAULT_MODEL)}
-        var aiToken by remember{mutableStateOf("")}
+        var aiModel by remember{mutableStateOf(savedAi?.model?:SearchAi.DEFAULT_MODEL)}
+        var aiToken by remember{mutableStateOf(savedAi?.token.orEmpty())}
         var aiAnswer by remember{mutableStateOf("")}
+        var aiAnswerQuery by remember{mutableStateOf("")}
+        var aiSources by remember{mutableStateOf(emptyList<SearchAi.Source>())}
+        var aiWebRequested by remember{mutableStateOf(false)}
+        fun disableAi(){
+            if(!openRouterVault.clear()){toast("Could not clear stored credentials; retry");return}
+            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiSources=emptyList()
+        }
         var aiBusy by remember{mutableStateOf(false)}
         var aiConsent by remember{mutableStateOf<String?>(null)}
         val aiScope=rememberCoroutineScope()
@@ -1860,11 +1870,24 @@ class HomeActivity : ComponentActivity() {
                         }
                         if(aiEnabled)item{
                             run {
-                                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Button(enabled=query.isNotBlank()&&!aiBusy,onClick={aiConsent=query;keyboard?.hide()}){Text(if(aiBusy)"Working…" else "Ask AI")}
-                                    TextButton(enabled=!aiBusy,onClick={aiEnabled=false;aiToken="";aiAnswer=""}){Text("Disable")}
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Button(enabled=query.isNotBlank()&&!aiBusy,onClick={aiWebRequested=false;aiConsent=query;keyboard?.hide()}){Text(if(aiBusy)"Working…" else "Ask AI")}
+                                    OutlinedButton(enabled=query.isNotBlank()&&!aiBusy,onClick={aiWebRequested=true;aiConsent=query;keyboard?.hide()}){Text("Ask with web")}
                                 }
-                                if(aiAnswer.isNotBlank())Text(aiAnswer,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.padding(vertical=8.dp))
+                                if(aiAnswer.isNotBlank()&&aiAnswerQuery==query){
+                                    Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
+                                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                            Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                            Text(aiAnswer,style=MaterialTheme.typography.bodyMedium)
+                                            if(aiSources.isNotEmpty())Text("Sources",style=MaterialTheme.typography.labelMedium)
+                                            aiSources.forEachIndexed{index,source->
+                                                TextButton(onClick={
+                                                    if(SearchAi.safeSource(source.url))runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source.url)))}.onFailure{toast("Browser unavailable")}
+                                                },modifier=Modifier.fillMaxWidth()){Text("${index+1}. ${source.title}",modifier=Modifier.fillMaxWidth(),maxLines=2,overflow=TextOverflow.Ellipsis)}
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1903,23 +1926,31 @@ class HomeActivity : ComponentActivity() {
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
                 SearchAiCredentialsPage(
                     if(aiEnabled)SearchAi.Config(aiModel,aiToken) else null,
-                    aiBusy,
+                    aiBusy,aiRemembered,
                     onBack={keyboard?.hide();aiCredentialSettings=false},
-                    onEnable={config->
-                        aiModel=config.model;aiToken=config.token
-                        aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
+                    onEnable={config,rememberKey->
+                        val ok=if(rememberKey)openRouterVault.save(config) else openRouterVault.clear()
+                        if(ok){
+                            aiModel=config.model;aiToken=config.token;aiRemembered=rememberKey
+                            aiEnabled=true;aiAnswer="";aiSources=emptyList();aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
+                        }else toast("Secure credential storage unavailable; no configuration applied")
                     },
-                    onDisable={aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiConsent=null})
+                    onDisable={disableAi();aiConsent=null})
             }
         }
         aiConsent?.let{question->
-            AlertDialog(onDismissRequest={aiConsent=null},title={Text("Send question to OpenRouter?")},text={Text("Only the text you enter will be sent over HTTPS. No contact catalog, installed app list, PIN, files or search history. External processing may cost money.")},
+            AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask OpenRouter with web search?" else "Send question to OpenRouter?")},text={Text("Only your typed question will be sent over HTTPS. No local catalog, PIN, files or history. "+if(aiWebRequested)"Web search may send derived queries to external search engines and incur additional charges." else "External processing may cost money.")},
                 confirmButton={TextButton(onClick={
                     val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
-                    aiConsent=null;aiBusy=true;aiAnswer=""
+                    val useWeb=aiWebRequested
+                    aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiAnswerQuery=question
                     aiScope.launch{
-                        val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true)}}
-                        aiBusy=false;aiAnswer=result.getOrElse{"AI request failed. Verify the endpoint, model, credentials and provider availability."}
+                        val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
+                        aiBusy=false
+                        result.onSuccess{answer->
+                            aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
+                            aiSources=answer.sources
+                        }.onFailure{aiAnswer="AI request failed. Check your OpenRouter key, model, credit limit and connection."}
                     }
                 }){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
         }
