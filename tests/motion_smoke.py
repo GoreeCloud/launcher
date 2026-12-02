@@ -104,6 +104,13 @@ query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert footer[1]>query_box[3],"Search footer overlaps the query"
 touch("text","AAA")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
+# One result should not leave a full-height empty panel. Compare the
+# footer's gap from the result, not the absolute screen position.
+result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
+footer=bounds(wait_for("Optional AI"))
+assert footer[1]>=result[3],"Search footer overlaps result"
+density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+assert footer[1]-result[3]<=int(40*density),"Unnecessary blank space before AI footer"
 tap("Clear search","content-desc")
 print("PASS compact search tabs, private-history default and standard profile badge",flush=True)
 touch("text",shlex.quote("2+3*4"))
