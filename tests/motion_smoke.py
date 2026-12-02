@@ -40,6 +40,24 @@ def wait_for(label,key="text",timeout=25,all_packages=False):
         time.sleep(.35)
     print("Visible launcher labels:",[(n.get("text"),n.get("content-desc"),n.get("long-clickable")) for n in tree() if n.get("text") or n.get("content-desc")][:40],flush=True)
     raise AssertionError("Missing "+label)
+def assert_secure_window(expected):
+    dump=run("shell","dumpsys","window","windows")
+    focus=re.search(r"mCurrentFocus=Window\{([0-9a-f]+)\b",dump)
+    if not focus:
+        dump=run("shell","dumpsys","window")
+        focus=re.search(r"mCurrentFocus=Window\{([0-9a-f]+)\b",dump)
+    assert focus,"No focused window"
+    blocks=re.split(r"(?m)^\s*Window #\d+ ",dump)
+    block=next((b for b in blocks[1:] if b.startswith("Window{"+focus.group(1)+" ")),None)
+    assert block and PKG in block,"Expected focused launcher window"
+    attrs=re.search(r"(?ms)mAttrs=\{(.*?)(?:\n\s*m[A-Z]|\n\s*})",block)
+    assert attrs,"No focused window attributes"
+    flags=re.search(r"(?m)\bfl=([^\n]+)",attrs.group(1))
+    assert flags,"No focused window flags"
+    raw=flags.group(1).strip()
+    secure=bool(re.search(r"\bSECURE\b",raw))
+    if re.fullmatch(r"0x[0-9a-fA-F]+",raw):secure=bool(int(raw,16)&0x2000)
+    assert secure==expected,"Focused window screenshot policy mismatch"
 def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     assert x2>x1 and y2>y1
@@ -439,10 +457,15 @@ print("PASS configured swipeable dock pages",flush=True)
 swipe_workspace("down")
 touch("text","zzqa-no-app-98765")
 wait_for("AI Support")
-wait_for("Enable")
+tap("Enable")
+wait_for("Universal Search Settings")
+assert_secure_window(False)
+tap("Back")
+wait_for("No matching results")
 tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
 wait_for("Search options")
+assert_secure_window(False)
 tap("Calculator","content-desc")
 tap("Device actions","content-desc")
 def search_option(key,expected):
@@ -470,12 +493,14 @@ search_option("search_calculator_enabled","true")
 search_option("search_actions_enabled","true")
 settings_item("Configure AI Support")
 wait_for("AI Support configuration")
+assert_secure_window(True)
 settings_item("AI provider",click=False)
 settings_item("GoreeCloud AI",click=False)
 settings_item("OpenRouter")
 settings_item("OpenRouter API key",click=False)
 tap("Back")
 wait_for("Universal Search Settings")
+assert_secure_window(False)
 tap("Back")
 wait_for("Wi-Fi settings")
 wait_for("Enable")
@@ -556,6 +581,9 @@ run("shell","pm","grant",fixture,"android.permission.POST_NOTIFICATIONS")
 open_settings()
 settings_item("Show notification badges")
 tap("Count")
+wait_for("Enable notification access")
+wait_for("Open App info")
+tap("Open notification access")
 # Android may open the notification access screen. Grant only in disposable QA.
 try:
     run("shell","cmd","notification","allow_listener",listener)

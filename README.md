@@ -99,3 +99,5 @@ Physical phone, actual widget provider consent/configuration and cancellation, g
 - Optional folder-drop preview in Gestures & interaction: deliberate center hover for 550 ms over another app or existing home folder; ordinary placement remains the default. Runtime qualification pending.
 
 Universal Search v0.17.1 development preview: compact header and single-line AI Support footer. Ordinary search settings allow screenshots; the separate AI credential editor and app PIN dialog remain screenshot-protected. AI remains off by default and requires per-question approval.
+
+Universal Search v0.17.2 development preview: independent screenshot-enabled general settings window, compact grouped controls, separate protected AI credential editor. Both search settings and AI Support footer lead to general settings. Notification badge setup includes Android restricted-setting guidance and App info access; actual access remains user-granted through Android.

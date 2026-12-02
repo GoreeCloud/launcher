@@ -638,14 +638,14 @@ class HomeActivity : ComponentActivity() {
         badgeStyle()==BadgeStyle.DOT->"Dot · active notifications only"
         else->"Count · active notifications only"
     }
-    private fun setBadgeStyle(style:BadgeStyle){
+    private fun setBadgeStyle(style:BadgeStyle):Boolean{
         val enabled=style!=BadgeStyle.OFF
         if(!prefs.edit().putString(BadgeStyle.KEY,style.stored).putBoolean(NotificationBadges.ENABLED,enabled).commit()){
-            toast("Could not save badge setting");return
+            toast("Could not save badge setting");return false
         }
         revision++
         NotificationBadges.refreshBinding(this,enabled)
-        if(enabled&&!NotificationBadges.granted(this))openNotificationAccess()
+        return true
     }
     private fun openNotificationAccess(){
         runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
@@ -1122,7 +1122,7 @@ class HomeActivity : ComponentActivity() {
                             SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Folder drops (preview)",if(folderDrops)"On · hold over icon to group" else "Off · preserve ordinary icon movement"){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
                             SettingGroup("Notification badges",listOf(
                                 item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
-                                item("Android notification access","Manage or revoke system access"){openNotificationAccess()})),
+                                item("Android notification access",if(NotificationBadges.granted(this))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this))openNotificationAccess() else dialog="notificationAccessHelp"})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -1480,11 +1480,19 @@ class HomeActivity : ComponentActivity() {
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
                 "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
                 "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
+                "notificationAccessHelp" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Enable notification access")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text("Android must approve access before badges can appear. GoreeCloud keeps only active notification counts in memory.")
+                    if(Build.VERSION.SDK_INT>=33){
+                        Text("Switch disabled or controlled by restricted settings?",style=MaterialTheme.typography.titleSmall)
+                        Text("Open App info, use the three-dot menu to allow restricted settings for GoreeCloud Launcher if you trust it, then return here and open notification access. Android may require authentication. Menu availability varies by device.")
+                        OutlinedButton(onClick={runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}.onFailure{toast("Open Android Settings → Apps → GoreeCloud Launcher")}},modifier=Modifier.fillMaxWidth()){Text("Open App info")}
+                    }
+                }},confirmButton={TextButton(onClick={dialog="";openNotificationAccess()}){Text("Open notification access")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
                     BadgeStyle.entries.forEach{style->
                         val chosen=badgeStyle()==style
-                        Row(Modifier.fillMaxWidth().clickable{setBadgeStyle(style);dialog=""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().clickable{if(setBadgeStyle(style))dialog=if(style!=BadgeStyle.OFF&&!NotificationBadges.granted(this))"notificationAccessHelp" else ""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
                             RadioButton(selected=chosen,onClick=null)
                             Spacer(Modifier.width(8.dp))
                             Text(style.stored.replaceFirstChar{it.uppercase()})
@@ -1494,7 +1502,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.17.0 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.17.2 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1720,19 +1728,9 @@ class HomeActivity : ComponentActivity() {
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        Dialog(onDismissRequest={if(searchSettings){keyboard?.hide();searchSettings=false}else dismiss()},
-            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive&&!searchSettings)){
-            if(searchSettings){
-                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
-                    null,
-                    aiBusy,credentialsOnly=false,onConfigure={aiCredentialSettings=true},
-                    onBack={keyboard?.hide();searchSettings=false},
-                    onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
-                    onHistory={value->if(setSearchHistory(value))historyEnabled=value},
-                    onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
-                    onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")},
-                    onEnable={},onDisable={})
-            }else Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
+        if(!searchSettings)Dialog(onDismissRequest=dismiss,
+            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
+            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
                     interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
                 val panel=if(immersive)Modifier.fillMaxSize() else Modifier.widthIn(max=560.dp).fillMaxWidth(.94f)
@@ -1815,21 +1813,33 @@ class HomeActivity : ComponentActivity() {
                     HorizontalDivider(color=scheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
                         Text("AI Support",modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        TextButton(onClick={searchSettings=true;aiCredentialSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
+                        TextButton(onClick={searchSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
                     }
                 }
             }
         }
     }
+        if(searchSettings&&!aiCredentialSettings){
+            Dialog(onDismissRequest={keyboard?.hide();searchSettings=false},
+                properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
+                    securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
+                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
+                    aiEnabled,aiBusy,onConfigure={aiCredentialSettings=true},
+                    onBack={keyboard?.hide();searchSettings=false},
+                    onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
+                    onHistory={value->if(setSearchHistory(value))historyEnabled=value},
+                    onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
+                    onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")})
+            }
+        }
         if(searchSettings&&aiCredentialSettings){
             Dialog(onDismissRequest={keyboard?.hide();aiCredentialSettings=false},
                 properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
+                SearchAiCredentialsPage(
                     if(aiEnabled)SearchAi.Config(aiProvider,aiEndpoint,aiModel,aiToken) else null,
-                    aiBusy,credentialsOnly=true,onConfigure={},
+                    aiBusy,
                     onBack={keyboard?.hide();aiCredentialSettings=false},
-                    onMode={},onHistory={},onCalculator={},onActions={},
                     onEnable={config->
                         aiProvider=config.provider;aiEndpoint=config.endpoint;aiModel=config.model;aiToken=config.token
                         aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
