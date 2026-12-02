@@ -225,6 +225,23 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
         self.assertIn('if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
+    def test_dedicated_search_settings_and_session_credentials(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        page=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn('GlyphButton("Universal Search Settings","settings")',activity)
+        self.assertIn('if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertIn('UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled',activity)
+        self.assertIn('if(calculatorEnabled)UniversalSearch.calculate(query) else null',activity)
+        self.assertIn('if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()',activity)
+        self.assertIn('if(setSearchHistory(value))historyEnabled=value',activity)
+        self.assertIn('PasswordVisualTransformation()',page)
+        self.assertIn('KeyboardType.Password',page)
+        self.assertIn('toggleable(value=checked,role=Role.Switch',page)
+        self.assertIn('SearchAi.endpoint(provider,endpoint)!=null',page)
+        self.assertNotIn('rememberSaveable',page)
+        self.assertNotIn('SharedPreferences',page)
+        self.assertNotIn('SearchAi.ask(',page)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

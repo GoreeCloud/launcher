@@ -1494,7 +1494,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.7 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.17.0 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1699,10 +1699,13 @@ class HomeActivity : ComponentActivity() {
             keys.mapNotNull{byKey[it]}
         }
         val searchIconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
-        val calculation=remember(query){UniversalSearch.calculate(query)}
-        val actions=remember(query){UniversalSearch.matchingActions(query)}
+        var calculatorEnabled by remember{mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
+        var actionsEnabled by remember{mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
+        val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
+        val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
+        var activeMode by remember{mutableStateOf(mode)}
         var aiEnabled by remember{mutableStateOf(false)}
-        var aiConfig by remember{mutableStateOf(false)}
+        var searchSettings by remember{mutableStateOf(false)}
         var aiProvider by remember{mutableStateOf(SearchAi.GOREECLOUD)}
         var aiEndpoint by remember{mutableStateOf("")}
         var aiModel by remember{mutableStateOf("")}
@@ -1711,13 +1714,29 @@ class HomeActivity : ComponentActivity() {
         var aiBusy by remember{mutableStateOf(false)}
         var aiConsent by remember{mutableStateOf<String?>(null)}
         val aiScope=rememberCoroutineScope()
-        val immersive=mode=="immersive"
-        val pullDown=mode==SearchPresentation.PULL_DOWN
+        val immersive=activeMode=="immersive"
+        val pullDown=activeMode==SearchPresentation.PULL_DOWN
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
-            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
+        Dialog(onDismissRequest={if(searchSettings){keyboard?.hide();searchSettings=false}else dismiss()},
+            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive&&!searchSettings,
+                securePolicy=if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit)){
+            if(searchSettings){
+                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
+                    if(aiEnabled)SearchAi.Config(aiProvider,aiEndpoint,aiModel,aiToken) else null,
+                    aiBusy,
+                    onBack={keyboard?.hide();searchSettings=false},
+                    onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
+                    onHistory={value->if(setSearchHistory(value))historyEnabled=value},
+                    onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
+                    onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")},
+                    onEnable={config->
+                        aiProvider=config.provider;aiEndpoint=config.endpoint;aiModel=config.model;aiToken=config.token
+                        aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();searchSettings=false
+                    },
+                    onDisable={aiEnabled=false;aiToken="";aiEndpoint="";aiModel="";aiAnswer="";aiConsent=null})
+            }else Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
                     interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
                 val panel=if(immersive)Modifier.fillMaxSize() else Modifier.widthIn(max=560.dp).fillMaxWidth(.94f)
@@ -1727,7 +1746,7 @@ class HomeActivity : ComponentActivity() {
                 Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
-                        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
                             TextField(query,{query=it.take(UniversalSearch.MAX_QUERY)},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
                                 placeholder={Text("Search apps and actions",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
@@ -1735,6 +1754,7 @@ class HomeActivity : ComponentActivity() {
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
                             if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
+                            GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
                     }
@@ -1807,31 +1827,12 @@ class HomeActivity : ComponentActivity() {
                             Text("Optional AI",style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                             Text(if(aiEnabled)aiProvider else "Off · local search only",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
-                        TextButton(enabled=!aiBusy,onClick={aiConfig=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
+                        TextButton(onClick={searchSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
                     }
                 }
             }
         }
     }
-        if(aiConfig)Dialog(onDismissRequest={aiConfig=false;aiEnabled=false;aiToken="";aiAnswer=""}){
-            val secure=androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
-            SideEffect{secure?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)}
-            Surface(shape=RoundedCornerShape(24.dp),color=scheme.surface){
-                Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text("Optional AI provider",style=MaterialTheme.typography.titleLarge)
-                    Text("AI is disabled by default. Only a deliberately approved question is sent. Credentials are held in memory for this search session.")
-                    Row{listOf(SearchAi.GOREECLOUD,SearchAi.OPENROUTER).forEach{provider->FilterChip(selected=aiProvider==provider,onClick={aiProvider=provider;aiToken="";aiModel="";aiAnswer="";aiEnabled=false},label={Text(provider)})}}
-                    if(aiProvider==SearchAi.GOREECLOUD)OutlinedTextField(aiEndpoint,{aiEndpoint=it.take(300)},label={Text("HTTPS server URL")},singleLine=true)
-                    OutlinedTextField(aiModel,{aiModel=it.take(128)},label={Text("Model ID")},singleLine=true)
-                    OutlinedTextField(aiToken,{aiToken=it.take(4096)},label={Text(if(aiProvider==SearchAi.OPENROUTER)"OpenRouter API key" else "GoreeCloud API token")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
-                    Text(if(aiProvider==SearchAi.GOREECLOUD)"Uses the server's local Ollama route with cloud processing disabled. Requires a deployed compatible API." else "External provider; usage may incur charges. Data-collection-denied routing requested.")
-                    Row(horizontalArrangement=Arrangement.End,modifier=Modifier.fillMaxWidth()){
-                        TextButton(onClick={aiConfig=false;aiEnabled=false;aiToken="";aiAnswer=""}){Text("Cancel")}
-                        Button(enabled=SearchAi.endpoint(aiProvider,aiEndpoint)!=null&&aiModel.isNotBlank()&&aiToken.isNotBlank(),onClick={aiEnabled=true;aiConfig=false}){Text("Enable")}
-                    }
-                }
-            }
-        }
         aiConsent?.let{question->
             AlertDialog(onDismissRequest={aiConsent=null},title={Text("Send question to $aiProvider?")},text={Text("Only this question will be sent over HTTPS. No installed app list, PIN, files or search history. "+if(aiProvider==SearchAi.OPENROUTER)"External processing may cost money." else "The server must be configured and reachable.")},
                 confirmButton={TextButton(onClick={
