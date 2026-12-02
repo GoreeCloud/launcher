@@ -29,7 +29,7 @@ private val optionsSaver=Saver<SetupOptions,ArrayList<Any>>(
     restore={SetupOptions.from(it.chunked(2).associate{entry->entry[0] as String to entry[1]})})
 private val steps=listOf("Welcome","Home layout","App selection","Appearance","App drawer","Gestures","Tips","Review")
 private fun modeLabel(mode:String)=when(mode){"frequent"->"Most used";"recent"->"Recently used";else->"Manual"}
-private fun gestureLabel(action:String)=when(action){"drawer"->"App drawer";"search"->"Universal Search";"edit"->"Home Editor";"settings"->"Launcher Settings";else->"No action"}
+private fun gestureLabel(action:String)=SetupOptions.gestureLabel(action)
 
 @Composable
 internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Boolean,onSkip:()->Unit,onFinish:(SetupOptions,Boolean,Boolean)->Unit){

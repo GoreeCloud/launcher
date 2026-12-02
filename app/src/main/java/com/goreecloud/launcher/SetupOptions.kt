@@ -22,7 +22,12 @@ internal data class SetupOptions(
     companion object {
         val shapes=listOf("original","rounded","circle","square")
         val sizes=listOf(40,48,56)
-        val gestures=listOf("drawer","search","edit","settings","none")
+        val gestures=listOf("drawer","search","edit","settings","device_settings","wallpapers","notification_access","none")
+        fun gestureLabel(action:String)=when(action){
+            "drawer"->"App drawer";"search"->"Universal Search";"edit"->"Home Editor";"settings"->"Launcher Settings"
+            "device_settings"->"Android settings";"wallpapers"->"Wallpapers";"notification_access"->"Notification access"
+            else->"No action"
+        }
         fun gesturesFor(setting:String)=if(setting=="swipe_down")gestures else gestures.filterNot{it=="search"}
         fun from(p:Map<String,*>):SetupOptions {
             fun i(key:String,default:Int)=p[key] as? Int?:default

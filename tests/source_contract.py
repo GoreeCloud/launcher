@@ -303,6 +303,14 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('buildAnnotatedString',formatter)
         self.assertIn('FontFamily.Monospace',formatter)
         self.assertNotIn('WebView',formatter)
+    def test_search_order_and_native_gesture_actions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("SearchOrder.sections(resultOrder)",activity)
+        self.assertIn('putString("search_result_order",SearchOrder.sanitize(v))',activity)
+        self.assertIn('"search_result_order" to SearchOrder.labels.keys',(base/"LayoutBackup.kt").read_text())
+        self.assertIn('"device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}',activity)
+        self.assertIn('"notification_access" -> openNotificationAccess()',activity)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())

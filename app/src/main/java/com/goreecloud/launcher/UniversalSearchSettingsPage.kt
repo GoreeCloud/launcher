@@ -29,6 +29,7 @@ import java.util.Locale
 internal fun UniversalSearchSettingsPage(
     mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
     apps:Boolean,contacts:Boolean,shortcuts:Boolean,web:Boolean,contactsGranted:Boolean,shortcutGranted:Boolean,
+    resultOrder:String,onResultOrder:(String)->Unit,
     directAi:Boolean,onDirectAi:(Boolean)->Unit,
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
@@ -49,6 +50,15 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
+        }
+        SearchSettingsGroup("Result order"){
+            SearchOrder.labels.forEach{(value,label)->
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(resultOrder==value,onClick={onResultOrder(value)},role=Role.RadioButton).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                    RadioButton(selected=resultOrder==value,onClick=null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(label,style=MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
         SearchSettingsGroup("Presentation"){
             SearchPresentation.modes.forEach{(value,label)->

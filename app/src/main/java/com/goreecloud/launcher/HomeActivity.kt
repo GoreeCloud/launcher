@@ -954,6 +954,9 @@ class HomeActivity : ComponentActivity() {
                     "drawer" -> drawer=true
                     "edit" -> openEditor()
                     "settings" -> dialog="settings"
+                    "device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}.onFailure{toast("Android settings unavailable")}
+                    "wallpapers" -> {wallpaperChoice=-1;wallpapersOpen=true}
+                    "notification_access" -> openNotificationAccess()
                 }
             }
             val up=prefs.getString("swipe_up","drawer").takeIf{it in SetupOptions.gesturesFor("swipe_up")}?: "drawer"
@@ -1470,7 +1473,7 @@ class HomeActivity : ComponentActivity() {
                 "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit { putString("drawer_sort",v) };revision++;dialog=""}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
-                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->(if(v=="search")"Universal Search" else v.replaceFirstChar{it.uppercase()}) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
+                "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->SetupOptions.gestureLabel(v) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
                 "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Frequent and Recent use optional local launch counts; accessible work profiles are searched separately; the catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (includes app names/identifiers)" to {dialog="";exportLayout()},
@@ -1504,7 +1507,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.3 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.19.0 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1750,6 +1753,7 @@ class HomeActivity : ComponentActivity() {
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
         val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
         var activeMode by remember{mutableStateOf(mode)}
+        var resultOrder by remember{mutableStateOf(SearchOrder.sanitize(prefs.getString("search_result_order",null)))}
         val savedAi=remember{openRouterVault.load()}
         var aiRemembered by remember{mutableStateOf(savedAi!=null)}
         var aiEnabled by remember{mutableStateOf(savedAi!=null)}
@@ -1841,7 +1845,7 @@ class HomeActivity : ComponentActivity() {
                     // Cap suggestions by actual responsive column count, never typed matches.
                     val displayed=if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
                     LazyColumn(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
+
                         if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                         else if(appsLoadFailed)item{TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}}
                         if(appsEnabled&&query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
@@ -1854,55 +1858,70 @@ class HomeActivity : ComponentActivity() {
                         if(!(aiAnswer.isNotBlank()&&aiAnswerQuery==query)&&displayed.isEmpty()&&contacts.isEmpty()&&shortcuts.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
-                        if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                                displayed.drop(row*gridColumns).take(gridColumns).forEach{entry->
-                                    key(entry.entry.key){
-                                        SearchResultTile(entry,searchIconSize,Modifier.weight(1f),visible.count{it.entry.component==entry.entry.component}>1){
-                                            keyboard?.hide();onLaunch(entry.entry.key)
+                        for(section in SearchOrder.sections(resultOrder))when(section){
+                            "apps"->{
+                                if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                                        displayed.drop(row*gridColumns).take(gridColumns).forEach{entry->
+                                            key(entry.entry.key){
+                                                SearchResultTile(entry,searchIconSize,Modifier.weight(1f),visible.count{it.entry.component==entry.entry.component}>1){
+                                                    keyboard?.hide();onLaunch(entry.entry.key)
+                                                }
+                                            }
+                                        }
+                                        repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
+                                    }
+                                }
+                            }
+                            "contacts"->{
+                                if(query.isNotBlank()&&contacts.isNotEmpty())item{
+                                    Text("Contacts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                    contacts.forEach{contact->
+                                        TextButton(onClick={
+                                            if(NativeSearchSources.contactsGranted(this@HomeActivity)){
+                                                runCatching{startActivity(Intent(Intent.ACTION_VIEW,contact.uri));dismiss()}.onFailure{toast("Contact viewer unavailable")}
+                                            }
+                                        },modifier=Modifier.fillMaxWidth()){Text(contact.name,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                                    }
+                                }
+                            }
+                            "shortcuts"->{
+                                if(query.isNotBlank()&&shortcuts.isNotEmpty())item{
+                                    Text("App shortcuts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                    shortcuts.forEach{shortcut->
+                                        TextButton(onClick={
+                                            val stillAllowed=apps.any{packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
+                                            if(stillAllowed&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
+                                                runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());dismiss()}.onFailure{toast("Shortcut unavailable")}
+                                            }else toast("Shortcut unavailable")
+                                        },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                                    }
+                                }
+                            }
+                            "web"->{
+                                if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
+                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
+                                        if(aiEnabled){
+                                            FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
+                                            OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("AI + web")}
                                         }
                                     }
                                 }
-                                repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
                             }
-                        }
-                        if(query.isNotBlank()&&contacts.isNotEmpty())item{
-                            Text("Contacts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                            contacts.forEach{contact->
-                                TextButton(onClick={
-                                    if(NativeSearchSources.contactsGranted(this@HomeActivity)){
-                                        runCatching{startActivity(Intent(Intent.ACTION_VIEW,contact.uri));dismiss()}.onFailure{toast("Contact viewer unavailable")}
+                            "answer"->{
+                                if(aiEnabled&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)item{
+                                    Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
+                                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                            Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                            Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyMedium,maxLines=6,overflow=TextOverflow.Ellipsis)
+                                            TextButton(onClick={expandedAnswer=true;keyboard?.hide()}){Text("Read full answer")}
+                                        }
                                     }
-                                },modifier=Modifier.fillMaxWidth()){Text(contact.name,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
-                            }
-                        }
-                        if(query.isNotBlank()&&shortcuts.isNotEmpty())item{
-                            Text("App shortcuts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                            shortcuts.forEach{shortcut->
-                                TextButton(onClick={
-                                    val stillAllowed=apps.any{packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
-                                    if(stillAllowed&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
-                                        runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());dismiss()}.onFailure{toast("Shortcut unavailable")}
-                                    }else toast("Shortcut unavailable")
-                                },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
-                            }
-                        }
-                        if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
-                            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
-                                if(aiEnabled){
-                                    FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
-                                    OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("AI + web")}
                                 }
                             }
-                        }
-                        if(aiEnabled&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)item{
-                            Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
-                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                                    Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyMedium,maxLines=6,overflow=TextOverflow.Ellipsis)
-                                    TextButton(onClick={expandedAnswer=true;keyboard?.hide()}){Text("Read full answer")}
-                                }
+                            "extras"->{
+                                if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
                             }
                         }
                     }
@@ -1922,6 +1941,7 @@ class HomeActivity : ComponentActivity() {
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
                     aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
+                    resultOrder=resultOrder,onResultOrder={v->if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){resultOrder=SearchOrder.sanitize(v);revision++}else toast("Could not save search setting")},
                     directAi=directAi,onDirectAi={v->saveSource("search_ai_direct",v){directAi=v}},
                     onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
                     onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},

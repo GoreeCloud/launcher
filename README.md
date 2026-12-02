@@ -109,3 +109,5 @@ Universal Search v0.18.1 preview: optional Android Keystore AES-GCM credential p
 0.18.2 preview: compact web/AI action row, no inactive AI buttons for blank queries, display-only Markdown, separate full answer reader and optional direct Ask AI consent setting (off by default; web always confirmed). Home Grid adaptive icon source pinned to GoreeCloud/brand-assets cfd54cc717b3e09293e971435a7b7a8ef8a36336 (PR #50), pending founder visual review.
 
 0.18.3 preview: wrapping search actions for narrow displays, explicit question preview in consent, no keyboard reopening on return from settings or full answer, discard responses to changed or cleared queries.
+
+0.19.0 preview: choose Balanced, Apps first, Contacts first or Web and AI first in Universal Search settings; order is local and portable in layout backup. Native blank-workspace gesture actions now include Android settings, Wallpapers and Notification access. Existing default gestures and home-only Universal Search remain unchanged.
