@@ -523,8 +523,19 @@ finally:
 
 # A separate synthetic folder test runs only after the original drag and badge checks.
 # Enable two otherwise-disabled fixture aliases so prior single-fixture tests are unchanged.
-for letter in ("B","C"):
-    run("shell","pm","enable",fixture+"/.Folder"+letter)
+def set_folder_fixtures(enabled):
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity",
+        "--es","folder_fixture","enable" if enabled else "disable")
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        available=run("shell","cmd","package","query-activities","--brief",
+            "-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",fixture)
+        found=[bool(re.search(r"com\.goreecloud\.launcher\.qa/(?:com\.goreecloud\.launcher\.qa)?\.Folder"+letter+r"\b",available)) for letter in ("B","C")]
+        if all(value==enabled for value in found):return
+        time.sleep(.4)
+    raise AssertionError("Synthetic folder aliases not in requested state")
+
+set_folder_fixtures(True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
@@ -537,7 +548,7 @@ def place_fixture_on_page2(label):
     wait_for("All apps")
     tap("Search apps","content-desc")
     wait_for("Search apps")
-    touch("text",shlex.quote(label))
+    touch("text",shlex.quote(label.replace(" ","%s")))
     n=wait_for(label,"content-desc")
     x,y=center(n)
     touch("swipe",x,y,x,y,800)
@@ -626,8 +637,9 @@ open_settings()
 settings_item("Folder drops (preview)")
 wait_for("Off · preserve ordinary icon movement")
 back_to_home()
-for letter in ("B","C"):
-    run("shell","pm","disable",fixture+"/.Folder"+letter)
+set_folder_fixtures(False)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
 print("PASS deliberate folder creation, addition, drag-out, menu extraction and sparse position preservation",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
