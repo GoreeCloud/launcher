@@ -58,7 +58,7 @@ Do not generate or rotate keys blindly. For a packaging check on the authorized
 build host (candidate versions are allowed; this is not release approval):
 
 ```sh
-gradle :app:testReleaseUnitTest :app:assembleRelease :app:lintRelease
+gradle :app:testDebugUnitTest :app:assembleRelease :app:lintRelease
 python3 tests/release_gate.py app/build/outputs/apk/release/app-release-unsigned.apk \
   --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
   --version-code EXPECTED_CODE --version-name EXPECTED_NAME
