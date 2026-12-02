@@ -148,7 +148,10 @@ settings_item("Local recovery copy")
 tap("Restore last recovery copy")
 find("Replace current layout?")
 tap("Restore")
-# A restore may keep settings open or return to home. Reopen explicitly after relaunch.
+# Restore saves a recovery copy asynchronously, then returns to home on success.
+# Do not stop the process until its actual completion transition is visible.
+find("Home workspace","content-desc",timeout=35)
+find("Page 1 of 2","content-desc")
 run("shell","am","force-stop",PKG)
 launch()
 find("Page 1 of 2","content-desc")
