@@ -230,15 +230,15 @@ print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
-def settings_item(label):
+def settings_item(label,click=True):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
     for _ in range(20):
         nodes=tree()
         n=next((n for n in nodes if n.get("text")==label),None)
         if n is not None:
-            touch("tap",*center(n))
-            return
+            if click: touch("tap",*center(n))
+            return n
         touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
     print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
     raise AssertionError("Settings item not found: "+label)
@@ -513,9 +513,29 @@ try:
     open_settings()
     settings_item("Show notification badges")
     tap("Off")
-    wait_for("Off · no notification counts")
+    # Verify the persisted opt-out, not only a potentially clipped settings subtitle.
+    deadline=time.monotonic()+12
+    while time.monotonic()<deadline:
+        prefs_xml=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        enabled=prefs_xml.find("./boolean[@name='notification_badges_enabled']")
+        style=prefs_xml.find("./string[@name='notification_badge_style']")
+        if enabled is not None and enabled.get("value")=="false" and style is not None and style.text=="off":break
+        time.sleep(.4)
+    else:raise AssertionError("Notification badge opt-out did not persist")
+    settings_item("Off · no notification counts",click=False)
+    # Keep OS access granted while new notifications arrive, to verify the app's own Off setting.
     back_to_home()
-    print("PASS opt-in notification badge count, dot and clearing on disposable emulator",flush=True)
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","post")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("off")
+    tap("Close Universal Search","content-desc")
+    run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    print("PASS notification count, dot, clearing and persisted Off with new notifications",flush=True)
 finally:
     run("shell","cmd","notification","disallow_listener",listener)
 
