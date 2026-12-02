@@ -1,4 +1,4 @@
-Focus Grid replacement candidate: GoreeCloud/brand-assets 986f3ac75ee6061a23c1ac3993a60607b2893afd, PR #50. Earlier Home Grid rejected by founder. New candidate not approved.
+Official Focus Grid identity: GoreeCloud/brand-assets 986f3ac75ee6061a23c1ac3993a60607b2893afd, PR #50. Earlier Home Grid rejected by founder. Founder explicitly approved this exact artwork on December 2, 2026; device rendering remains unverified.
 
 a0d488ab5b2ac80ff1d5457ce1f9ed760764f9fd7916a84e0a70c9b2555ba758  docs/brand/launcher.svg
 a80e3a161da9e4b7af9f63b5aa98cabe28ac3ffa93c79850b8c52129d7656f02  app/src/main/res/drawable/launcher_foreground.xml
