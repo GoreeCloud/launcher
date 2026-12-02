@@ -121,3 +121,5 @@ Universal Search v0.18.1 preview: optional Android Keystore AES-GCM credential p
 0.20.1 stabilization: resume refreshes already-connected notification listener, coalesces refresh bursts and cancels pending refreshes on disconnect/opt-out; listener status visible. CI checks non-debuggable unsigned release packaging (never published) and retains debug preview artifact. Emulator regression coverage adds permission revoke/regrant and category filtering. No new features or permissions.
 
 0.20.2 stabilization: observe listener connection and count state before permission gating so Compose can redraw after re-grant, reject obsolete listener refreshes. Retain exact emulator revoke/regrant assertion; root cause hypothesis requires hosted runtime verification. No signing or layout changes.
+
+0.20.3 final-version qualification (code 50; unpublished): test the pinned Build 48 preview, protected Build 49 migration bridge and strictly newer production-only-shaped Build 50 with disposable keys. The numeric version is not an official stable designation until production signing, recovery and migration gates pass.

@@ -40,11 +40,18 @@ jobs:
           set -euo pipefail
           umask 077
           lab="$RUNNER_TEMP/launcher-upgrade-lab"
-          mkdir -p "$lab/old"
+          mkdir -p "$lab/old" "$lab/bridge"
           old=0f6cdd78f605d0e77ac7b675b05fda200003de5c
-          git merge-base --is-ancestor "$old" HEAD
+          bridge=f5202ca9196761b2ae2e8190a81813865991a3f6
+          # The reviewed preview is retained on its original branch after the
+          # protected squash merge. Verify its pinned tree, not ancestry.
+          test "$(git rev-parse "$old^{tree}")" = 09f4b4283bb205d9f4bf6e879aab94f387963ba0
+          git merge-base --is-ancestor "$bridge" HEAD
+          test "$(git rev-parse "$bridge^{tree}")" = 1a6dcf069f527d5d2d3c9c85a5378b70780b4601
           git archive "$old" | tar -xf - -C "$lab/old"
+          git archive "$bridge" | tar -xf - -C "$lab/bridge"
           gradle -p "$lab/old" :app:assembleDebug
+          gradle -p "$lab/bridge" :app:assembleRelease
           gradle :app:assembleRelease :qa-fixture:assembleDebug
           bt="$ANDROID_HOME/build-tools/36.0.0"
           export GC_LAB_PASS="$(openssl rand -hex 24)"
@@ -56,7 +63,7 @@ jobs:
           # Disposable test keys only; this is NOT a production lineage policy.
           "$bt/apksigner" rotate --out "$lab/lineage" --old-signer --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false --new-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS
           "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --out "$lab/old.apk" "$lab/old/app/build/outputs/apk/debug/app-debug.apk"
-          "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --next-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --lineage "$lab/lineage" --rotation-min-sdk-version 28 --debuggable-apk-permitted false --out "$lab/new.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --next-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --lineage "$lab/lineage" --rotation-min-sdk-version 28 --debuggable-apk-permitted false --out "$lab/new.apk" "$lab/bridge/app/build/outputs/apk/release/app-release-unsigned.apk"
           "$bt/apksigner" verify --min-sdk-version 36 --max-sdk-version 36 "$lab/old.apk"
           "$bt/apksigner" verify --min-sdk-version 36 --max-sdk-version 36 "$lab/new.apk"
           # A distinct production-only-shaped APK is essential: the rotation
@@ -103,4 +110,4 @@ jobs:
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install qa-fixture/build/outputs/apk/debug/qa-fixture-debug.apk
           adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.goreecloud.launcher.qa | grep -F com.goreecloud.launcher.qa/
-          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49 --final-apk "$RUNNER_TEMP/launcher-upgrade-lab/final.apk"
+          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49 --final-code 50 --final-apk "$RUNNER_TEMP/launcher-upgrade-lab/final.apk"
