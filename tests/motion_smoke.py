@@ -455,6 +455,20 @@ print("PASS suggestion consent, frequent/recent launch records and revocation wi
 # Enable the real listener through the emulator's system service, never on a personal device.
 fixture="com.goreecloud.launcher.qa"
 listener=PKG+"/.BadgeNotificationListener"
+
+def wait_badge(kind):
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline:
+        nodes=tree()
+        descriptions=[n.get("content-desc","") for n in nodes]
+        fixture_visible=any("AAA Launcher QA, Standard profile" in d for d in descriptions)
+        count_visible=any("2 active notifications" in d for d in descriptions) or any(n.get("text")=="2" for n in nodes)
+        dot_visible=any("Active notifications" in d for d in descriptions)
+        if fixture_visible and ((kind=="count" and count_visible) or (kind=="dot" and dot_visible and not count_visible) or (kind=="off" and not dot_visible and not count_visible)):
+            return
+        time.sleep(.35)
+    raise AssertionError("Fixture badge state not reached: "+kind)
+
 # Android cmd help can return -1/255 even when the help text is valid.
 notification_help=subprocess.run(adb+["shell","cmd","notification","help"],text=True,capture_output=True,timeout=35)
 assert "allow_listener" in (notification_help.stdout+notification_help.stderr), "Notification listener command not advertised"
@@ -470,20 +484,30 @@ try:
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
     touch("text","AAA")
-    wait_for("AAA Launcher QA, Standard profile","content-desc")
-    wait_for("2")
+    wait_badge("count")
+    tap("Close Universal Search","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Dot")
+    back_to_home()
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("dot")
+    tap("Close Universal Search","content-desc")
+    open_settings()
+    settings_item("Show notification badges")
+    tap("Count")
+    back_to_home()
+    swipe_workspace("down")
+    touch("text","AAA")
+    wait_badge("count")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
     touch("text","AAA")
-    wait_for("AAA Launcher QA, Standard profile","content-desc")
-    deadline=time.monotonic()+10
-    while time.monotonic()<deadline:
-        if not any(n.get("text")=="2" for n in tree()):break
-        time.sleep(.25)
-    else:raise AssertionError("Cleared notification badge still shown")
+    wait_badge("off")
     tap("Close Universal Search","content-desc")
     wait_for("Page 1 of 2","content-desc")
     open_settings()
@@ -491,11 +515,84 @@ try:
     tap("Off")
     wait_for("Off · no notification counts")
     back_to_home()
-    print("PASS opt-in notification badge count and clearing on disposable emulator",flush=True)
+    print("PASS opt-in notification badge count, dot and clearing on disposable emulator",flush=True)
 finally:
     run("shell","cmd","notification","disallow_listener",listener)
 
 
+
+# A separate synthetic folder test runs only after the original drag and badge checks.
+# Enable two otherwise-disabled fixture aliases so prior single-fixture tests are unchanged.
+for letter in ("B","C"):
+    run("shell","pm","enable",fixture+"/.Folder"+letter)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Folder drops (preview)")
+wait_for("On · hold over icon to group")
+back_to_home()
+
+def place_fixture_on_page2(label):
+    swipe_workspace("up")
+    wait_for("All apps")
+    tap("Search apps","content-desc")
+    wait_for("Search apps")
+    touch("text",shlex.quote(label))
+    n=wait_for(label,"content-desc")
+    x,y=center(n)
+    touch("swipe",x,y,x,y,800)
+    wait_for("App shortcuts")
+    tap("Move app")
+    tap("Home page 2")
+    wait_for("Page 2 of 2","content-desc")
+    wait_for(label,"content-desc")
+
+def hover_drop(source_label,target_label):
+    start=center(wait_for(source_label,"content-desc"))
+    end=center(wait_for(target_label,"content-desc"))
+    assert start!=end
+    touch("motionevent","DOWN",*start)
+    try:
+        time.sleep(.85)
+        touch("motionevent","MOVE",*end)
+        time.sleep(.9)
+        touch("motionevent","UP",*end)
+    except BaseException:
+        touch("motionevent","CANCEL",*end)
+        raise
+
+place_fixture_on_page2("AAA Launcher QA")
+place_fixture_on_page2("ZZZ Folder B QA")
+before=fixture_positions()
+assert len(before)==2
+hover_drop("ZZZ Folder B QA","AAA Launcher QA")
+wait_for("Folder Folder","content-desc")
+after=fixture_positions()
+assert len(after)==1 and next(iter(after)).startswith("folder:"),"Expected one folder in place of two shortcuts"
+folder=next(iter(after))
+members=layout_state().get("members_"+folder,"").splitlines()
+assert set(members)==set(before),"Folder membership must preserve both fixture shortcuts"
+place_fixture_on_page2("ZZZ Folder C QA")
+third=next(k for k in fixture_positions() if k!=folder)
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert fixture_positions()==after,"Adding a member changed the folder position"
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+tap("Folder Folder","content-desc")
+wait_for("3 apps")
+tap("Remove")
+wait_for("Remove folder?")
+tap("Remove")
+wait_for("Page 2 of 2","content-desc")
+assert not layout_state().get("home_page_1"),"Synthetic folder cleanup failed"
+swipe_workspace("right")
+wait_for("Page 1 of 2","content-desc")
+open_settings()
+settings_item("Folder drops (preview)")
+wait_for("Off · preserve ordinary icon movement")
+back_to_home()
+for letter in ("B","C"):
+    run("shell","pm","disable",fixture+"/.Folder"+letter)
+print("PASS deliberate home folder creation and addition; sparse position preserved",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,

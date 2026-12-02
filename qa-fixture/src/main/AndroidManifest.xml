@@ -7,6 +7,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity-alias android:name=".FolderB" android:targetActivity=".FixtureActivity" android:enabled="false" android:exported="true" android:label="ZZZ Folder B QA">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".FolderC" android:targetActivity=".FixtureActivity" android:enabled="false" android:exported="true" android:label="ZZZ Folder C QA">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
         <receiver android:name=".FixtureWidget" android:label="AAA Launcher QA Widget" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/fixture_widget"/>
