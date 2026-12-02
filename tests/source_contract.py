@@ -230,7 +230,16 @@ class ManifestTests(unittest.TestCase):
         activity=(base/"HomeActivity.kt").read_text()
         page=(base/"UniversalSearchSettingsPage.kt").read_text()
         self.assertIn('GlyphButton("Universal Search Settings","settings")',activity)
-        self.assertIn('if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertIn('if(searchSettings&&aiCredentialSettings)',activity)
+        self.assertIn('securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertNotIn('if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertIn('aiBusy,credentialsOnly=false,onConfigure={aiCredentialSettings=true}',activity)
+        self.assertIn('aiBusy,credentialsOnly=true,onConfigure={}',activity)
+        self.assertIn('if(!credentialsOnly)',page)
+        search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
+        for label in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only"):
+            self.assertNotIn(label,search)
+        self.assertIn('Text("AI Support",modifier=Modifier.weight(1f)',search)
         self.assertIn('UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled',activity)
         self.assertIn('if(calculatorEnabled)UniversalSearch.calculate(query) else null',activity)
         self.assertIn('if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()',activity)

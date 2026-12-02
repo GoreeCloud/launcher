@@ -1706,6 +1706,7 @@ class HomeActivity : ComponentActivity() {
         var activeMode by remember{mutableStateOf(mode)}
         var aiEnabled by remember{mutableStateOf(false)}
         var searchSettings by remember{mutableStateOf(false)}
+        var aiCredentialSettings by remember{mutableStateOf(false)}
         var aiProvider by remember{mutableStateOf(SearchAi.GOREECLOUD)}
         var aiEndpoint by remember{mutableStateOf("")}
         var aiModel by remember{mutableStateOf("")}
@@ -1720,22 +1721,17 @@ class HomeActivity : ComponentActivity() {
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
         Dialog(onDismissRequest={if(searchSettings){keyboard?.hide();searchSettings=false}else dismiss()},
-            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive&&!searchSettings,
-                securePolicy=if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.Inherit)){
+            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive&&!searchSettings)){
             if(searchSettings){
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
-                    if(aiEnabled)SearchAi.Config(aiProvider,aiEndpoint,aiModel,aiToken) else null,
-                    aiBusy,
+                    null,
+                    aiBusy,credentialsOnly=false,onConfigure={aiCredentialSettings=true},
                     onBack={keyboard?.hide();searchSettings=false},
                     onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
                     onHistory={value->if(setSearchHistory(value))historyEnabled=value},
                     onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
                     onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")},
-                    onEnable={config->
-                        aiProvider=config.provider;aiEndpoint=config.endpoint;aiModel=config.model;aiToken=config.token
-                        aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();searchSettings=false
-                    },
-                    onDisable={aiEnabled=false;aiToken="";aiEndpoint="";aiModel="";aiAnswer="";aiConsent=null})
+                    onEnable={},onDisable={})
             }else Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
                     interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
@@ -1758,8 +1754,6 @@ class HomeActivity : ComponentActivity() {
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
                     }
-                    Text(when{pullDown->"Pull-down · On-device";immersive->"Immersive · On-device";else->"Windowed · On-device"},
-                        style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=8.dp).semantics{contentDescription="Universal Search"})
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         focus.requestFocus();keyboard?.show()
@@ -1795,9 +1789,6 @@ class HomeActivity : ComponentActivity() {
                         if(matched.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||tab=="New/Updated"||historyEnabled))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
-                        if(query.isBlank()&&tab=="New/Updated")item{
-                            Text("Installed or updated · other profiles use available install dates",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
-                        }
                         if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
                                 displayed.drop(row*gridColumns).take(gridColumns).forEach{entry->
@@ -1823,16 +1814,29 @@ class HomeActivity : ComponentActivity() {
                     }
                     HorizontalDivider(color=scheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
-                        Column(Modifier.weight(1f)){
-                            Text("Optional AI",style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text(if(aiEnabled)aiProvider else "Off · local search only",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        }
-                        TextButton(onClick={searchSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
+                        Text("AI Support",modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        TextButton(onClick={searchSettings=true;aiCredentialSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
                     }
                 }
             }
         }
     }
+        if(searchSettings&&aiCredentialSettings){
+            Dialog(onDismissRequest={keyboard?.hide();aiCredentialSettings=false},
+                properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
+                    securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
+                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
+                    if(aiEnabled)SearchAi.Config(aiProvider,aiEndpoint,aiModel,aiToken) else null,
+                    aiBusy,credentialsOnly=true,onConfigure={},
+                    onBack={keyboard?.hide();aiCredentialSettings=false},
+                    onMode={},onHistory={},onCalculator={},onActions={},
+                    onEnable={config->
+                        aiProvider=config.provider;aiEndpoint=config.endpoint;aiModel=config.model;aiToken=config.token
+                        aiEnabled=true;aiAnswer="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
+                    },
+                    onDisable={aiEnabled=false;aiToken="";aiEndpoint="";aiModel="";aiAnswer="";aiConsent=null})
+            }
+        }
         aiConsent?.let{question->
             AlertDialog(onDismissRequest={aiConsent=null},title={Text("Send question to $aiProvider?")},text={Text("Only this question will be sent over HTTPS. No installed app list, PIN, files or search history. "+if(aiProvider==SearchAi.OPENROUTER)"External processing may cost money." else "The server must be configured and reachable.")},
                 confirmButton={TextButton(onClick={
