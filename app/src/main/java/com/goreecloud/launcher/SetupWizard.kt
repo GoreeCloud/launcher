@@ -50,7 +50,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 when(step){
                     0->{
-                        Image(painterResource(R.drawable.ic_launcher),"GoreeCloud Launcher",Modifier.size(76.dp))
+                        Image(painterResource(R.drawable.launcher_foreground),"GoreeCloud Launcher",Modifier.size(76.dp).clip(RoundedCornerShape(19.dp)).background(androidx.compose.ui.res.colorResource(R.color.launcher_brand_background)))
                         Text("Make it yours.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
                         Text("Welcome to GoreeCloud Launcher. A private, customizable home for your Android device.",style=MaterialTheme.typography.bodyLarge)
                         InfoCard("Your device. Your choices.","No account, advertising or analytics. Search stays on-device by default; optional AI sends only a question you explicitly approve. You choose whether to keep local app launch history.")

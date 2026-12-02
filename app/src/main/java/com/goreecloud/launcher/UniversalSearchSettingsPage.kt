@@ -29,6 +29,7 @@ import java.util.Locale
 internal fun UniversalSearchSettingsPage(
     mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
     apps:Boolean,contacts:Boolean,shortcuts:Boolean,web:Boolean,contactsGranted:Boolean,shortcutGranted:Boolean,
+    directAi:Boolean,onDirectAi:(Boolean)->Unit,
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
@@ -72,7 +73,8 @@ internal fun UniversalSearchSettingsPage(
                 }
                 Text("›",style=MaterialTheme.typography.titleLarge,color=scheme.primary)
             }
-            Text("Credential entry is protected from screenshots. Each AI question requires approval.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask AI. Web AI still asks.",directAi,onDirectAi)
+            Text("Credential entry is protected from screenshots. AI uses only the question you choose to send.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
     }
 }

@@ -1504,7 +1504,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.1 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.18.2 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1768,12 +1768,32 @@ class HomeActivity : ComponentActivity() {
         var aiBusy by remember{mutableStateOf(false)}
         var aiConsent by remember{mutableStateOf<String?>(null)}
         val aiScope=rememberCoroutineScope()
+        var expandedAnswer by remember{mutableStateOf(false)}
+        fun requestAnswer(question:String,useWeb:Boolean){
+            if(aiBusy||!aiEnabled||question.isBlank())return
+            val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
+            aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiAnswerQuery=question
+            aiScope.launch{
+                val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
+                aiBusy=false
+                result.onSuccess{answer->
+                    aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
+                    aiSources=answer.sources
+                }.onFailure{aiAnswer="AI request failed. Check your OpenRouter key, model, credit limit and connection."}
+            }
+        }
+        var directAi by remember{mutableStateOf(prefs.getBoolean("search_ai_direct",false))}
+        fun openAi(useWeb:Boolean){
+            keyboard?.hide()
+            aiWebRequested=useWeb
+            if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query
+        }
         val immersive=activeMode=="immersive"
         val pullDown=activeMode==SearchPresentation.PULL_DOWN
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        if(!searchSettings)Dialog(onDismissRequest=dismiss,
+        if(!searchSettings&&!expandedAnswer)Dialog(onDismissRequest=dismiss,
             properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
@@ -1829,7 +1849,7 @@ class HomeActivity : ComponentActivity() {
                                 TextButton(onClick={if(setSearchHistory(true))historyEnabled=true}){Text("Enable local suggestions")}
                             }
                         }
-                        if(displayed.isEmpty()&&contacts.isEmpty()&&shortcuts.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
+                        if(!(aiAnswer.isNotBlank()&&aiAnswerQuery==query)&&displayed.isEmpty()&&contacts.isEmpty()&&shortcuts.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
                         if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
@@ -1865,28 +1885,21 @@ class HomeActivity : ComponentActivity() {
                                 },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
                             }
                         }
-                        if(query.isNotBlank()&&webEnabled)item{
-                            TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}},modifier=Modifier.fillMaxWidth()){Text("Search web",modifier=Modifier.fillMaxWidth())}
-                        }
-                        if(aiEnabled)item{
-                            run {
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Button(enabled=query.isNotBlank()&&!aiBusy,onClick={aiWebRequested=false;aiConsent=query;keyboard?.hide()}){Text(if(aiBusy)"Working…" else "Ask AI")}
-                                    OutlinedButton(enabled=query.isNotBlank()&&!aiBusy,onClick={aiWebRequested=true;aiConsent=query;keyboard?.hide()}){Text("Ask with web")}
+                        if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                                if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
+                                if(aiEnabled){
+                                    FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
+                                    OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("Ask with web")}
                                 }
-                                if(aiAnswer.isNotBlank()&&aiAnswerQuery==query){
-                                    Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
-                                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                            Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                                            Text(aiAnswer,style=MaterialTheme.typography.bodyMedium)
-                                            if(aiSources.isNotEmpty())Text("Sources",style=MaterialTheme.typography.labelMedium)
-                                            aiSources.forEachIndexed{index,source->
-                                                TextButton(onClick={
-                                                    if(SearchAi.safeSource(source.url))runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source.url)))}.onFailure{toast("Browser unavailable")}
-                                                },modifier=Modifier.fillMaxWidth()){Text("${index+1}. ${source.title}",modifier=Modifier.fillMaxWidth(),maxLines=2,overflow=TextOverflow.Ellipsis)}
-                                            }
-                                        }
-                                    }
+                            }
+                        }
+                        if(aiEnabled&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)item{
+                            Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
+                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                    Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyMedium,maxLines=6,overflow=TextOverflow.Ellipsis)
+                                    TextButton(onClick={expandedAnswer=true;keyboard?.hide()}){Text("Read full answer")}
                                 }
                             }
                         }
@@ -1907,6 +1920,7 @@ class HomeActivity : ComponentActivity() {
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
                     aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
+                    directAi=directAi,onDirectAi={v->saveSource("search_ai_direct",v){directAi=v}},
                     onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
                     onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},
                     onShortcuts={v->saveSource("search_shortcuts_enabled",v){shortcutsEnabled=v}},
@@ -1938,21 +1952,32 @@ class HomeActivity : ComponentActivity() {
                     onDisable={disableAi();aiConsent=null})
             }
         }
+        if(expandedAnswer){
+            Dialog(onDismissRequest={expandedAnswer=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+                Surface(Modifier.fillMaxSize(),color=scheme.background){
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={expandedAnswer=false}){Text("Back")}
+                            Text("OpenRouter answer",modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                            TextButton(onClick={getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AI answer",aiAnswer));toast("Answer copied")}){Text("Copy")}
+                        }
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            Text(aiAnswerQuery,style=MaterialTheme.typography.titleLarge)
+                            Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyLarge)
+                            if(aiSources.isNotEmpty())Text("Sources",style=MaterialTheme.typography.titleMedium)
+                            aiSources.forEachIndexed{index,source->
+                                TextButton(onClick={
+                                    if(SearchAi.safeSource(source.url))runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source.url)))}.onFailure{toast("Browser unavailable")}
+                                }){Text("${index+1}. ${source.title}")}
+                            }
+                        }
+                    }
+                }
+            }
+        }
         aiConsent?.let{question->
             AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask OpenRouter with web search?" else "Send question to OpenRouter?")},text={Text("Only your typed question will be sent over HTTPS. No local catalog, PIN, files or history. "+if(aiWebRequested)"Web search may send derived queries to external search engines and incur additional charges." else "External processing may cost money.")},
-                confirmButton={TextButton(onClick={
-                    val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
-                    val useWeb=aiWebRequested
-                    aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiAnswerQuery=question
-                    aiScope.launch{
-                        val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
-                        aiBusy=false
-                        result.onSuccess{answer->
-                            aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
-                            aiSources=answer.sources
-                        }.onFailure{aiAnswer="AI request failed. Check your OpenRouter key, model, credit limit and connection."}
-                    }
-                }){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
+                confirmButton={TextButton(onClick={requestAnswer(question,aiWebRequested)}){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
         }
     }
     @Composable private fun SearchResultTile(result:SearchApp,size:Int,modifier:Modifier,duplicate:Boolean,onLaunch:()->Unit){

@@ -1,0 +1,6 @@
+Home Grid identity: GoreeCloud/brand-assets cfd54cc717b3e09293e971435a7b7a8ef8a36336, rights inventory added in 620fe82, PR #50. Founder visual review pending.
+
+75c1aa7edca9f6e37a6141ab859452ceafe7a9961c1c4e51a3dad043b754ab49  docs/brand/launcher.svg
+f5e8c8f1b4a1321a7ecdd584b566704c1b5862453d6511eeed52f14b78a87808  app/src/main/res/drawable/launcher_foreground.xml
+682af7258d6b46725c4160fdc483e5e7d6762bb4447c347792202e99d1eaf8b1  app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+a0b9a3b414b455ae07ad1d041857bd66d282ff1caa6d7e96893544616caeffb7  app/src/main/res/values/launcher_brand.xml

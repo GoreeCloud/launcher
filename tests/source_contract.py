@@ -288,8 +288,20 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('SearchAi.safeSource(source.url)',activity)
         self.assertIn('https://openrouter.ai/api/v1/key',ai)
         self.assertNotIn("openrouter_vault",(base/"LayoutBackup.kt").read_text())
+    def test_ai_answer_reader_and_optional_consent(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        formatter=(base/"AiAnswerFormat.kt").read_text()
+        self.assertIn('if(query.isNotBlank()&&(webEnabled||aiEnabled))',activity)
+        self.assertIn('getBoolean("search_ai_direct",false)',activity)
+        self.assertIn('if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query',activity)
+        self.assertIn('Text("Read full answer")',activity)
+        self.assertIn('Text(formatAiAnswer(aiAnswer)',activity)
+        self.assertIn('buildAnnotatedString',formatter)
+        self.assertIn('FontFamily.Monospace',formatter)
+        self.assertNotIn('WebView',formatter)
     def test_launcher_icon_packaged(self):
-        self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
-        self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
+        self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")
+        self.assertTrue((ROOT/"app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
 if __name__ == "__main__":
     unittest.main()
