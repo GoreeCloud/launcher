@@ -54,5 +54,5 @@ internal object NativeSearchSources {
             result
         }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList()}
     }
-    fun webUri(query:String,engine:String?):Uri=Uri.parse(WebSearchEngine.url(query,engine))
+    fun webUri(query:String):Uri=Uri.parse(WebSearchEngine.url(query))
 }

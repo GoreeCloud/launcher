@@ -6,7 +6,7 @@ Status: phase 1 runtime-qualified in 0.12.0-dev; phase 2 preview in 0.13.0-dev a
 
 1. Local foundation: reuse existing application discovery/search, ranking, favorites and explicit local usage consent; add package-name and fuzzy matching, keyboard navigation, configurable activation and settings. Local calculation, conversions and safe device settings actions; no network permission needed.
 2. Android integration: supported launcher shortcuts/deep links, opt-in contact access, user-selected document access, provider-specific calendar and other content APIs. Preserve hidden-app exclusions by default; explicit inclusion control. Do not promise inaccessible app-private data.
-3. External providers: explicit query forwarding to chosen browser/search engine, opt-in authorized service integrations via Mesh, including OpenCloud as GoreeCloud storage authority. Online suggestions, live weather/FX/tracking, translations and AI require separate consent and verified provider availability.
+3. External providers: explicit query forwarding to Brave Search in a browser, opt-in authorized service integrations via Mesh, including OpenCloud as GoreeCloud storage authority. Online suggestions, live weather/FX/tracking, translations and AI require separate consent and verified provider availability.
 4. Presentation and personalization: categorized interactive cards, search modes and configurable gestures/keyboard entry, accessible typography, theme and motion, category controls, pinned actions, optional history with deletion and private mode. Extend only after device acceptance.
 
 Security gates: GoreeShield governs consent, minimization, exclusions, retention and deletion; Wardveil governs safe actions and threat protection; Mesh coordinates authorized integrations; GoreeCloud UI governs components and accessibility; GoreeCloud Identity applies to authenticated integrations. Never index protected content without explicit permission. No arbitrary command execution, silent data uploads, broad storage or contacts grants by default. Keep third-party actions user-confirmed where necessary.
@@ -26,3 +26,6 @@ OpenRouter supersedes the earlier GoreeCloud AI provider route. Default-enabled 
 
 ## OpenRouter persistence and web answers v0.18.1
 Optional encrypted device-local credentials, explicit current-key budget lookup, Auto/custom model ID, separate Ask AI and Ask with web consent. Web search uses documented server tool, max_results 3 and step-count stop condition; show only validated HTTPS citation annotations. Do not call provider for synthetic tests. Key limits are administered in OpenRouter; local app displays returned usage and remaining limit, not a hard local spending guarantee.
+
+## Owner directive — Brave-only browser search (2026-12-02)
+Use Brave Search exclusively for browser search until GoreeCloud Search is stable and accepted. No alternative engines, custom search URLs or fallback routing. Preserve local search toggles and independent optional OpenRouter AI; web-assisted AI remains a separate consented service, not a browser engine choice.

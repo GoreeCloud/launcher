@@ -269,7 +269,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Process.myUserHandle()",native)
         self.assertIn("s.`package` in allowed",native)
         self.assertIn("contactPermission.launch(android.Manifest.permission.READ_CONTACTS)",activity)
-        self.assertIn("NativeSearchSources.webUri(query,webEngine)",activity)
+        self.assertIn("NativeSearchSources.webUri(query)",activity)
         self.assertNotIn("SearchAi.ask",native)
         self.assertNotIn("SharedPreferences",native)
     def test_openrouter_encrypted_storage_and_explicit_web(self):
@@ -311,14 +311,20 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('"search_result_order" to SearchOrder.labels.keys',(base/"LayoutBackup.kt").read_text())
         self.assertIn('"device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}',activity)
         self.assertIn('"notification_access" -> openNotificationAccess()',activity)
-    def test_native_icon_swipe_and_engine_selection(self):
+    def test_native_icon_swipe_and_brave_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("iconSwipeAction(target.key)",activity)
         self.assertIn("if(action!=null)launchApp(action)",activity)
         self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
-        self.assertIn("WebSearchEngine.sanitize(v)",activity)
-        self.assertIn('"search_web_engine" to WebSearchEngine.labels.keys',(base/"LayoutBackup.kt").read_text())
+        engine=(base/"WebSearchEngine.kt").read_text()
+        self.assertIn("https://search.brave.com/search?q=",engine)
+        self.assertNotIn("webEngine",activity)
+        self.assertNotIn("Web search engine",(base/"UniversalSearchSettingsPage.kt").read_text())
+        self.assertIn('Text("Search Brave")',activity)
+        self.assertNotIn("duckduckgo.com",engine)
+        self.assertNotIn("google.com",engine)
+        self.assertNotIn("bing.com",engine)
         self.assertIn("FLAG_MATCH_PINNED",(base/"NativeSearchSources.kt").read_text())
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")

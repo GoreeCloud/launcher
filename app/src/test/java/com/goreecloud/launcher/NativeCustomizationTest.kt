@@ -26,21 +26,29 @@ class NativeCustomizationTest {
         assertFalse(multi.move(0f,-70f,120L,true))
         assertFalse(multi.release())
     }
-    @Test fun enginesEncodeQueriesAndRejectUnknownProviders(){
+    @Test fun braveOnlyAndEncodedQueries(){
         val q="a & b#c?☃"
-        assertEquals("https://duckduckgo.com/?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(q,"unknown"))
-        assertTrue(WebSearchEngine.url(q,"brave").startsWith("https://search.brave.com/search?q="))
-        assertTrue(WebSearchEngine.url(q,"google").startsWith("https://www.google.com/search?q="))
-        assertTrue(WebSearchEngine.url(q,"bing").startsWith("https://www.bing.com/search?q="))
-        assertFalse(WebSearchEngine.url("https://bad.test/?q=x","duckduckgo").contains("https://bad.test"))
+        assertEquals("https://search.brave.com/search?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(q))
+        assertFalse(WebSearchEngine.url("https://bad.test/?q=x").contains("https://bad.test"))
     }
-    @Test fun portableSwipeTargetAndEngineAreValidated(){
+    @Test fun legacyEnginesAreIgnoredOnRestoreAndExport(){
+        val base=mapOf("page_count" to 1,"home" to "","dock" to "","hidden" to "")
+        val backup=LayoutBackup.encode(base)
+        for(engine in listOf("duckduckgo","brave","google","bing")){
+            assertEquals(base,LayoutBackup.decode(backup+"search_web_engine=${engine}\n".toByteArray()))
+            val exported=LayoutBackup.encode(base+("search_web_engine" to engine))
+            assertFalse(String(exported).contains("search_web_engine"))
+            assertEquals(base,LayoutBackup.decode(exported))
+        }
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(backup+"search_web_engine=https://bad.test\n".toByteArray())}
+    }
+    @Test fun portableSwipeTargetIsValidated(){
         val key="app_swipe_up:com.a/.Main"
         val target="com.b/.Main"
         assertTrue(Personalization.valid(key,target))
         assertFalse(Personalization.valid(key,"https://bad.test"))
         assertFalse(Personalization.valid(key,"profile:1:com.b/.Main"))
-        val map=mapOf("page_count" to 1,"home" to "com.a/.Main","dock" to "","hidden" to "",key to target,"search_web_engine" to "brave")
+        val map=mapOf("page_count" to 1,"home" to "com.a/.Main","dock" to "","hidden" to "",key to target)
         assertEquals(map,LayoutBackup.decode(LayoutBackup.encode(map)))
     }
 }
