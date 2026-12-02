@@ -69,3 +69,21 @@ For final artifact verification, pass the signed APK and add
 fingerprint (not private key material). A final version name must be numeric
 major.minor.patch, and the development fingerprint is rejected. This check does
 not validate signing lineage, physical upgrade, or substitute for release approval.
+
+### Signing compatibility safeguard
+
+Disposable certificate laboratory: a v3 rotation starting at API 28 verified
+with the new signer on APIs 28–37, but with the old signer on APIs 26–27.
+Full-range verification reported only the newer fingerprint. Consequently the
+production preflight checks the full range and each supported signature-scheme
+boundary (minimum SDK, API 24/28/33 when applicable). A legacy fallback to an
+unapproved signer fails. This was static APK verification, not an on-device
+upgrade or a recovery drill.
+
+The current minimum SDK is 26. Do not silently drop Android 8/8.1 support,
+retain a development key as a production fallback, or uninstall an existing
+preview. Evaluate an explicitly approved migration strategy first; for example,
+a production-only signing identity with validated layout migration on older
+devices and a compatible signing lineage for supported modern devices. Test
+the actual upgrade, rollback and encrypted key recovery on disposable hardware
+before owner acceptance. Never transfer actual private keys into CI or source.
