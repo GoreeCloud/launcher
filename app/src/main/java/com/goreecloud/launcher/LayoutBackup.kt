@@ -11,11 +11,11 @@ internal object LayoutBackup {
     private val folderId = Regex("folder:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
     private val shapes = setOf("original","rounded","circle","square")
-    private val gestures = setOf("drawer","search","edit","settings","none")
+    private val gestures = SetupOptions.gestures.toSet()
     private val sorts = setOf("ascending","descending")
     private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
-    private val bools = setOf("labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search")
-    private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys)
+    private val bools = setOf("labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")
+    private val enums = mapOf("icon_shape" to shapes, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
     private fun entries(s:String, limit:Int, predicate:(String)->Boolean): List<String> {
         if(s.isEmpty()) return emptyList()
@@ -105,9 +105,14 @@ internal object LayoutBackup {
             require(Personalization.valid(key,value)){"Invalid app preference"}
             out[key]=value
         }
-        require(p.stringPropertyNames()==out.keys+"format"){"Unexpected backup fields"}
+        // Legacy v0.19.1 backups remain importable, but never restore a search provider.
+        val legacyEngine=if(p.containsKey("search_web_engine")){
+            require(p.getProperty("search_web_engine") in setOf("duckduckgo","brave","google","bing")){"Invalid legacy search engine"}
+            setOf("search_web_engine")
+        }else emptySet()
+        require(p.stringPropertyNames()==out.keys+"format"+legacyEngine){"Unexpected backup fields"}
         return out
     }
-    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key in ints||key in bools||key in enums||
+    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key=="search_web_engine"||key in ints||key in bools||key in enums||
         Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }
