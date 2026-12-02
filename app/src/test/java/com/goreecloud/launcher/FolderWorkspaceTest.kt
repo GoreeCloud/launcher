@@ -46,4 +46,22 @@ class FolderWorkspaceTest {
         assertNull(FolderWorkspace.extract(cells,cells,true,folder,listOf(a,a),a))
         assertNull(FolderWorkspace.extract(cells,cells,true,"folder:missing",listOf(a),a))
     }
+    @Test fun directDropUsesExactVacantSlot(){
+        val cells=listOf(null,folder,null,c)
+        val r=FolderWorkspace.extract(cells,cells,true,folder,listOf(a,b),a,2)!!
+        assertEquals(listOf(null,folder,a,c),r.source)
+        assertEquals(listOf(b),r.members)
+    }
+    @Test fun directDropRejectsOccupiedAndDuplicatePositions(){
+        val cells=listOf(a,folder,null,c)
+        assertNull(FolderWorkspace.extract(cells,cells,true,folder,listOf(a,b),a,2))
+        assertNull(FolderWorkspace.extract(cells,cells,true,folder,listOf(b),b,3))
+        assertNull(FolderWorkspace.extract(cells,cells,true,folder,listOf(b),b,8))
+    }
+    @Test fun directDropLastMemberCanReuseFolderCell(){
+        val cells=listOf(c,folder,b)
+        val r=FolderWorkspace.extract(cells,cells,true,folder,listOf(a),a,1)!!
+        assertEquals(listOf(c,a,b),r.source)
+        assertTrue(r.members.isEmpty())
+    }
 }
