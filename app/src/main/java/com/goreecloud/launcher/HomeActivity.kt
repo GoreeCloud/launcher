@@ -1559,7 +1559,7 @@ class HomeActivity : ComponentActivity() {
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
                 "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text("0.20.2 · Development preview",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("0.20.3 · Release candidate",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
                         HorizontalDivider()
                         Text("Local by default",style=MaterialTheme.typography.titleSmall)
                         Text("Preferences, device search and launch history stay on your device.")
