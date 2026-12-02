@@ -5,7 +5,9 @@ internal object SearchDiscovery {
     val tabs=listOf("Frequent","Recent","New/Updated")
     const val HISTORY_KEY="search_launch_history"
     const val HISTORY_ENABLED="search_history_enabled"
+    const val SUGGESTION_ROWS=2
     const val MAX_SUGGESTIONS=12
+    fun suggestionLimit(columns:Int)=columns.coerceIn(1,6)*SUGGESTION_ROWS
     const val WORK="Work"
     const val STANDARD="Standard"
     const val OTHER="Other profile"

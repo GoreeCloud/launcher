@@ -54,7 +54,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         Text("Welcome to GoreeCloud Launcher. A private, customizable home for your Android device.",style=MaterialTheme.typography.bodyLarge)
                         InfoCard("Your device. Your choices.","No account, network access, advertising or analytics. You choose whether to keep local app launch history.")
                         InfoCard(if(fresh)"A clean starting point" else "Keep your current home",if(fresh)"Two pages, 6 rows × 5 columns, up to ten apps above a five-app dock. Page two starts empty." else "Setup changes only the preferences you choose. Existing shortcuts, pages and widgets are not replaced.")
-                        OutlinedButton(onClick={options=SetupOptions();browseWallpapers=false;step=7},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
+                        OutlinedButton(onClick={options=SetupOptions(light=initial.light);browseWallpapers=false;step=7},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
                         Text("Or continue through each step to customize your setup.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                     }
                     1->{
@@ -73,9 +73,9 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         InfoCard("Local and optional","Automatic modes keep counts and timestamps on this device only. No system usage permission. Manual clears that history. Editing recommended shortcuts switches to Manual.")
                     }
                     3->{
-                        StepTitle("Choose your style","Adjust the drawer and icon appearance.")
+                        StepTitle("Choose your style","Choose your launcher theme and icon appearance.")
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                            for(light in listOf(false,true)){
+                            for(light in listOf(true,false)){
                                 Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).selectable(selected=options.light==light,role=Role.RadioButton,onClick={options=options.copy(light=light)}).background(scheme.surfaceContainerHigh).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
                                     HomePreview(5,6,true,light,false)
                                     RadioButton(selected=options.light==light,onClick=null)
