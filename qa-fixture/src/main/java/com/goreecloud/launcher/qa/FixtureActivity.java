@@ -4,6 +4,8 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.widget.TextView;
 public final class FixtureActivity extends Activity {
@@ -19,6 +21,20 @@ public final class FixtureActivity extends Activity {
         handle(intent);
     }
     private void handle(Intent intent) {
+        // This test-only app may modify its own two fixed fixture aliases.
+        // No shell component-state override and no arbitrary component input.
+        String folderAction = intent.getStringExtra("folder_fixture");
+        if ("enable".equals(folderAction) || "disable".equals(folderAction)) {
+            int state = "enable".equals(folderAction)
+                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            for (String suffix : new String[]{"FolderB", "FolderC"}) {
+                getPackageManager().setComponentEnabledSetting(
+                    new ComponentName(this, getPackageName() + "." + suffix),
+                    state, PackageManager.DONT_KILL_APP);
+            }
+            return;
+        }
         String action = intent.getStringExtra("badge_action");
         if (action == null) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
