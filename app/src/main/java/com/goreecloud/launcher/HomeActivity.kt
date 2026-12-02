@@ -1122,7 +1122,7 @@ class HomeActivity : ComponentActivity() {
                             SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Folder drops (preview)",if(folderDrops)"On · hold over icon to group" else "Off · preserve ordinary icon movement"){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
                             SettingGroup("Notification badges",listOf(
                                 item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
-                                item("Android notification access",if(NotificationBadges.granted(this))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this))openNotificationAccess() else dialog="notificationAccessHelp"})),
+                                item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                         ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
@@ -1492,7 +1492,7 @@ class HomeActivity : ComponentActivity() {
                     Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
                     BadgeStyle.entries.forEach{style->
                         val chosen=badgeStyle()==style
-                        Row(Modifier.fillMaxWidth().clickable{if(setBadgeStyle(style))dialog=if(style!=BadgeStyle.OFF&&!NotificationBadges.granted(this))"notificationAccessHelp" else ""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().clickable{if(setBadgeStyle(style))dialog=if(style!=BadgeStyle.OFF&&!NotificationBadges.granted(this@HomeActivity))"notificationAccessHelp" else ""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
                             RadioButton(selected=chosen,onClick=null)
                             Spacer(Modifier.width(8.dp))
                             Text(style.stored.replaceFirstChar{it.uppercase()})
