@@ -455,11 +455,13 @@ print("PASS suggestion consent, frequent/recent launch records and revocation wi
 # Enable the real listener through the emulator's system service, never on a personal device.
 fixture="com.goreecloud.launcher.qa"
 listener=PKG+"/.BadgeNotificationListener"
-assert "allow_listener" in run("shell","cmd","notification","help")
+# Android cmd help can return -1/255 even when the help text is valid.
+notification_help=subprocess.run(adb+["shell","cmd","notification","help"],text=True,capture_output=True,timeout=35)
+assert "allow_listener" in (notification_help.stdout+notification_help.stderr), "Notification listener command not advertised"
 run("shell","pm","grant",fixture,"android.permission.POST_NOTIFICATIONS")
 open_settings()
 settings_item("Show notification badges")
-tap("Enable badges")
+tap("Count")
 # Android may open the notification access screen. Grant only in disposable QA.
 try:
     run("shell","cmd","notification","allow_listener",listener)
@@ -468,6 +470,7 @@ try:
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
     touch("text","AAA")
+    wait_for("AAA Launcher QA, Standard profile","content-desc")
     wait_for("2")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
@@ -485,7 +488,7 @@ try:
     wait_for("Page 1 of 2","content-desc")
     open_settings()
     settings_item("Show notification badges")
-    tap("Turn off")
+    tap("Off")
     wait_for("Off · no notification counts")
     back_to_home()
     print("PASS opt-in notification badge count and clearing on disposable emulator",flush=True)

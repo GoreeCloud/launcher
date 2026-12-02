@@ -630,14 +630,17 @@ class HomeActivity : ComponentActivity() {
         }.getOrDefault(false)
         if(!requested)defaultHome()
     }
-    private fun badgeEnabled()=prefs.getBoolean(NotificationBadges.ENABLED,false)
+    private fun badgeStyle()=BadgeStyle.resolve(prefs.getBoolean(NotificationBadges.ENABLED,false),prefs.getString(BadgeStyle.KEY,null))
+    private fun badgeEnabled()=badgeStyle()!=BadgeStyle.OFF
     private fun badgeDetail()=when{
         !badgeEnabled()->"Off · no notification counts"
         !NotificationBadges.granted(this)->"Allow Android notification access"
-        else->"On · active notifications only"
+        badgeStyle()==BadgeStyle.DOT->"Dot · active notifications only"
+        else->"Count · active notifications only"
     }
-    private fun setBadges(enabled:Boolean){
-        if(!prefs.edit().putBoolean(NotificationBadges.ENABLED,enabled).commit()){
+    private fun setBadgeStyle(style:BadgeStyle){
+        val enabled=style!=BadgeStyle.OFF
+        if(!prefs.edit().putString(BadgeStyle.KEY,style.stored).putBoolean(NotificationBadges.ENABLED,enabled).commit()){
             toast("Could not save badge setting");return
         }
         revision++
@@ -657,11 +660,12 @@ class HomeActivity : ComponentActivity() {
         return NotificationBadges.counts.value[BadgeCounts.key(pkg,serial)]?:0
     }
     @Composable private fun NotificationBadge(count:Int,modifier:Modifier){
-        if(count<=0)return
+        val style=remember(revision){badgeStyle()}
+        if(!style.visible(count))return
         val scheme=MaterialTheme.colorScheme
-        Surface(modifier=modifier.semantics{contentDescription="$count active notifications"},
+        Surface(modifier=modifier.semantics{contentDescription=if(style==BadgeStyle.DOT)"Active notifications" else "$count active notifications"},
             shape=CircleShape,color=scheme.error,contentColor=scheme.onError,border=BorderStroke(1.dp,scheme.surface)){
-            Text(BadgeCounts.label(count),Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,maxLines=1)
+            if(style==BadgeStyle.DOT)Box(Modifier.size(11.dp)) else Text(BadgeCounts.label(count),Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold,maxLines=1)
         }
     }
     private fun defaultHome() {
@@ -813,6 +817,49 @@ class HomeActivity : ComponentActivity() {
             var dragPoint by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var dragRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             val dropBounds=remember{mutableStateMapOf<String,Rect>()}
+            val folderGate=remember{FolderDropGate()}
+            val folderDrops= prefs.getBoolean("folder_drop_enabled",false)
+            var folderReady by remember{mutableStateOf<FolderDropGate.Target?>(null)}
+            fun folderTarget(point:androidx.compose.ui.geometry.Offset):FolderDropGate.Target?{
+                if(!folderDrops||drawer||dragSource==null||pager.isScrollInProgress)return null
+                val pageIndex=pager.currentPage
+                val cells=pageCells(pageIndex)
+                for(i in cells.indices){
+                    val k=cells[i]?:continue
+                    if(k==dragKey||(!k.startsWith("folder:")&&app(k)==null))continue
+                    val r=dropBounds["slot:page:$pageIndex:$i"]?:continue
+                    if(kotlin.math.abs(point.x-r.center.x)>r.width*.25f||kotlin.math.abs(point.y-r.center.y)>r.height*.25f)continue
+                    return FolderDropGate.Target(pageIndex,i,k,if(k.startsWith("folder:"))FolderDropGate.Kind.FOLDER else FolderDropGate.Kind.APP)
+                }
+                return null
+            }
+            fun commitFolderDrop(proposal:FolderDropGate.Proposal,source:String):Boolean{
+                val key=proposal.source;val t=proposal.target
+                if(!folderDrops||app(key)==null||t.page !in 0 until pages())return false
+                val cells=pageCells(t.page)
+                if(cells.getOrNull(t.slot)!=t.key||t.key==key)return false
+                val from=source.removePrefix("page:").toIntOrNull()
+                if(source!="drawer"&&source!="dock"&&from==null)return false
+                if(from!=null&&(from !in 0 until pages()||key !in pageCells(from)))return false
+                if(source=="dock"&&key !in list("dock"))return false
+                val existing=t.kind==FolderDropGate.Kind.FOLDER
+                if(!existing&&app(t.key)==null)return false
+                val members=if(existing)list("members_${t.key}") else listOf(t.key)
+                if(key in members||members.size>=40){toast("Folder already contains this app or is full");return false}
+                val id=if(existing)t.key else "folder:"+UUID.randomUUID()
+                val next=WorkspaceSlots.remove(cells,key).toMutableList()
+                next[t.slot]=id
+                val editor=prefs.edit().putString("members_$id",(members+key).joinToString("\n"))
+                if(!existing)editor.putString("name_$id","Folder")
+                finishManualEdit(editor,t.page,next.filterNotNull(),next)
+                if(source=="dock")editor.putString("dock",(list("dock")-key).joinToString("\n"))
+                if(from!=null&&from!=t.page){
+                    val remaining=WorkspaceSlots.remove(pageCells(from),key)
+                    finishManualEdit(editor,from,remaining.filterNotNull(),remaining)
+                }
+                if(!editor.commit()){toast("Could not save folder");return false}
+                revision++;toast(if(existing)"Added to folder" else "Folder created");return true
+            }
             fun placeShortcut(key:String,source:String,destination:String,position:Int):Boolean{
                 if(app(key)==null)return false
                 val from=source.removePrefix("page:").toIntOrNull()
@@ -840,9 +887,9 @@ class HomeActivity : ComponentActivity() {
                 revision++;return true
             }
             fun startIconDrag(key:String,source:String,point:androidx.compose.ui.geometry.Offset){
-                dragKey=key;dragSource=source;dragPoint=point
+                dragKey=key;dragSource=source;dragPoint=point;folderGate.begin(key);folderReady=null
             }
-            fun cancelIconDrag(){dragSource=null;dragKey=""}
+            fun cancelIconDrag(){folderGate.cancel();folderReady=null;dragSource=null;dragKey=""}
             fun dropAt(point:androidx.compose.ui.geometry.Offset):String? {
                 if(drawer)return null
                 val candidates=dropBounds.entries.filter{entry->
@@ -854,6 +901,9 @@ class HomeActivity : ComponentActivity() {
             }
             fun finishIconDrag(){
                 val source=dragSource?:return
+                val hit=folderTarget(dragPoint)
+                val proposal=folderGate.release(hit,hit!=null,android.os.SystemClock.uptimeMillis())
+                if(proposal!=null&&commitFolderDrop(proposal,source)){cancelIconDrag();return}
                 val target=dropAt(dragPoint)
                 if(target!=null){
                     val parts=target.split(':')
@@ -959,9 +1009,19 @@ class HomeActivity : ComponentActivity() {
                     accepts={source->settled&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
                     start={key,source,point->startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
-                    move={dragPoint=it},end={finishIconDrag()},cancel={cancelIconDrag()})
+                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()})
             }
-            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear()}}
+            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
+            val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
+            LaunchedEffect(dragSource,hoveredFolder){
+                folderReady=null
+                val now=android.os.SystemClock.uptimeMillis()
+                folderGate.observe(hoveredFolder,hoveredFolder!=null,now)
+                if(hoveredFolder!=null){
+                    delay(550)
+                    if(folderGate.observe(hoveredFolder,true,android.os.SystemClock.uptimeMillis()))folderReady=hoveredFolder
+                }
+            }
             val rootWidth=with(LocalDensity.current){androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()}
             val edgeMargin=with(LocalDensity.current){30.dp.toPx()}
             val dragEdge=if(dragSource!=null&&!drawer&&rootWidth>edgeMargin*2)
@@ -1060,7 +1120,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Icon shape",shape){dialog="shape"},
                                 item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                                 item("Drawer theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()})),
+                            SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Folder drops (preview)",if(folderDrops)"On · hold over icon to group" else "Off · preserve ordinary icon movement"){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
                             SettingGroup("Notification badges",listOf(
                                 item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
                                 item("Android notification access","Manage or revoke system access"){openNotificationAccess()})),
@@ -1264,8 +1324,9 @@ class HomeActivity : ComponentActivity() {
                                                     val i=row*columns+col
                                                     val target="slot:page:$index:$i"
                                                     val highlighted=dragSource!=null&&dropAt(dragPoint)==target
+                                                    val folderHighlighted=folderReady?.let{it.page==index&&it.slot==i}==true
                                                     Box(Modifier.weight(1f).height(tileHeight).onGloballyPositioned{if(index==page)dropBounds[target]=it.boundsInWindow()}
-                                                        .then(if(highlighted)Modifier.background(Color.White.copy(alpha=.18f),RoundedCornerShape(12.dp))else Modifier),
+                                                        .then(if(folderHighlighted)Modifier.border(2.dp,scheme.primary,RoundedCornerShape(12.dp)) else if(highlighted)Modifier.background(Color.White.copy(alpha=.18f),RoundedCornerShape(12.dp))else Modifier),
                                                         contentAlignment=Alignment.Center){
                                                         if(k==null){
                                                             Box(Modifier.fillMaxSize().then(swipeModifier).pointerInput(editing,double){detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)})})
@@ -1420,7 +1481,17 @@ class HomeActivity : ComponentActivity() {
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
                 "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
                 "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
-                "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Text("Show counts of active badge-eligible notifications at the top-right of app icons. Android notification access is required. Only package/profile counts are kept in memory; no message content, notification history or network transfer. Work counts appear only when Android makes them accessible. This is not an unread-message count.")},confirmButton={TextButton(onClick={setBadges(!badgeEnabled());dialog=""}){Text(if(badgeEnabled())"Turn off" else "Enable badges")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
+                "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
+                    BadgeStyle.entries.forEach{style->
+                        val chosen=badgeStyle()==style
+                        Row(Modifier.fillMaxWidth().clickable{setBadgeStyle(style);dialog=""}.semantics{selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(selected=chosen,onClick=null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(style.stored.replaceFirstChar{it.uppercase()})
+                        }
+                    }
+                }},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
