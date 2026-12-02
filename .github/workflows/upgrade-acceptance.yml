@@ -49,7 +49,10 @@ jobs:
           for key in old new; do
             keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$lab/$key.p12" -storepass:env GC_LAB_PASS -keypass:env GC_LAB_PASS -alias lab -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Disposable Launcher QA $key" >/dev/null 2>&1
           done
-          "$bt/apksigner" rotate --out "$lab/lineage" --old-signer --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false --new-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS
+          # Android requires permission-capability continuity to redeclare the
+          # app-owned AndroidX signature permission on a rotated update.
+          # Disposable test keys only; this is NOT a production lineage policy.
+          "$bt/apksigner" rotate --out "$lab/lineage" --old-signer --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --set-installed-data true --set-shared-uid false --set-permission true --set-rollback false --set-auth false --new-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS
           "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --out "$lab/old.apk" "$lab/old/app/build/outputs/apk/debug/app-debug.apk"
           "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --next-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --lineage "$lab/lineage" --rotation-min-sdk-version 28 --debuggable-apk-permitted false --out "$lab/new.apk" app/build/outputs/apk/release/app-release-unsigned.apk
           "$bt/apksigner" verify --min-sdk-version 36 --max-sdk-version 36 "$lab/old.apk"
