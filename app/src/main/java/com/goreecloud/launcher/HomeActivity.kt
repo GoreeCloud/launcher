@@ -1485,7 +1485,7 @@ class HomeActivity : ComponentActivity() {
                     Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
                     BadgeStyle.entries.forEach{style->
                         val chosen=badgeStyle()==style
-                        Row(Modifier.fillMaxWidth().clickable{setBadgeStyle(style);dialog=""}.semantics{selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().clickable{setBadgeStyle(style);dialog=""}.semantics{this.selected=chosen;role=Role.RadioButton},verticalAlignment=Alignment.CenterVertically){
                             RadioButton(selected=chosen,onClick=null)
                             Spacer(Modifier.width(8.dp))
                             Text(style.stored.replaceFirstChar{it.uppercase()})
@@ -1495,7 +1495,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.15.0 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.1 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
