@@ -3,12 +3,19 @@ import org.junit.Assert.*
 import org.junit.Test
 class SearchAiTest{
     @Test fun restrictsEndpoint(){
-        assertEquals("https://openrouter.ai/api/v1/chat/completions",SearchAi.endpoint(SearchAi.OPENROUTER,"https://other.test"))
-        assertEquals("https://ai.example.test/api/v1/chat",SearchAi.endpoint(SearchAi.GOREECLOUD,"https://ai.example.test"))
-        for(url in listOf("http://example.test","https://user@example.test","https://example.test/path","https://example.test/?x=1","https://example.test/#x"))assertNull(SearchAi.endpoint(SearchAi.GOREECLOUD,url))
-        assertNull(SearchAi.endpoint("other","https://example.test"))
+        assertEquals("https://openrouter.ai/api/v1/chat/completions",SearchAi.ENDPOINT)
+        assertTrue(SearchAi.valid(SearchAi.Config("openrouter/auto","dummy")))
+        assertFalse(SearchAi.valid(SearchAi.Config("","dummy")))
+        assertFalse(SearchAi.valid(SearchAi.Config("model","")))
+    }
+    @Test fun sourceLinksAreHttpsOnly(){
+        assertTrue(SearchAi.safeSource("https://example.org/source?q=test"))
+        for(url in listOf("http://example.org","javascript:alert(1)","intent://example.org","https://user@example.org","https:///path","file:///data/local"))assertFalse(SearchAi.safeSource(url))
+    }
+    @Test fun configDoesNotPrintSecret(){
+        assertFalse(SearchAi.Config("model","dummy-secret").toString().contains("dummy-secret"))
     }
     @Test fun refusesWithoutConsent(){
-        assertThrows(IllegalArgumentException::class.java){SearchAi.ask(SearchAi.Config(SearchAi.OPENROUTER,"","model","dummy"),"test",false)}
+        assertThrows(IllegalArgumentException::class.java){SearchAi.ask(SearchAi.Config("model","dummy"),"test",false)}
     }
 }

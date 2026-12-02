@@ -43,4 +43,17 @@ class SearchDiscoveryTest {
         assertEquals(2,SearchDiscovery.suggestionLimit(0))
         assertEquals(12,SearchDiscovery.suggestionLimit(99))
     }
+    @Test fun searchColumnsRespectFontScale(){
+        assertEquals(5,SearchDiscovery.columns(340,48,1f))
+        assertEquals(3,SearchDiscovery.columns(340,48,1.6f))
+        assertEquals(1,SearchDiscovery.columns(20,56,2f))
+        assertEquals(6,SearchDiscovery.columns(1000,48,1f))
+    }
+    @Test fun searchLabelsDoNotBreakWords(){
+        val fits:(String)->Boolean={it.length<=10}
+        assertEquals(listOf("Gallery"),SearchDiscovery.labelLines("Gallery",fits))
+        assertEquals(listOf("GoreeCloud","Contacts"),SearchDiscovery.labelLines("GoreeCloud Contacts",fits))
+        assertEquals(listOf("FlorisBoard"),SearchDiscovery.labelLines("FlorisBoard",fits))
+        assertEquals(listOf("Very Long","App Name"),SearchDiscovery.labelLines("Very Long App Name",fits))
+    }
 }

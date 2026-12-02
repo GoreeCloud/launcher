@@ -1,0 +1,229 @@
+"""Disposable emulator only: real old-to-new APK update and layout recovery.
+The workflow supplies synthetic, never-production signed APKs. No secrets,
+personal device, shell role grants, clear-data, uninstall or preference edits.
+"""
+import argparse
+import re
+import subprocess
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PKG="com.goreecloud.launcher"
+FIXTURE="AAA Launcher QA"
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--serial",required=True)
+parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
+parser.add_argument("--old-apk",required=True,type=Path)
+parser.add_argument("--new-apk",required=True,type=Path)
+parser.add_argument("--final-apk",required=True,type=Path)
+parser.add_argument("--old-code",required=True,type=int)
+parser.add_argument("--new-code",required=True,type=int)
+args=parser.parse_args()
+assert args.new_code>args.old_code
+assert re.fullmatch(r"emulator-\d+",args.serial)
+adb=["adb","-s",args.serial]
+def run(*parts):
+    return subprocess.check_output(adb+list(map(str,parts)),text=True,timeout=60)
+assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1"
+assert not subprocess.run(adb+["shell","pm","path",PKG],capture_output=True,text=True,timeout=35).stdout.strip(), "Launcher already installed"
+assert args.old_apk.is_file() and args.new_apk.is_file() and args.final_apk.is_file()
+remote="/data/local/tmp/launcher-upgrade-"+uuid.uuid4().hex+".xml"
+
+def tree():
+    try:
+        run("shell","uiautomator","dump",remote)
+        return [n for n in ET.fromstring(run("exec-out","cat",remote)).iter("node") if n.get("package")==PKG]
+    finally:
+        run("shell","rm","-f",remote)
+
+def find(label,key="text",timeout=25):
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        try:
+            for n in tree():
+                if n.get(key)==label:return n
+        except (subprocess.SubprocessError,ET.ParseError):pass
+        time.sleep(.4)
+    raise AssertionError("Missing "+label+"; labels="+str([(n.get("text"),n.get("content-desc")) for n in tree()][:50]))
+
+def bounds(node):
+    coords=list(map(int,re.findall(r"\d+",node.get("bounds",""))))
+    assert len(coords)==4 and coords[0]<coords[2] and coords[1]<coords[3]
+    return coords
+
+def center(node):
+    x1,y1,x2,y2=bounds(node)
+    return (x1+x2)//2,(y1+y2)//2
+
+def touch(*parts):run("shell","input",*parts)
+def tap(label,key="text"):touch("tap",*center(find(label,key)))
+def workspace(direction):
+    x1,y1,x2,y2=bounds(find("Home workspace","content-desc"))
+    x,y=(x1+x2)//2,(y1+y2)//2
+    pts={"up":(x,y2-12,x,y1+12),"down":(x,y1+12,x,y2-12),"left":(x2-25,y,x1+25,y),"right":(x1+25,y,x2-25,y)}
+    touch("swipe",*pts[direction],350)
+def settings_item(label,click=True):
+    w,h=map(int,re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1])
+    for _ in range(20):
+        n=next((n for n in tree() if n.get("text")==label),None)
+        if n is not None:
+            if click:touch("tap",*center(n))
+            return n
+        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+    raise AssertionError("Settings item not found: "+label)
+def settings():
+    workspace("up");find("All apps");tap("Settings","content-desc");find("Launcher Settings")
+def leave_settings():
+    tap("Back from settings","content-desc");find("All apps");touch("keyevent","KEYCODE_BACK")
+def home():
+    return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
+def launch():
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+def installed_code():
+    text=run("shell","dumpsys","package",PKG)
+    return int(re.search(r"\bversionCode=(\d+)",text).group(1))
+
+def search_settings():
+    workspace("down")
+    find("Universal Search query","content-desc")
+    tap("Universal Search Settings","content-desc")
+    find("Universal Search Settings")
+def configure_synthetic_key():
+    search_settings()
+    settings_item("Configure AI Support")
+    find("AI Support configuration")
+    tap("OpenRouter API key")
+    touch("text","gc-disposable-qa-key-never-send")
+    settings_item("Save and enable AI")
+    find("AI Support")
+    tap("Close Universal Search","content-desc")
+    find("Page 1 of 2","content-desc")
+def assert_vault_configured():
+    search_settings()
+    settings_item("Configure AI Support")
+    find("AI Support configuration")
+    find("Configured")
+    tap("Back")
+    find("Universal Search Settings")
+    tap("Back")
+    find("Universal Search query","content-desc")
+    tap("Close Universal Search","content-desc")
+    find("Page 1 of 2","content-desc")
+    print("PASS encrypted synthetic OpenRouter configuration decrypts after restart or update",flush=True)
+
+original=home()
+assert "/" in original and not original.startswith(PKG+"/")
+assert "Success" in run("install",args.old_apk)
+assert installed_code()==args.old_code
+launch()
+find("Setup Wizard")
+tap("Review recommended settings")
+tap("Finish setup without changing default")
+find("Page 1 of 2","content-desc")
+# Set a non-default icon size through actual UI, then place a synthetic app.
+settings()
+settings_item("Icon size")
+tap("56")
+leave_settings()
+find("Page 1 of 2","content-desc")
+workspace("left")
+find("Page 2 of 2","content-desc")
+x1,y1,x2,y2=bounds(find("Home workspace","content-desc"))
+target=(x1+(x2-x1)//5,y2-min(110,(y2-y1)//4))
+workspace("up")
+find("All apps")
+source=center(find(FIXTURE,"content-desc"))
+touch("draganddrop",*source,*target,1800)
+find("Page 2 of 2","content-desc")
+before=bounds(find(FIXTURE,"content-desc"))
+workspace("right")
+find("Page 1 of 2","content-desc")
+settings()
+settings_item("Local recovery copy")
+tap("Save current layout locally")
+find("Save recovery copy?")
+tap("Save")
+settings_item("Saved on this device",click=False)
+leave_settings()
+find("Page 1 of 2","content-desc")
+assert home()==original
+print("PASS old preview: real sparse shortcut, custom appearance and saved recovery",flush=True)
+configure_synthetic_key()
+run("shell","am","force-stop",PKG)
+launch()
+find("Page 1 of 2","content-desc")
+assert_vault_configured()
+
+# Actual Android PackageManager update, not an uninstall/reinstall.
+run("shell","am","force-stop",PKG)
+assert "Success" in run("install","-r",args.new_apk)
+assert installed_code()==args.new_code
+assert home()==original,"Upgrade changed default launcher"
+launch()
+find("Page 1 of 2","content-desc")
+assert not any(n.get("text")=="Setup Wizard" for n in tree()),"Onboarding reset"
+workspace("left")
+find("Page 2 of 2","content-desc")
+assert bounds(find(FIXTURE,"content-desc"))==before,"Shortcut geometry changed after upgrade"
+workspace("right")
+find("Page 1 of 2","content-desc")
+settings()
+settings_item("56 dp",click=False)
+settings_item("Saved on this device",click=False)
+print("PASS real rotated non-debug update preserves layout, appearance, recovery and original Home",flush=True)
+leave_settings()
+find("Page 1 of 2","content-desc")
+assert_vault_configured()
+
+# Test restoring the pre-upgrade recovery file, through UI only.
+find("Page 1 of 2","content-desc")
+settings()
+settings_item("Icon size")
+tap("40")
+settings_item("40 dp",click=False)
+settings_item("Local recovery copy")
+tap("Restore last recovery copy")
+find("Replace current layout?")
+tap("Restore")
+# Restore saves a recovery copy asynchronously, then returns to home on success.
+# Do not stop the process until its actual completion transition is visible.
+find("Home workspace","content-desc",timeout=35)
+find("Page 1 of 2","content-desc")
+run("shell","am","force-stop",PKG)
+launch()
+find("Page 1 of 2","content-desc")
+workspace("left")
+find("Page 2 of 2","content-desc")
+assert bounds(find(FIXTURE,"content-desc"))==before,"Recovery changed saved shortcut"
+workspace("right")
+find("Page 1 of 2","content-desc")
+settings()
+settings_item("56 dp",click=False)
+assert home()==original
+result=subprocess.run(adb+["shell","run-as",PKG,"id"],capture_output=True,text=True,timeout=35)
+assert result.returncode!=0 and "not debuggable" in (result.stdout+result.stderr).lower(),"Release remains debuggable"
+print("PASS pre-upgrade local recovery restores appearance and sparse layout in non-debug APK",flush=True)
+leave_settings()
+find("Page 1 of 2","content-desc")
+assert_vault_configured()
+
+# Test whether the same new signing identity can replace the bridge with a
+# production-only-shaped APK. Both synthetic release-shaped APKs use the same
+# candidate code; final publication needs a monotonic real release version.
+run("shell","am","force-stop",PKG)
+assert "Success" in run("install","-r",args.final_apk)
+assert installed_code()==args.new_code
+assert home()==original,"Production-only-shaped update changed default home"
+launch()
+find("Page 1 of 2","content-desc")
+workspace("left")
+find("Page 2 of 2","content-desc")
+assert bounds(find(FIXTURE,"content-desc"))==before,"Final update changed shortcut geometry"
+workspace("right")
+find("Page 1 of 2","content-desc")
+assert_vault_configured()
+result=subprocess.run(adb+["shell","run-as",PKG,"id"],capture_output=True,text=True,timeout=35)
+assert result.returncode!=0 and "not debuggable" in (result.stdout+result.stderr).lower()
+print("PASS synthetic bridge-to-new-only update preserves layout and decrypted credential configuration",flush=True)

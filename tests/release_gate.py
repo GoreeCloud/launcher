@@ -12,6 +12,7 @@ DEVELOPMENT_CERT = "1182a19bd68de4fc95cd513a509391026c8e64173f00a38028190fae2f3b
 ALLOWED_PERMISSIONS = {
     "android.permission.SET_WALLPAPER",
     "android.permission.INTERNET",
+    "android.permission.READ_CONTACTS",
     PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 
@@ -24,6 +25,22 @@ def run(tool, *args):
                             capture_output=True, timeout=90)
     require(result.returncode == 0, tool.name + " failed: " + result.stderr.strip())
     return result.stdout
+
+def verify_production_signer(build_tools, apk, expected, min_sdk):
+    # Full-range apksigner output reports the newest signer. Check each
+    # signature-scheme boundary separately so a legacy key cannot be hidden.
+    require(isinstance(min_sdk,int) and min_sdk>=1,"Invalid minimum SDK")
+    tool=build_tools/"apksigner"
+    def check(label, *options):
+        signed=run(tool,"verify","--verbose","--print-certs",*options,apk)
+        fingerprints=re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",signed,re.M)
+        require([f.lower() for f in fingerprints]==[expected],"Signer mismatch or ambiguous signer: "+label)
+        require("CN=Android Debug" not in signed,"Debug certificate rejected: "+label)
+    check("full supported range")
+    levels=sorted({min_sdk,*[level for level in (24,28,33) if level>=min_sdk]})
+    for level in levels:
+        check("API "+str(level),"--min-sdk-version",str(level),"--max-sdk-version",str(level))
+    return levels
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -60,11 +77,11 @@ def main():
                 "Approved non-development signing certificate required")
         require(re.fullmatch(r"\d+\.\d+\.\d+",args.version_name) is not None,
                 "Stable version name required")
-        signed=run(args.build_tools/"apksigner","verify","--verbose","--print-certs",args.apk)
-        fingerprints=re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",signed,re.M)
-        require([f.lower() for f in fingerprints]==[expected],"Signer mismatch or ambiguous signer")
-        require("CN=Android Debug" not in signed,"Debug certificate rejected")
-        output.update(signer_sha256=expected,status="signed APK preflight passed; runtime and approval gates remain")
+        sdk=re.search(r"^sdkVersion:'([0-9]+)'$",badging,re.M)
+        require(sdk is not None,"Cannot verify minimum SDK")
+        levels=verify_production_signer(args.build_tools,args.apk,expected,int(sdk.group(1)))
+        output.update(signer_sha256=expected,signer_checked_api_levels=levels,
+                      status="signed APK preflight passed; runtime and approval gates remain")
     print(json.dumps(output,indent=2))
 
 if __name__ == "__main__":

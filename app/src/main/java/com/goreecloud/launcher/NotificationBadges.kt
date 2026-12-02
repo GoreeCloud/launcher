@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.UserManager
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +26,21 @@ internal object BadgeCounts {
 internal object NotificationBadges {
     const val ENABLED="notification_badges_enabled"
     val counts=mutableStateOf<Map<String,Int>>(emptyMap())
+    val connected=mutableStateOf(false)
+    // Both the listener callbacks and activity lifecycle use the main thread.
+    private var activeListener:BadgeNotificationListener?=null
+    fun attach(listener:BadgeNotificationListener){
+        clear()
+        activeListener=listener
+        connected.value=true
+    }
+    fun detach(listener:BadgeNotificationListener){
+        if(activeListener!==listener)return
+        activeListener=null
+        connected.value=false
+        clear()
+    }
+    fun isCurrent(listener:BadgeNotificationListener)=activeListener===listener
     fun component(context:Context)=ComponentName(context,BadgeNotificationListener::class.java)
     fun granted(context:Context):Boolean=runCatching {
         if(Build.VERSION.SDK_INT>=27)context.getSystemService(NotificationManager::class.java)
@@ -33,7 +50,10 @@ internal object NotificationBadges {
     fun clear(){counts.value=emptyMap()}
     fun refreshBinding(context:Context,enabled:Boolean){
         if(!enabled||!granted(context)){clear();return}
-        runCatching{NotificationListenerService.requestRebind(component(context))}
+        val listener=activeListener
+        if(listener!=null){
+            listener.scheduleRefresh()
+        }else runCatching{NotificationListenerService.requestRebind(component(context))}
     }
 }
 
@@ -41,17 +61,35 @@ internal object NotificationBadges {
 class BadgeNotificationListener:NotificationListenerService(),SharedPreferences.OnSharedPreferenceChangeListener {
     private val settings by lazy{getSharedPreferences("local_home",MODE_PRIVATE)}
     private var connected=false
+    private val handler=Handler(Looper.getMainLooper())
+    private var refreshQueued=false
+    private val refreshTask=Runnable{refreshQueued=false;refresh()}
     override fun onCreate(){super.onCreate();settings.registerOnSharedPreferenceChangeListener(this)}
-    override fun onDestroy(){settings.unregisterOnSharedPreferenceChangeListener(this);connected=false;NotificationBadges.clear();super.onDestroy()}
-    override fun onListenerConnected(){super.onListenerConnected();connected=true;refresh()}
-    override fun onListenerDisconnected(){connected=false;NotificationBadges.clear();super.onListenerDisconnected()}
-    override fun onNotificationPosted(sbn:StatusBarNotification?,rankingMap:RankingMap?){refresh()}
-    override fun onNotificationRemoved(sbn:StatusBarNotification?,rankingMap:RankingMap?){refresh()}
-    override fun onNotificationRankingUpdate(rankingMap:RankingMap?){refresh()}
+    override fun onDestroy(){settings.unregisterOnSharedPreferenceChangeListener(this);disconnect();super.onDestroy()}
+    override fun onListenerConnected(){super.onListenerConnected();connected=true;NotificationBadges.attach(this);scheduleRefresh()}
+    override fun onListenerDisconnected(){disconnect();super.onListenerDisconnected()}
+    private fun disconnect(){
+        connected=false
+        handler.removeCallbacks(refreshTask);refreshQueued=false
+        NotificationBadges.detach(this)
+    }
+    // Coalesce a burst of posted/removed/ranking callbacks, without postponing the
+    // refresh indefinitely. Opt-out or access revocation always clears immediately.
+    fun scheduleRefresh(){
+        if(!NotificationBadges.isCurrent(this))return
+        if(!connected||!settings.getBoolean(NotificationBadges.ENABLED,false)||!NotificationBadges.granted(this)){
+            handler.removeCallbacks(refreshTask);refreshQueued=false;NotificationBadges.clear();return
+        }
+        if(!refreshQueued){refreshQueued=true;handler.post(refreshTask)}
+    }
+    override fun onNotificationPosted(sbn:StatusBarNotification?,rankingMap:RankingMap?){scheduleRefresh()}
+    override fun onNotificationRemoved(sbn:StatusBarNotification?,rankingMap:RankingMap?){scheduleRefresh()}
+    override fun onNotificationRankingUpdate(rankingMap:RankingMap?){scheduleRefresh()}
     override fun onSharedPreferenceChanged(sharedPreferences:SharedPreferences?,key:String?){
-        if(key==NotificationBadges.ENABLED)refresh()
+        if(key==NotificationBadges.ENABLED)scheduleRefresh()
     }
     private fun refresh(){
+        if(!NotificationBadges.isCurrent(this))return
         if(!connected||!settings.getBoolean(NotificationBadges.ENABLED,false)||!NotificationBadges.granted(this)){
             NotificationBadges.clear();return
         }

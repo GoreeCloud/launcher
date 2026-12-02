@@ -69,3 +69,9 @@ For final artifact verification, pass the signed APK and add
 fingerprint (not private key material). A final version name must be numeric
 major.minor.patch, and the development fingerprint is rejected. This check does
 not validate signing lineage, physical upgrade, or substitute for release approval.
+
+## Integrated qualification candidate — December 2, 2026
+
+Reuse PR24's per-signature-scheme-boundary production certificate check and PR25's disposable upgrade harness. Candidate code 49 (0.20.3-rc1) evaluates the exact Build 48 source as its old APK, with two synthetic identities and an actual Android PackageManager update. The UI checks include saved layout, appearance, recovery, and local encrypted synthetic OpenRouter configuration before/after process restart, update, and restore. No provider network request. Synthetic rotation and recovery are not production signing approval. Do not upload synthetic APKs. Production signing still requires protected key custody, separate encrypted recovery, compatibility policy (including API 26/27), and actual approved artifact migration. Do not silently permit development signer fallback or reduce minSdk.
+
+Proposed migration architecture (not yet accepted): a separately identified, non-stable rotation bridge for API 28+ existing previews, then a single-new-signer stable APK for all supported API 26+ fresh installs. Never publish the bridge as the stable package. Existing API 26/27 previews cannot use certificate rotation; require an explicitly approved, tested recovery/import alternative without promising retained Android Keystore secrets. The synthetic workflow now checks bridge-to-new-only replacement with the same candidate version code. This is a feasibility test, not final-version monotonicity or production migration proof. Do not lower minSdk or weaken final signer verification.

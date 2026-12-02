@@ -6,8 +6,8 @@ NS = "{http://schemas.android.com/apk/res/android}"
 class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
-    def test_no_new_runtime_permissions_and_only_system_bound_service(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET"})
+    def test_scoped_runtime_permissions_and_only_system_bound_service(self):
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET","android.permission.READ_CONTACTS"})
         services=self.m.findall("./application/service")
         self.assertEqual(len(services),1)
         self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")
@@ -127,7 +127,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("count>=5",pin)
         self.assertIn('require(approved&&query.isNotBlank()',ai)
         self.assertIn("instanceFollowRedirects=false",ai)
-        self.assertIn('allow_cloud_processing",false',ai)
+        self.assertIn('data_collection","deny',ai)
+        self.assertNotIn('GoreeCloud AI',ai)
         self.assertIn("aiConsent=query",activity)
         self.assertEqual(self.m.find("application").get(NS+"usesCleartextTraffic"),"false")
     def test_activity_owned_drag_and_sparse_positions(self):
@@ -175,6 +176,9 @@ class ManifestTests(unittest.TestCase):
         listener=(base/"NotificationBadges.kt").read_text()
         self.assertIn("NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))",activity)
         self.assertIn("Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",activity)
+        self.assertIn("Settings.ACTION_APPLICATION_DETAILS_SETTINGS",activity)
+        self.assertIn("notificationAccessHelp",activity)
+        self.assertIn("allow restricted settings for GoreeCloud Launcher",activity)
         self.assertIn("getBoolean(NotificationBadges.ENABLED,false)",listener)
         self.assertIn("r.canShowBadge()",listener)
         self.assertIn("users.getSerialNumberForUser(user)",listener)
@@ -182,8 +186,171 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn(".extras",listener)
         self.assertNotIn("java.net",listener)
         self.assertIn("Request Android Home role",activity)
+    def test_onboarding_palette_and_privacy_copy(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        palette=(base/"LauncherPalette.kt").read_text()
+        wizard=(base/"SetupWizard.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("launcherColorScheme(this,light)",activity)
+        self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
+        self.assertIn("trackColor=scheme.primaryContainer",wizard)
+        for role in ("primaryContainer","secondaryContainer","tertiaryContainer","surfaceVariant"):
+            self.assertIn(role+"=selected",palette)
+        self.assertNotIn("No account, network access",wizard)
+        self.assertIn("optional AI sends only a question you explicitly approve",wizard)
+    def test_selection_palette_text_contrast(self):
+        colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
+        def rgb(hex):
+            return tuple(int(hex[i:i+2],16)/255 for i in (1,3,5))
+        def luminance(values):
+            return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for w,x in zip((.2126,.7152,.0722),values))
+        for theme in ("light","dark"):
+            c=lambda role:rgb(colors["gc_"+theme+"_"+role])
+            selected=tuple(.14*a+.86*b for a,b in zip(c("info"),c("surface")))
+            for role in ("onSurface","onSurfaceMuted","info"):
+                dark,light=sorted((luminance(selected),luminance(c(role))))
+                self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
+    def test_search_glyphs_and_fixed_footer(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        tile=activity[activity.index("private fun SearchResultTile"):activity.index("/** Translucent tint")]
+        for glyph in ("person","briefcase","profiles"):
+            self.assertIn('"'+glyph+'"',tile)
+        self.assertNotIn('Text(glyph',tile)
+        self.assertIn("Alignment.TopStart",tile)
+        self.assertIn("Alignment.TopEnd",tile)
+        self.assertIn("SearchDiscovery.labelLines",tile)
+        self.assertIn("softWrap=false",tile)
+        search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
+        self.assertIn("SearchDiscovery.columns",search)
+        self.assertIn("SearchDiscovery.suggestionLimit",search)
+        self.assertIn("imePadding()",search)
+        self.assertIn("HorizontalDivider(color=scheme.outlineVariant)",search)
+        self.assertIn("weight(1f,fill=immersive)",search)
+        self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
+        self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
+        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
+    def test_dedicated_search_settings_and_session_credentials(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        page=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn('GlyphButton("Universal Search Settings","settings")',activity)
+        self.assertIn('if(searchSettings&&aiCredentialSettings)',activity)
+        self.assertIn('securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertNotIn('if(searchSettings)androidx.compose.ui.window.SecureFlagPolicy.SecureOn',activity)
+        self.assertIn('if(searchSettings&&!aiCredentialSettings)',activity)
+        self.assertIn('securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff',activity)
+        self.assertIn('aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled',activity)
+        self.assertIn('SearchAiCredentialsPage(',activity)
+        self.assertIn('private fun SearchSettingsGroup',page)
+        self.assertNotIn('SearchAi.Config',page[page.index('internal fun UniversalSearchSettingsPage'):page.index('private fun SearchSettingsScaffold')])
+        search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
+        for label in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only"):
+            self.assertNotIn(label,search)
+        self.assertIn('Text("AI Support",modifier=Modifier.weight(1f)',search)
+        self.assertIn('UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled',activity)
+        self.assertIn('if(calculatorEnabled)UniversalSearch.calculate(query) else null',activity)
+        self.assertIn('if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()',activity)
+        self.assertIn('if(setSearchHistory(value))historyEnabled=value',activity)
+        self.assertIn('PasswordVisualTransformation()',page)
+        self.assertIn('KeyboardType.Password',page)
+        self.assertIn('toggleable(value=checked,role=Role.Switch',page)
+        self.assertIn('SearchAi.valid(SearchAi.Config(model.trim(),token.trim()))',page)
+        self.assertNotIn('rememberSaveable',page)
+        self.assertNotIn('SharedPreferences',page)
+        self.assertNotIn('SearchAi.ask(',page)
+    def test_local_sources_and_explicit_web_search(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        native=(base/"NativeSearchSources.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        for key in ("apps","contacts","shortcuts","web","calculator","actions"):
+            self.assertIn('getBoolean("search_'+key+'_enabled",true)',activity)
+        self.assertIn("contactsGranted(context)",native)
+        self.assertIn("hasShortcutHostPermission()",native)
+        self.assertIn("Process.myUserHandle()",native)
+        self.assertIn("s.`package` in allowed",native)
+        self.assertIn("contactPermission.launch(android.Manifest.permission.READ_CONTACTS)",activity)
+        self.assertIn("NativeSearchSources.webUri(query)",activity)
+        self.assertNotIn("SearchAi.ask",native)
+        self.assertNotIn("SharedPreferences",native)
+    def test_openrouter_encrypted_storage_and_explicit_web(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        vault=(base/"OpenRouterVault.kt").read_text()
+        ai=(base/"SearchAi.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        for part in ("AndroidKeyStore","AES/GCM/NoPadding","setRandomizedEncryptionRequired(true)","encrypted_config"):
+            self.assertIn(part,vault)
+        self.assertIn('openRouterVault.save(config)',activity)
+        self.assertIn('openRouterVault.clear()',activity)
+        self.assertIn('if(web){',ai)
+        self.assertIn('openrouter:web_search',ai)
+        self.assertIn('step_count_is',ai)
+        self.assertIn('url_citation',ai)
+        self.assertIn('SearchAi.safeSource(source.url)',activity)
+        self.assertIn('https://openrouter.ai/api/v1/key',ai)
+        self.assertNotIn("openrouter_vault",(base/"LayoutBackup.kt").read_text())
+    def test_ai_answer_reader_and_optional_consent(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        formatter=(base/"AiAnswerFormat.kt").read_text()
+        self.assertIn('if(query.isNotBlank()&&(webEnabled||aiEnabled))',activity)
+        self.assertIn('getBoolean("search_ai_direct",false)',activity)
+        self.assertIn('if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query',activity)
+        self.assertIn('Text("Read full answer")',activity)
+        self.assertIn('if(initialSearchFocus)',activity)
+        self.assertIn('if(query!=question||aiAnswerQuery!=question)return@launch',activity)
+        self.assertIn('Text(question,Modifier.padding(12.dp)',activity)
+        self.assertIn('Text(formatAiAnswer(aiAnswer)',activity)
+        self.assertIn('buildAnnotatedString',formatter)
+        self.assertIn('FontFamily.Monospace',formatter)
+        self.assertNotIn('WebView',formatter)
+    def test_search_order_and_native_gesture_actions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("SearchOrder.sections(resultOrder)",activity)
+        self.assertIn('putString("search_result_order",SearchOrder.sanitize(v))',activity)
+        self.assertIn('"search_result_order" to SearchOrder.labels.keys',(base/"LayoutBackup.kt").read_text())
+        self.assertIn('"device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}',activity)
+        self.assertIn('"notification_access" -> openNotificationAccess()',activity)
+    def test_native_icon_swipe_and_brave_only(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("iconSwipeAction(target.key)",activity)
+        self.assertIn("if(action!=null)launchApp(action)",activity)
+        self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
+        engine=(base/"WebSearchEngine.kt").read_text()
+        self.assertIn("https://search.brave.com/search?q=",engine)
+        self.assertNotIn("webEngine",activity)
+        self.assertNotIn("Web search engine",(base/"UniversalSearchSettingsPage.kt").read_text())
+        self.assertIn('Text("Search Brave")',activity)
+        self.assertNotIn("duckduckgo.com",engine)
+        self.assertNotIn("google.com",engine)
+        self.assertNotIn("bing.com",engine)
+        self.assertIn("FLAG_MATCH_PINNED",(base/"NativeSearchSources.kt").read_text())
+    def test_compact_search_filters_and_profile_distinctions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        page=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn('SearchFilter.allowed(effectiveFilter,it)',activity)
+        self.assertIn('SearchFilter.showProfileBadge(profile,duplicate,standardBadges)',activity)
+        self.assertIn('getBoolean("search_standard_badges",false)',activity)
+        self.assertIn('SearchSettingChoice("Result order"',page)
+        self.assertIn('SearchSettingChoice("Presentation"',page)
+    def test_badge_resume_refresh_and_release_preflight(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        listener=(base/"NotificationBadges.kt").read_text()
+        for part in ("activeListener","listener.scheduleRefresh()","handler.removeCallbacks(refreshTask)","NotificationBadges.detach(this)","refreshQueued=false"):
+            self.assertIn(part,listener)
+        activity=(base/"HomeActivity.kt").read_text()
+        badge=activity.split("private fun badgeCount(key:String):Int{",1)[1].split("@Composable",1)[0]
+        self.assertLess(badge.index("NotificationBadges.connected.value"),badge.index("!NotificationBadges.granted(this)"))
+        self.assertLess(badge.index("NotificationBadges.counts.value"),badge.index("!NotificationBadges.granted(this)"))
+        self.assertIn("if(!NotificationBadges.isCurrent(this))return",listener)
+        workflow=(ROOT/".github/workflows/android.yml").read_text()
+        self.assertIn(":app:assembleRelease :app:lintRelease",workflow)
+        self.assertIn("tests/release_gate.py",workflow)
+        self.assertNotIn("path: app/build/outputs/apk/release",workflow)
     def test_launcher_icon_packaged(self):
-        self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
-        self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
+        self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")
+        self.assertTrue((ROOT/"app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
 if __name__ == "__main__":
     unittest.main()

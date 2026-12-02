@@ -8,6 +8,17 @@ internal object SearchDiscovery {
     const val SUGGESTION_ROWS=2
     const val MAX_SUGGESTIONS=12
     fun suggestionLimit(columns:Int)=columns.coerceIn(1,6)*SUGGESTION_ROWS
+    // Keep icon geometry unchanged; reserve more label space at larger font scales.
+    fun columns(widthDp:Int,iconDp:Int,fontScale:Float):Int =
+        (widthDp.coerceAtLeast(1)/maxOf(iconDp+18,(60*fontScale.coerceIn(1f,3f)).toInt())).coerceIn(1,6)
+    fun labelLines(label:String,fits:(String)->Boolean):List<String>{
+        if(fits(label))return listOf(label)
+        val words=label.trim().split(Regex("\\s+")).filter{it.isNotEmpty()}
+        if(words.size<2)return listOf(label)
+        val split=(1 until words.size).lastOrNull{fits(words.take(it).joinToString(" "))}
+        return if(split==null)listOf(words.first(),words.drop(1).joinToString(" "))
+            else listOf(words.take(split).joinToString(" "),words.drop(split).joinToString(" "))
+    }
     const val WORK="Work"
     const val STANDARD="Standard"
     const val OTHER="Other profile"

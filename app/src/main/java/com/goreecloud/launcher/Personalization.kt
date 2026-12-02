@@ -3,7 +3,7 @@ package com.goreecloud.launcher
 /** Bounded local-only app metadata. Keys are full activity components, never executable intents. */
 internal object Personalization {
     const val MAX_OVERRIDES = 1200
-    val prefixes = listOf("app_label:", "app_icon:", "app_category:")
+    val prefixes = listOf("app_label:", "app_icon:", "app_category:", "app_swipe_up:")
     private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
     fun owns(key: String) = prefixes.any { key.startsWith(it) }
     fun valid(key: String, value: String): Boolean {
@@ -14,6 +14,7 @@ internal object Personalization {
             "app_label:" -> validText(value, 60)
             "app_category:" -> validText(value, 30)
             "app_icon:" -> value == "system" || packParts(value) != null
+            "app_swipe_up:" -> value.length in 3..300 && component.matches(value)
             else -> false
         }
     }

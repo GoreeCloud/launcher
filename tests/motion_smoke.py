@@ -40,6 +40,24 @@ def wait_for(label,key="text",timeout=25,all_packages=False):
         time.sleep(.35)
     print("Visible launcher labels:",[(n.get("text"),n.get("content-desc"),n.get("long-clickable")) for n in tree() if n.get("text") or n.get("content-desc")][:40],flush=True)
     raise AssertionError("Missing "+label)
+def assert_secure_window(expected):
+    dump=run("shell","dumpsys","window","windows")
+    focus=re.search(r"mCurrentFocus=Window\{([0-9a-f]+)\b",dump)
+    if not focus:
+        dump=run("shell","dumpsys","window")
+        focus=re.search(r"mCurrentFocus=Window\{([0-9a-f]+)\b",dump)
+    assert focus,"No focused window"
+    blocks=re.split(r"(?m)^\s*Window #\d+ ",dump)
+    block=next((b for b in blocks[1:] if b.startswith("Window{"+focus.group(1)+" ")),None)
+    assert block and PKG in block,"Expected focused launcher window"
+    attrs=re.search(r"(?ms)mAttrs=\{(.*?)(?:\n\s*m[A-Z]|\n\s*})",block)
+    assert attrs,"No focused window attributes"
+    flags=re.search(r"(?m)\bfl=([^\n]+)",attrs.group(1))
+    assert flags,"No focused window flags"
+    raw=flags.group(1).strip()
+    secure=bool(re.search(r"\bSECURE\b",raw))
+    if re.fullmatch(r"0x[0-9a-fA-F]+",raw):secure=bool(int(raw,16)&0x2000)
+    assert secure==expected,"Focused window screenshot policy mismatch"
 def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     assert x2>x1 and y2>y1
@@ -87,19 +105,42 @@ def wait_theme(expected):
 wait_theme("true")
 print("PASS fresh light theme preference",flush=True)
 swipe_workspace("down")
-wait_for("Pull-down · On-device")
+wait_for("Universal Search query","content-desc")
 wait_for("Frequent")
 wait_for("Recent")
 wait_for("New/Updated")
+assert not any(n.get("text") in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only") for n in tree()),"Retired search labels remain"
 tap("Frequent")
 wait_for("Private suggestions are off")
 tap("Recent")
 wait_for("Enable local suggestions")
 tap("New/Updated")
+# The AI configuration control must remain reachable even with suggestions and IME.
+wait_for("AI Support")
+enable=wait_for("Enable")
+footer=bounds(enable)
+query_box=bounds(wait_for("Universal Search query","content-desc"))
+assert footer[1]>query_box[3],"Search footer overlaps the query"
 touch("text","AAA")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
+# One result should not leave a full-height empty panel. Compare the
+# footer's gap from the result, not the absolute screen position.
+result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
+footer=bounds(wait_for("AI Support"))
+assert footer[1]>=result[3],"Search footer overlaps result"
+density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+web_row=bounds(wait_for("Search Brave"))
+assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search Brave overlaps results or footer"
+assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
+tap("All results ▾")
+tap("Apps")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search Brave" for n in tree()),"App-only filter exposed browser action"
+tap("Apps ▾")
+tap("All results")
+wait_for("Search Brave")
 tap("Clear search","content-desc")
-print("PASS compact search tabs, private-history default and standard profile badge",flush=True)
+print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
@@ -243,12 +284,12 @@ print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
-def settings_item(label,click=True):
+def settings_item(label,click=True,key="text"):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
     for _ in range(20):
         nodes=tree()
-        n=next((n for n in nodes if n.get("text")==label),None)
+        n=next((n for n in nodes if n.get(key)==label),None)
         if n is not None:
             if click: touch("tap",*center(n))
             return n
@@ -293,13 +334,13 @@ settings_item("Search presentation")
 tap("Windowed")
 back_to_home()
 swipe_workspace("down")
-wait_for("Windowed · On-device")
+wait_for("Universal Search query","content-desc")
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 swipe_workspace("down")
-wait_for("Windowed · On-device")
+wait_for("Universal Search query","content-desc")
 assert not any(n.get("text")=="14" for n in tree()),"Search query survived close"
 tap("Close Universal Search","content-desc")
 open_settings()
@@ -307,7 +348,7 @@ settings_item("Search presentation")
 tap("Immersive")
 back_to_home()
 swipe_workspace("down")
-wait_for("Immersive · On-device")
+wait_for("Universal Search query","content-desc")
 touch("text","wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
@@ -321,7 +362,7 @@ tap("Search apps","content-desc")
 wait_for("Search apps")
 touch("text","AAA")
 wait_for("AAA Launcher QA",fixture_key)
-assert not any(n.get("text")=="Immersive · On-device" for n in tree()),"Selected presentation changed drawer search"
+assert not any(n.get("content-desc")=="Universal Search query" for n in tree()),"Selected presentation changed drawer search"
 tap("Search apps","content-desc")
 touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
@@ -424,17 +465,57 @@ print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
 touch("text","zzqa-no-app-98765")
-wait_for("Optional AI")
-wait_for("Off · local search only")
+wait_for("AI Support")
 tap("Enable")
-wait_for("Optional AI provider")
-wait_for("GoreeCloud AI")
-wait_for("OpenRouter")
-tap("Cancel")
-wait_for("Off · local search only")
+wait_for("Universal Search Settings")
+assert_secure_window(False)
+tap("Back")
+wait_for("No matching results")
+tap("Universal Search Settings","content-desc")
+wait_for("Universal Search Settings")
+wait_for("Search options")
+assert_secure_window(False)
+settings_item("Calculator",key="content-desc")
+settings_item("Device actions",key="content-desc")
+def search_option(key,expected):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        value=next((n.get("value") for n in root if n.get("name")==key),None)
+        if value==expected:return
+        time.sleep(.25)
+    raise AssertionError("Search preference not persisted: "+key)
+search_option("search_calculator_enabled","false")
+search_option("search_actions_enabled","false")
+tap("Back")
+wait_for("No matching results")
+tap("Clear search","content-desc")
+touch("text",shlex.quote("2+3*4"))
+wait_for("No matching results")
+tap("Clear search","content-desc")
+touch("text","wifi")
+assert not any(n.get("text")=="Wi-Fi settings" for n in tree()),"Disabled device action appeared"
+tap("Universal Search Settings","content-desc")
+settings_item("Calculator",key="content-desc")
+settings_item("Device actions",key="content-desc")
+search_option("search_calculator_enabled","true")
+search_option("search_actions_enabled","true")
+settings_item("Configure AI Support")
+wait_for("AI Support configuration")
+assert_secure_window(True)
+settings_item("OpenRouter",click=False)
+settings_item("OpenRouter API key",click=False)
+settings_item("Remember API key",click=False,key="content-desc")
+settings_item("Check key and budget",click=False)
+tap("Back")
+wait_for("Universal Search Settings")
+assert_secure_window(False)
+tap("Back")
+wait_for("Wi-Fi settings")
+wait_for("Enable")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
-print("PASS optional AI provider choice and cancellation without a network request",flush=True)
+print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
 
 # Verify actual suggestion consent and deletion with the disposable fixture.
 assert "search_launch_history" not in layout_state(), "History recorded before consent"
@@ -509,6 +590,9 @@ run("shell","pm","grant",fixture,"android.permission.POST_NOTIFICATIONS")
 open_settings()
 settings_item("Show notification badges")
 tap("Count")
+wait_for("Enable notification access")
+wait_for("Open App info")
+tap("Open notification access")
 # Android may open the notification access screen. Grant only in disposable QA.
 try:
     run("shell","cmd","notification","allow_listener",listener)
@@ -533,6 +617,12 @@ try:
     back_to_home()
     swipe_workspace("down")
     touch("text","AAA")
+    wait_badge("count")
+    # Revocation must clear counts while the launcher remains enabled, and a
+    # subsequent user-granted listener must repopulate from existing notifications.
+    run("shell","cmd","notification","disallow_listener",listener)
+    wait_badge("off")
+    run("shell","cmd","notification","allow_listener",listener)
     wait_badge("count")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
