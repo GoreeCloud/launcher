@@ -77,7 +77,14 @@ print("PASS first-launch review and optional default action",flush=True)
 def theme_pref():
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     return next((n.get("value") for n in root if n.get("name")=="light_drawer"),None)
-assert theme_pref()=="true","Fresh setup did not default to Light"
+def wait_theme(expected):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        if theme_pref()==expected:return
+        time.sleep(.25)
+    raise AssertionError("Theme preference did not persist: expected "+expected+", got "+str(theme_pref()))
+
+wait_theme("true")
 print("PASS fresh light theme preference",flush=True)
 swipe_workspace("down")
 wait_for("Pull-down · On-device")
@@ -262,12 +269,23 @@ def back_to_home():
     wait_for("Page 1 of 2","content-desc")
 
 open_settings()
+settings_item("Launcher theme",click=False)
+settings_item("Light",click=False)
 settings_item("Launcher theme")
-assert theme_pref()=="false","Dark choice did not persist"
+wait_theme("false")
+settings_item("Dark",click=False)
 back_to_home()
+# Verify persistence after a real process restart, not just recomposition.
+run("shell","am","force-stop",PKG)
+run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+wait_for("Page 1 of 2","content-desc")
 open_settings()
+settings_item("Launcher theme",click=False)
+settings_item("Dark",click=False)
+wait_theme("false")
 settings_item("Launcher theme")
-assert theme_pref()=="true","Light choice did not persist"
+wait_theme("true")
+settings_item("Light",click=False)
 back_to_home()
 print("PASS launcher theme can switch and persist both choices",flush=True)
 open_settings()
