@@ -206,6 +206,22 @@ class ManifestTests(unittest.TestCase):
             for role in ("onSurface","onSurfaceMuted","info"):
                 dark,light=sorted((luminance(selected),luminance(c(role))))
                 self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
+    def test_search_glyphs_and_fixed_footer(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        tile=activity[activity.index("private fun SearchResultTile"):activity.index("/** Translucent tint")]
+        for glyph in ("person","briefcase","profiles"):
+            self.assertIn('"'+glyph+'"',tile)
+        self.assertNotIn('Text(glyph',tile)
+        self.assertIn("Alignment.TopStart",tile)
+        self.assertIn("Alignment.TopEnd",tile)
+        self.assertIn("SearchDiscovery.labelLines",tile)
+        self.assertIn("softWrap=false",tile)
+        search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
+        self.assertIn("SearchDiscovery.columns",search)
+        self.assertIn("SearchDiscovery.suggestionLimit",search)
+        self.assertIn("imePadding()",search)
+        self.assertIn("HorizontalDivider(color=scheme.outlineVariant)",search)
+        self.assertIn('if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())

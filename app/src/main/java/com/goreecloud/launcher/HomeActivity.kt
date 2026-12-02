@@ -1494,7 +1494,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.5 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.6 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1721,7 +1721,7 @@ class HomeActivity : ComponentActivity() {
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
                     interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
                 val panel=if(immersive)Modifier.fillMaxSize() else Modifier.widthIn(max=560.dp).fillMaxWidth(.94f)
-                    .heightIn(max=if(pullDown)390.dp else 500.dp).fillMaxHeight().then(if(pullDown)Modifier.graphicsLayer{
+                    .heightIn(max=if(pullDown)430.dp else 500.dp).fillMaxHeight().then(if(pullDown)Modifier.graphicsLayer{
                         translationY=-(1f-reveal.value)*96.dp.toPx();alpha=reveal.value
                     }else Modifier)
                 Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
@@ -1758,7 +1758,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-                    val gridColumns=(maxWidth.value.toInt()/(searchIconSize+18)).coerceIn(1,6)
+                    val gridColumns=SearchDiscovery.columns(maxWidth.value.toInt(),searchIconSize,LocalDensity.current.fontScale)
                     // Cap suggestions by actual responsive column count, never typed matches.
                     val displayed=if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
                     LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -1790,12 +1790,8 @@ class HomeActivity : ComponentActivity() {
                                 repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
                             }
                         }
-                        item{
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Column(Modifier.weight(1f)){Text("Optional AI",style=MaterialTheme.typography.titleSmall);Text(if(aiEnabled)aiProvider else "Off · local search only",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
-                                TextButton(enabled=!aiBusy,onClick={aiConfig=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
-                            }
-                            if(aiEnabled){
+                        if(aiEnabled)item{
+                            run {
                                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                     Button(enabled=query.isNotBlank()&&!aiBusy,onClick={aiConsent=query;keyboard?.hide()}){Text(if(aiBusy)"Working…" else "Ask AI")}
                                     TextButton(enabled=!aiBusy,onClick={aiEnabled=false;aiToken="";aiAnswer=""}){Text("Disable")}
@@ -1804,6 +1800,14 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     }
+                    }
+                    HorizontalDivider(color=scheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Optional AI",style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(if(aiEnabled)aiProvider else "Off · local search only",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        TextButton(enabled=!aiBusy,onClick={aiConfig=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
                     }
                 }
             }
@@ -1845,7 +1849,6 @@ class HomeActivity : ComponentActivity() {
         val scheme=MaterialTheme.colorScheme
         val bitmap=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
         val profile=result.entry.profile
-        val glyph=when(profile){SearchDiscovery.WORK->"W";SearchDiscovery.STANDARD->"S";else->"P"}
         Column(modifier.heightIn(min=(size+36).dp).clip(RoundedCornerShape(12.dp)).clickable(onClick=onLaunch)
             .semantics{contentDescription="${a.label}, $profile profile"}.padding(vertical=4.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -1853,26 +1856,25 @@ class HomeActivity : ComponentActivity() {
                 if(bitmap!=null)Image(bitmap,null,Modifier.requiredSize(size.dp)) else Glyph("category",scheme.onSurface)
                 Surface(modifier=Modifier.align(Alignment.TopStart),shape=CircleShape,color=if(profile==SearchDiscovery.WORK)scheme.primary else scheme.surfaceContainerHigh,
                     contentColor=if(profile==SearchDiscovery.WORK)scheme.onPrimary else scheme.onSurface,border=BorderStroke(1.dp,scheme.surface)){
-                    if(profile==SearchDiscovery.WORK){
-                        val ink=scheme.onPrimary
-                        Canvas(Modifier.padding(3.dp).size(13.dp)){
-                            val w=this.size.width;val h=this.size.height
-                            drawRoundRect(ink,topLeft=androidx.compose.ui.geometry.Offset(w*.08f,h*.30f),
-                                size=androidx.compose.ui.geometry.Size(w*.84f,h*.62f),
-                                cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.12f),
-                                style=androidx.compose.ui.graphics.drawscope.Stroke(w*.10f))
-                            drawRoundRect(ink,topLeft=androidx.compose.ui.geometry.Offset(w*.34f,h*.08f),
-                                size=androidx.compose.ui.geometry.Size(w*.32f,h*.23f),
-                                cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.05f),
-                                style=androidx.compose.ui.graphics.drawscope.Stroke(w*.09f))
-                            drawLine(ink,androidx.compose.ui.geometry.Offset(w*.10f,h*.55f),androidx.compose.ui.geometry.Offset(w*.90f,h*.55f),w*.09f)
-                        }
-                    }else Text(glyph,Modifier.padding(horizontal=4.dp,vertical=1.dp),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+                    Glyph(when(profile){SearchDiscovery.WORK->"briefcase";SearchDiscovery.STANDARD->"person";else->"profiles"},
+                        if(profile==SearchDiscovery.WORK)scheme.onPrimary else scheme.onSurface,14.dp,Modifier.padding(3.dp))
                 }
                 NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))
                 if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)
             }
-            Text(a.label,style=MaterialTheme.typography.labelMedium.copy(lineBreak=androidx.compose.ui.text.style.LineBreak.Heading),maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            // Measure the complete label first; wrap only at a word boundary.
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=2.dp)){
+                val style=MaterialTheme.typography.labelMedium
+                val measurer=androidx.compose.ui.text.rememberTextMeasurer()
+                val width=with(LocalDensity.current){maxWidth.roundToPx()}.coerceAtLeast(1)
+                val lines=SearchDiscovery.labelLines(a.label){label->
+                    !measurer.measure(label,style=style,softWrap=false,maxLines=1,
+                        constraints=androidx.compose.ui.unit.Constraints(maxWidth=width)).hasVisualOverflow
+                }
+                Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+                    lines.forEach{line->Text(line,style=style,softWrap=false,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.fillMaxWidth())}
+                }
+            }
             if(duplicate||profile!=SearchDiscovery.STANDARD)Text(profile,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1)
         }
     }
@@ -1893,7 +1895,7 @@ class HomeActivity : ComponentActivity() {
     @Composable private fun GlyphButton(label:String,kind:String,action:()->Unit){
         IconButton(onClick=action,modifier=Modifier.semantics{contentDescription=label}){Glyph(kind,MaterialTheme.colorScheme.onSurface)}
     }
-    @Composable private fun Glyph(kind:String,tint:Color){
+    @Composable private fun Glyph(kind:String,tint:Color,size:Dp=23.dp,modifier:Modifier=Modifier){
         val vector=remember(kind){ImageVector.Builder(kind,24.dp,24.dp,24f,24f).apply{
             path(fill=null,stroke=SolidColor(Color.Black),strokeLineWidth=1.8f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round){
                 when(kind){
@@ -1912,12 +1914,15 @@ class HomeActivity : ComponentActivity() {
                     "move"->{moveTo(3f,12f);lineTo(21f,12f);moveTo(7f,8f);lineTo(3f,12f);lineTo(7f,16f);moveTo(17f,8f);lineTo(21f,12f);lineTo(17f,16f)}
                     "edit"->{moveTo(4f,16f);lineTo(16f,4f);lineTo(20f,8f);lineTo(8f,20f);lineTo(4f,20f);close();moveTo(13f,7f);lineTo(17f,11f)}
                     "eye-off"->{moveTo(3f,3f);lineTo(21f,21f);moveTo(3f,12f);curveTo(7f,5f,17f,5f,21f,12f);curveTo(20f,14f,19f,15f,17f,16f);moveTo(13f,19f);curveTo(8f,19f,5f,16f,3f,12f)}
+                    "person"->{moveTo(12f,3f);arcTo(4f,4f,0f,true,true,12f,11f);arcTo(4f,4f,0f,true,true,12f,3f);moveTo(4f,21f);lineTo(4f,18f);curveTo(4f,12f,20f,12f,20f,18f);lineTo(20f,21f)}
+                    "briefcase"->{moveTo(3f,7f);lineTo(21f,7f);lineTo(21f,21f);lineTo(3f,21f);close();moveTo(8f,7f);lineTo(8f,3f);lineTo(16f,3f);lineTo(16f,7f);moveTo(3f,13f);lineTo(21f,13f);moveTo(12f,12f);lineTo(12f,15f)}
+                    "profiles"->{moveTo(9f,3f);arcTo(3f,3f,0f,true,true,9f,9f);arcTo(3f,3f,0f,true,true,9f,3f);moveTo(2f,20f);lineTo(2f,17f);curveTo(2f,11f,16f,11f,16f,17f);lineTo(16f,20f);moveTo(16f,4f);curveTo(22f,4f,22f,11f,16f,11f);moveTo(18f,13f);curveTo(22f,14f,23f,16f,23f,20f)}
                     "info"->{moveTo(12f,3f);arcTo(9f,9f,0f,true,true,12f,21f);arcTo(9f,9f,0f,true,true,12f,3f);moveTo(12f,10f);lineTo(12f,17f);moveTo(12f,7f);lineTo(12.1f,7f)}
                     else->{moveTo(15f,5f);lineTo(8f,12f);lineTo(15f,19f)}
                 }
             }
         }.build()}
-        Icon(vector,null,tint=tint,modifier=Modifier.size(23.dp))
+        Icon(vector,null,tint=tint,modifier=modifier.size(size))
     }
     @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean){
         val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
