@@ -96,6 +96,12 @@ wait_for("Private suggestions are off")
 tap("Recent")
 wait_for("Enable local suggestions")
 tap("New/Updated")
+# The AI configuration control must remain reachable even with suggestions and IME.
+wait_for("Optional AI")
+enable=wait_for("Enable")
+footer=bounds(enable)
+query_box=bounds(wait_for("Universal Search query","content-desc"))
+assert footer[1]>query_box[3],"Search footer overlaps the query"
 touch("text","AAA")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 tap("Clear search","content-desc")
