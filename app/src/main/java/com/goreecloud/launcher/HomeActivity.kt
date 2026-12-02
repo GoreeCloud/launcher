@@ -777,11 +777,7 @@ class HomeActivity : ComponentActivity() {
     @Composable private fun Launcher() {
         val rev=revision
         val light=prefs.getBoolean("light_drawer",true)
-        val scheme=if(light) lightColorScheme(
-            primary=Color(getColor(R.color.gc_light_info)),onPrimary=Color.White,background=Color(getColor(R.color.gc_light_canvas)),onBackground=Color(getColor(R.color.gc_light_onSurface)),
-            surface=Color(getColor(R.color.gc_light_surface)),onSurface=Color(getColor(R.color.gc_light_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_light_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_light_onSurfaceMuted)))
-        else darkColorScheme(primary=Color(getColor(R.color.gc_dark_info)),onPrimary=Color(getColor(R.color.gc_dark_canvas)),background=Color(getColor(R.color.gc_dark_canvas)),onBackground=Color(getColor(R.color.gc_dark_onSurface)),
-            surface=Color(getColor(R.color.gc_dark_surface)),onSurface=Color(getColor(R.color.gc_dark_onSurface)),surfaceContainerHigh=Color(getColor(R.color.gc_dark_surfaceRaised)),onSurfaceVariant=Color(getColor(R.color.gc_dark_onSurfaceMuted)))
+        val scheme=launcherColorScheme(this,light)
         MaterialTheme(colorScheme=scheme) {
           CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             val count=pages()
@@ -1498,7 +1494,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.4 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.5 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
