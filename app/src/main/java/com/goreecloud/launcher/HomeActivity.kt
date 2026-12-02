@@ -129,13 +129,23 @@ class HomeActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("local_home", MODE_PRIVATE) }
     private data class DragTarget(val key:String,val source:String,val bounds:Rect)
     private data class DragHooks(val accepts:(String)->Boolean,val start:(String,String,androidx.compose.ui.geometry.Offset)->Unit,
-        val move:(androidx.compose.ui.geometry.Offset)->Unit,val end:()->Unit,val cancel:()->Unit)
+        val move:(androidx.compose.ui.geometry.Offset)->Unit,val end:()->Unit,val cancel:()->Unit,
+        val acceptsSwipe:(String)->Boolean)
     private val dragTargets=mutableMapOf<String,DragTarget>()
     private var dragHooks:DragHooks?=null
     private var touchTarget:DragTarget?=null
     private var touchOrigin=androidx.compose.ui.geometry.Offset.Zero
     private var touchTime=0L
     private var dragCaptured=false
+    private var iconSwipeGate:IconSwipeGate?=null
+    private var iconSwipeCaptured=false
+    private fun iconSwipeAction(key:String):String?{
+        val target=prefs.getString("app_swipe_up:$key",null)?:return null
+        if(!Personalization.valid("app_swipe_up:$key",target))return null
+        if(app(key)==null||app(target)==null||appLocked(key)||key in list("hidden")||target in list("hidden"))return null
+        return target
+    }
+    private fun resetIconSwipe(){iconSwipeGate=null;iconSwipeCaptured=false}
 
     override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean {
         val point=androidx.compose.ui.geometry.Offset(event.x,event.y)
@@ -146,21 +156,38 @@ class HomeActivity : ComponentActivity() {
                 dragCaptured=false
                 touchOrigin=point;touchTime=event.eventTime
                 touchTarget=dragTargets.values.firstOrNull{hooks?.accepts(it.source)==true&&it.bounds.contains(point)}
+                resetIconSwipe()
+                val target=touchTarget
+                if(target!=null&&hooks?.acceptsSwipe(target.source)==true&&iconSwipeAction(target.key)!=null){
+                    iconSwipeGate=IconSwipeGate(android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat(),52f*resources.displayMetrics.density,android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                }
             }
             android.view.MotionEvent.ACTION_MOVE->{
                 if(dragCaptured){hooks?.move(point);return true}
                 val target=touchTarget
+                if(iconSwipeCaptured){
+                    if(event.pointerCount!=1||target==null||hooks?.acceptsSwipe(target.source)!=true)iconSwipeGate?.cancel()
+                    else iconSwipeGate?.move(point.x-touchOrigin.x,point.y-touchOrigin.y,event.eventTime-touchTime)
+                    return true
+                }
+                if(target!=null&&hooks?.acceptsSwipe(target.source)==true&&iconSwipeGate?.move(point.x-touchOrigin.x,point.y-touchOrigin.y,event.eventTime-touchTime,event.pointerCount!=1)==true){
+                    val cancel=android.view.MotionEvent.obtain(event)
+                    cancel.action=android.view.MotionEvent.ACTION_CANCEL
+                    try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
+                    iconSwipeCaptured=true
+                    return true
+                }
                 if(target!=null&&hooks!=null){
                     val slop=android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat()
                     when(DragTouchGate(android.view.ViewConfiguration.getLongPressTimeout().toLong(),slop)
                         .move(event.eventTime-touchTime,point.x-touchOrigin.x,point.y-touchOrigin.y,event.pointerCount!=1)){
-                        DragTouchGate.Result.CANCEL->touchTarget=null
+                        DragTouchGate.Result.CANCEL->{touchTarget=null;resetIconSwipe()}
                         DragTouchGate.Result.CAPTURE->{
                             if(!hooks.accepts(target.source)){touchTarget=null;return super.dispatchTouchEvent(event)}
                             val cancel=android.view.MotionEvent.obtain(event)
                             cancel.action=android.view.MotionEvent.ACTION_CANCEL
                             try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
-                            dragCaptured=true;touchTarget=null
+                            dragCaptured=true;touchTarget=null;resetIconSwipe()
                             window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             hooks.start(target.key,target.source,point)
                             return true
@@ -170,17 +197,34 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             android.view.MotionEvent.ACTION_UP->{
+                val target=touchTarget
                 touchTarget=null
+                if(iconSwipeCaptured){
+                    val action=if(target!=null&&hooks?.acceptsSwipe(target.source)==true){
+                        iconSwipeGate?.move(point.x-touchOrigin.x,point.y-touchOrigin.y,event.eventTime-touchTime)
+                        if(iconSwipeGate?.release()==true)iconSwipeAction(target.key) else null
+                    }else null
+                    resetIconSwipe()
+                    if(action!=null)launchApp(action)
+                    return true
+                }
+                resetIconSwipe()
                 if(dragCaptured){dragCaptured=false;hooks?.move(point);hooks?.end();return true}
             }
             android.view.MotionEvent.ACTION_CANCEL,android.view.MotionEvent.ACTION_POINTER_DOWN->{
                 touchTarget=null
+                if(iconSwipeCaptured){
+                    iconSwipeGate?.cancel()
+                    if(event.actionMasked==android.view.MotionEvent.ACTION_CANCEL)resetIconSwipe()
+                    return true
+                }
+                resetIconSwipe()
                 if(dragCaptured){dragCaptured=false;hooks?.cancel();return true}
             }
         }
         return super.dispatchTouchEvent(event)
     }
-    private fun cancelCapturedDrag(){touchTarget=null;dragCaptured=false;dragHooks?.cancel()}
+    private fun cancelCapturedDrag(){touchTarget=null;dragCaptured=false;resetIconSwipe();dragHooks?.cancel()}
     private val pinStore by lazy{AppPinStore(this)}
     private val openRouterVault by lazy{OpenRouterVault(this)}
     private data class PinRequest(val key:String,val mode:String)
@@ -1011,7 +1055,8 @@ class HomeActivity : ComponentActivity() {
                     accepts={source->settled&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
                     start={key,source,point->startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
-                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()})
+                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()},
+                    acceptsSwipe={source->settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${pager.currentPage}")})
             }
             DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
             val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
@@ -1507,7 +1552,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.19.0 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.19.1 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1534,9 +1579,27 @@ class HomeActivity : ComponentActivity() {
                     "Custom label" to {dialog="appLabel"},
                     "Drawer category" to {dialog="appCategory"},
                     "Choose individual icon" to {dialog="appIconPacks"},
+                    "Icon swipe up" to {if(!selected.startsWith("profile:"))dialog="appSwipeUp" else toast("Available for standard profile apps")},
                     "Reset label, category and icon" to {
                         prefs.edit { remove("app_label:$selected").remove("app_category:$selected").remove("app_icon:$selected") };loadApps();revision++;dialog="app"
                     }))
+                "appSwipeUp" -> {
+                    val source=selected
+                    var filter by remember(source){mutableStateOf("")}
+                    val current=prefs.getString("app_swipe_up:$source",null)
+                    AlertDialog(onDismissRequest={dialog="personalize"},title={Text("Icon swipe up")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text("Swipe upward on this app's home or dock icon to open another app. Tap and hold are unchanged.",style=MaterialTheme.typography.bodySmall)
+                        Text("Current: "+(current?.let{app(it)?.label}?:"None"))
+                        OutlinedTextField(filter,{filter=it.take(100)},singleLine=true,label={Text("Find app")})
+                        val candidates=apps.filter{!it.key.startsWith("profile:")&&it.key !in hidden&&it.key!=source&&it.label.contains(filter,ignoreCase=true)}
+                        LazyColumn(Modifier.heightIn(max=280.dp)){
+                            items(candidates.size,key={candidates[it].key}){index->
+                                val target=candidates[index]
+                                TextButton(onClick={setAppPreference("app_swipe_up:$source",target.key);dialog="personalize"},modifier=Modifier.fillMaxWidth()){Text(target.label,modifier=Modifier.fillMaxWidth())}
+                            }
+                        }
+                    }},confirmButton={TextButton(onClick={dialog="personalize"}){Text("Done")}},dismissButton={TextButton(onClick={setAppPreference("app_swipe_up:$source",null);dialog="personalize"}){Text("Remove action")}})
+                }
                 "appLabel","appCategory" -> {
                     val labelMode=dialog=="appLabel"
                     val preference=(if(labelMode)"app_label:" else "app_category:")+selected
@@ -1723,10 +1786,12 @@ class HomeActivity : ComponentActivity() {
         var contactsEnabled by remember{mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
         var shortcutsEnabled by remember{mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
         var webEnabled by remember{mutableStateOf(prefs.getBoolean("search_web_enabled",true))}
+        var webEngine by remember{mutableStateOf(WebSearchEngine.sanitize(prefs.getString("search_web_engine",null)))}
         val contactsGranted=remember(revision){NativeSearchSources.contactsGranted(this)}
         val shortcutGranted=remember(revision){NativeSearchSources.shortcutsGranted(this)}
         val blockedPackages=remember(hidden,revision){hidden.mapNotNull{packageOf(it)}.toSet()}
-        val shortcutPackages=remember(allApps,blockedPackages,revision){allApps.filter{!appLocked(it.key)}.mapNotNull{packageOf(it.key)}.toSet()-blockedPackages}
+        val shortcutLabels=remember(allApps,blockedPackages,revision){allApps.filter{!it.key.startsWith("profile:")&&!appLocked(it.key)&&packageOf(it.key) !in blockedPackages}.mapNotNull{a->packageOf(a.key)?.let{it to a.label}}.toMap()}
+        val shortcutPackages=shortcutLabels.keys
         val contactResult by produceState("" to emptyList<NativeSearchSources.Contact>(),query,contactsEnabled,contactsGranted){
             val q=query
             value=q to emptyList()
@@ -1740,7 +1805,7 @@ class HomeActivity : ComponentActivity() {
             value=q to emptyList()
             if(shortcutsEnabled&&shortcutGranted&&q.trim().length>=2){
                 delay(180)
-                value=q to withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,q,shortcutPackages)}
+                value=q to withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,q,shortcutPackages,appLabels=shortcutLabels)}
             }
         }
         val contacts=if(contactsEnabled&&contactsGranted&&contactResult.first==query)contactResult.second else emptyList()
@@ -1890,18 +1955,21 @@ class HomeActivity : ComponentActivity() {
                                     Text("App shortcuts",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
                                     shortcuts.forEach{shortcut->
                                         TextButton(onClick={
-                                            val stillAllowed=apps.any{packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
+                                            val stillAllowed=apps.any{!it.key.startsWith("profile:")&&packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
                                             if(stillAllowed&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
                                                 runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());dismiss()}.onFailure{toast("Shortcut unavailable")}
                                             }else toast("Shortcut unavailable")
-                                        },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                                        },modifier=Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth()){
+                                            Text(shortcut.label,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            Text(shortcutLabels[shortcut.pkg].orEmpty(),style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        }}
                                     }
                                 }
                             }
                             "web"->{
                                 if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
                                     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
+                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query,webEngine)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search web")}
                                         if(aiEnabled){
                                             FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
                                             OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("AI + web")}
@@ -1941,6 +2009,7 @@ class HomeActivity : ComponentActivity() {
                     securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
                     aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
+                    webEngine=webEngine,onWebEngine={v->if(prefs.edit().putString("search_web_engine",WebSearchEngine.sanitize(v)).commit()){webEngine=WebSearchEngine.sanitize(v);revision++}else toast("Could not save search engine")},
                     resultOrder=resultOrder,onResultOrder={v->if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){resultOrder=SearchOrder.sanitize(v);revision++}else toast("Could not save search setting")},
                     directAi=directAi,onDirectAi={v->saveSource("search_ai_direct",v){directAi=v}},
                     onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
@@ -2091,7 +2160,7 @@ class HomeActivity : ComponentActivity() {
     }
     @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean){
         val pkg=a?.key?.let{packageOf(it)}
-        val allowed=if(pkg!=null&&a!=null&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
+        val allowed=if(pkg!=null&&a!=null&&!a.key.startsWith("profile:")&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
         val nativeActions by produceState(emptyList<NativeSearchSources.Shortcut>(),allowed,revision){
             value=withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,"",allowed,allowEmpty=true)}
         }

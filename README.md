@@ -111,3 +111,5 @@ Universal Search v0.18.1 preview: optional Android Keystore AES-GCM credential p
 0.18.3 preview: wrapping search actions for narrow displays, explicit question preview in consent, no keyboard reopening on return from settings or full answer, discard responses to changed or cleared queries.
 
 0.19.0 preview: choose Balanced, Apps first, Contacts first or Web and AI first in Universal Search settings; order is local and portable in layout backup. Native blank-workspace gesture actions now include Android settings, Wallpapers and Notification access. Existing default gestures and home-only Universal Search remain unchanged.
+
+0.19.1 preview: opt-in individual home/dock icon upward swipe opens a selected installed app, retains tap/hold, respects hidden apps and launcher PIN. Web engine choices DuckDuckGo (default), Brave, Google, Bing; only explicit Search web sends a query. Native shortcut results include pinned actions, match app and long labels, show owning app, and stay current-profile scoped. Gesture and search engine preferences are included in layout exports.

@@ -36,23 +36,23 @@ internal object NativeSearchSources {
             result
         }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList()}
     }
-    suspend fun shortcuts(context:Context,query:String,allowed:Set<String>,allowEmpty:Boolean=false):List<Shortcut>{
+    suspend fun shortcuts(context:Context,query:String,allowed:Set<String>,allowEmpty:Boolean=false,appLabels:Map<String,String> = emptyMap()):List<Shortcut>{
         val q=UniversalSearch.normalize(query)
         if((q.length<2&&!(allowEmpty&&q.isEmpty()))||allowed.isEmpty()||!shortcutsGranted(context))return emptyList()
         return try{
             val launcher=context.getSystemService(LauncherApps::class.java)
-            val filter=LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+            val filter=LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
             val result=mutableListOf<Shortcut>()
             for(s in launcher.getShortcuts(filter,Process.myUserHandle()).orEmpty()){
                 coroutineContext.ensureActive()
                 if(s.isEnabled&&s.`package` in allowed){
                     val label=s.shortLabel?.toString()?.take(160).orEmpty()
-                    if(label.isNotBlank()&&(q.isEmpty()||UniversalSearch.normalize(label).contains(q)))result+=Shortcut(s.`package`,s.id,label)
+                    if(label.isNotBlank()&&(q.isEmpty()||listOf(label,s.longLabel?.toString().orEmpty(),appLabels[s.`package`].orEmpty()).any{UniversalSearch.normalize(it).contains(q)}))result+=Shortcut(s.`package`,s.id,label)
                 }
                 if(result.size>=20)break
             }
             result
         }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList()}
     }
-    fun webUri(query:String):Uri=Uri.parse("https://duckduckgo.com/").buildUpon().appendQueryParameter("q",query.take(UniversalSearch.MAX_QUERY)).build()
+    fun webUri(query:String,engine:String?):Uri=Uri.parse(WebSearchEngine.url(query,engine))
 }
