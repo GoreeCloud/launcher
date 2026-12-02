@@ -59,6 +59,11 @@ jobs:
           "$bt/apksigner" sign --ks "$lab/old.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --next-signer --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --lineage "$lab/lineage" --rotation-min-sdk-version 28 --debuggable-apk-permitted false --out "$lab/new.apk" app/build/outputs/apk/release/app-release-unsigned.apk
           "$bt/apksigner" verify --min-sdk-version 36 --max-sdk-version 36 "$lab/old.apk"
           "$bt/apksigner" verify --min-sdk-version 36 --max-sdk-version 36 "$lab/new.apk"
+          # A distinct production-only-shaped APK is essential: the rotation
+          # bridge may still use the old signer on API 26/27. It is never stable.
+          "$bt/apksigner" sign --ks "$lab/new.p12" --ks-key-alias lab --ks-pass env:GC_LAB_PASS --debuggable-apk-permitted false --out "$lab/final.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$bt/apksigner" verify --verbose "$lab/final.apk"
+
           rm -- "$lab/old.p12" "$lab/new.p12" "$lab/lineage"
           unset GC_LAB_PASS
           echo "Synthetic test signing only; not a release artifact."
@@ -98,4 +103,4 @@ jobs:
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install qa-fixture/build/outputs/apk/debug/qa-fixture-debug.apk
           adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.goreecloud.launcher.qa | grep -F com.goreecloud.launcher.qa/
-          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49
+          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49 --final-apk "$RUNNER_TEMP/launcher-upgrade-lab/final.apk"

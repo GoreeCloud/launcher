@@ -17,6 +17,7 @@ parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
 parser.add_argument("--old-apk",required=True,type=Path)
 parser.add_argument("--new-apk",required=True,type=Path)
+parser.add_argument("--final-apk",required=True,type=Path)
 parser.add_argument("--old-code",required=True,type=int)
 parser.add_argument("--new-code",required=True,type=int)
 args=parser.parse_args()
@@ -27,7 +28,7 @@ def run(*parts):
     return subprocess.check_output(adb+list(map(str,parts)),text=True,timeout=60)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1"
 assert not subprocess.run(adb+["shell","pm","path",PKG],capture_output=True,text=True,timeout=35).stdout.strip(), "Launcher already installed"
-assert args.old_apk.is_file() and args.new_apk.is_file()
+assert args.old_apk.is_file() and args.new_apk.is_file() and args.final_apk.is_file()
 remote="/data/local/tmp/launcher-upgrade-"+uuid.uuid4().hex+".xml"
 
 def tree():
@@ -207,3 +208,22 @@ print("PASS pre-upgrade local recovery restores appearance and sparse layout in 
 leave_settings()
 find("Page 1 of 2","content-desc")
 assert_vault_configured()
+
+# Test whether the same new signing identity can replace the bridge with a
+# production-only-shaped APK. Both synthetic release-shaped APKs use the same
+# candidate code; final publication needs a monotonic real release version.
+run("shell","am","force-stop",PKG)
+assert "Success" in run("install","-r",args.final_apk)
+assert installed_code()==args.new_code
+assert home()==original,"Production-only-shaped update changed default home"
+launch()
+find("Page 1 of 2","content-desc")
+workspace("left")
+find("Page 2 of 2","content-desc")
+assert bounds(find(FIXTURE,"content-desc"))==before,"Final update changed shortcut geometry"
+workspace("right")
+find("Page 1 of 2","content-desc")
+assert_vault_configured()
+result=subprocess.run(adb+["shell","run-as",PKG,"id"],capture_output=True,text=True,timeout=35)
+assert result.returncode!=0 and "not debuggable" in (result.stdout+result.stderr).lower()
+print("PASS synthetic bridge-to-new-only update preserves layout and decrypted credential configuration",flush=True)
