@@ -714,6 +714,20 @@ class HomeActivity : ComponentActivity() {
         finishManualEdit(editor,page,pageTiles(page)-id);editor.apply();revision++
         if(automatic)toast("Home app selection is now Manual")
     }
+    private fun extractFolderMember(source:Int,destination:Int,folder:String,member:String,slot:Int?=null):Boolean{
+        if(source !in 0 until pages()||destination !in 0 until pages()||app(member)==null)return false
+        val before=pageCells(source)
+        val target=if(source==destination)before else pageCells(destination)
+        val plan=FolderWorkspace.extract(before,target,source==destination,folder,list("members_$folder"),member,slot)
+            ?:run{toast("No space or folder changed; nothing moved");return false}
+        val editor=prefs.edit()
+        if(plan.members.isEmpty())editor.remove("name_$folder").remove("members_$folder")
+        else editor.putString("members_$folder",plan.members.joinToString("\n"))
+        finishManualEdit(editor,source,plan.source.filterNotNull(),plan.source)
+        if(source!=destination)finishManualEdit(editor,destination,plan.destination.filterNotNull(),plan.destination)
+        if(!editor.commit()){toast("Could not save folder move");return false}
+        revision++;toast("App moved to home screen");return true
+    }
     private fun movePage(source:Int,target:Int,item:String):Boolean {
         if(source==target||target !in 0 until pages())return false
         val before=pageTiles(source);val targetTiles=pageTiles(target)
@@ -811,6 +825,7 @@ class HomeActivity : ComponentActivity() {
             var selected by remember { mutableStateOf("") }
             var selectedPage by remember { mutableIntStateOf(0) }
             var selectedSource by remember { mutableStateOf("drawer") }
+            var folderMember by remember { mutableStateOf("") }
             var dockPage by remember { mutableIntStateOf(0) }
             var dragSource by remember { mutableStateOf<String?>(null) }
             var dragKey by remember { mutableStateOf("") }
@@ -821,7 +836,7 @@ class HomeActivity : ComponentActivity() {
             val folderDrops= prefs.getBoolean("folder_drop_enabled",false)
             var folderReady by remember{mutableStateOf<FolderDropGate.Target?>(null)}
             fun folderTarget(point:androidx.compose.ui.geometry.Offset):FolderDropGate.Target?{
-                if(!folderDrops||drawer||dragSource==null||pager.isScrollInProgress)return null
+                if(!folderDrops||drawer||dragSource==null||dragSource?.startsWith("member:")==true||pager.isScrollInProgress)return null
                 val pageIndex=pager.currentPage
                 val cells=pageCells(pageIndex)
                 for(i in cells.indices){
@@ -901,9 +916,24 @@ class HomeActivity : ComponentActivity() {
             }
             fun finishIconDrag(){
                 val source=dragSource?:return
+                if(source.startsWith("member:")){
+                    val origin=source.removePrefix("member:")
+                    val from=origin.substringBefore(':').toIntOrNull()
+                    val folder=origin.substringAfter(':',"")
+                    val target=dropAt(dragPoint)?.split(':')
+                    val to=target?.getOrNull(2)?.toIntOrNull()
+                    val slot=target?.getOrNull(3)?.toIntOrNull()
+                    if(folderDrops&&from!=null&&folder.startsWith("folder:")&&target?.getOrNull(0)=="slot"&&target.getOrNull(1)=="page"&&to!=null&&slot!=null){
+                        extractFolderMember(from,to,folder,dragKey,slot)
+                    }
+                    cancelIconDrag();return
+                }
                 val hit=folderTarget(dragPoint)
                 val proposal=folderGate.release(hit,hit!=null,android.os.SystemClock.uptimeMillis())
-                if(proposal!=null&&commitFolderDrop(proposal,source)){cancelIconDrag();return}
+                if(proposal!=null){
+                    if(!commitFolderDrop(proposal,source))toast("Folder unchanged")
+                    cancelIconDrag();return
+                }
                 val target=dropAt(dragPoint)
                 if(target!=null){
                     val parts=target.split(':')
@@ -962,8 +992,8 @@ class HomeActivity : ComponentActivity() {
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
-            BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
-                when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(0) } }
+            BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || (folderDrops&&dialog=="folder") || drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
+                when { dragSource!=null -> cancelCapturedDrag(); folderDrops&&dialog=="folder" -> dialog=""; wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(0) } }
             }
             val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
@@ -1006,9 +1036,10 @@ class HomeActivity : ComponentActivity() {
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
             SideEffect{
                 dragHooks=DragHooks(
-                    accepts={source->settled&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
-                        if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
-                    start={key,source,point->startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
+                    accepts={source->settled&&!opaqueOverlay&&!overview&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
+                        (if(folderDrops&&dialog=="folder")source=="member:$selectedPage:$selected"&&!drawer
+                        else dialog.isBlank()&&(if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"))},
+                    start={key,source,point->startIconDrag(key,source,point);if(source.startsWith("member:"))dialog="";if(drawer){keyboard?.hide();closeDrawer()}},
                     move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()})
             }
             DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
@@ -1399,6 +1430,27 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
+                if(folderDrops&&dialog=="folder"&&dragSource==null){
+                    val k=selected
+                    val members=list("members_$k")
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.52f)),contentAlignment=Alignment.Center){
+                        Box(Modifier.fillMaxSize().clickable(indication=null,interactionSource=remember{MutableInteractionSource()}){dialog=""})
+                        Surface(Modifier.safeDrawingPadding().padding(horizontal=24.dp,vertical=16.dp).widthIn(max=480.dp).fillMaxWidth()
+                            .semantics{paneTitle="Folder contents"}.clickable(indication=null,interactionSource=remember{MutableInteractionSource()}){},
+                            shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,tonalElevation=6.dp){
+                            Column(Modifier.padding(20.dp)){
+                                Text(prefs.getString("name_$k","Folder").orEmpty(),style=MaterialTheme.typography.headlineSmall)
+                                Text("${members.size} apps",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                                Text("Hold and drag an app to an empty home cell",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
+                                Spacer(Modifier.height(12.dp))
+                                FolderContentBody(members,iconSize,shape,{key->dialog="";launchApp(key)},
+                                    {dialog="editFolder"},{dialog="folderOrder"},{dialog="removeFolder"},if(count>1){{dialog="movePage"}}else null,
+                                    {dialog="extractFolderMember"},"member:$selectedPage:$k")
+                                TextButton(onClick={dialog=""},modifier=Modifier.align(Alignment.End)){Text("Close")}
+                            }
+                        }
+                    }
+                }
                 if(dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
                         shape=RoundedCornerShape(24.dp),color=scheme.surface.copy(alpha=.88f)){
@@ -1495,7 +1547,7 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.1 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.16.3 development preview. Launcher preferences and app search stay on your device. Internet access is used only for explicitly approved optional AI questions. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1574,9 +1626,19 @@ class HomeActivity : ComponentActivity() {
                 "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit { putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")) };revision++;dialog="folder"}
                 "folder" -> {
                     val k=selected;val members=list("members_$k")
-                    FolderContents(prefs.getString("name_$k","Folder").orEmpty(),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
-                        {dialog="editFolder"},{dialog="folderOrder"},{dialog="removeFolder"},if(count>1){{dialog="movePage"}}else null)
+                    if(!folderDrops)FolderContents(prefs.getString("name_$k","Folder").orEmpty(),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
+                        {dialog="editFolder"},{dialog="folderOrder"},{dialog="removeFolder"},if(count>1){{dialog="movePage"}}else null,{dialog="extractFolderMember"})
                 }
+                "extractFolderMember" -> Menu("Move app out",{dialog="folder"},list("members_$selected").mapNotNull{member->
+                    app(member)?.let{a->a.label to {folderMember=member;dialog="extractFolderPage"}}
+                })
+                "extractFolderPage" -> Menu("Choose home page",{dialog="extractFolderMember"},(0 until count).map{dest->
+                    "Home page ${dest+1}" to {
+                        if(extractFolderMember(selectedPage,dest,selected,folderMember)){
+                            requestedPage=dest;folderMember="";dialog=""
+                        }
+                    }
+                })
                 "folderOrder" -> Menu("Reorder folder",{dialog="folder"},list("members_$selected").mapIndexed{index,key->
                     "${index+1}. ${app(key)?.label?:"Unavailable app"} · move up" to {val old=list("members_$selected");if(index>0)put("members_$selected",Workspace.move(old,index,index-1))}
                 })
@@ -2068,18 +2130,22 @@ class HomeActivity : ComponentActivity() {
             }
         },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?){
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,extract:()->Unit){
         AlertDialog(onDismissRequest=close,title={Column{Text(name,style=MaterialTheme.typography.headlineSmall);Text("${members.size} apps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},text={
-            Column{
-                LazyVerticalGrid(GridCells.Fixed(3),Modifier.fillMaxWidth().heightIn(max=340.dp)){
-                    items(members,key={it}){k->val a=app(k);if(a!=null)AppTile(a,size,true,MaterialTheme.colorScheme.onSurface,{launch(k)},edit,iconShape=shape,tileHeight=84.dp)
-                        else Text("Unavailable",modifier=Modifier.height(84.dp).padding(8.dp),style=MaterialTheme.typography.bodySmall)}
-                }
-                HorizontalDivider(Modifier.padding(vertical=8.dp))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){TextButton(onClick=edit){Text("Edit apps")};TextButton(onClick=reorder){Text("Reorder")}}
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){if(move!=null)TextButton(onClick=move){Text("Move page")};TextButton(onClick=remove){Text("Remove",color=MaterialTheme.colorScheme.error)}}
-            }
+            FolderContentBody(members,size,shape,launch,edit,reorder,remove,move,extract,null)
         },confirmButton={TextButton(onClick=close){Text("Close")}})
+    }
+    @Composable private fun FolderContentBody(members:List<String>,size:Int,shape:String,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,extract:()->Unit,dragOrigin:String?){
+        Column{
+            LazyVerticalGrid(GridCells.Fixed(3),Modifier.fillMaxWidth().heightIn(max=280.dp)){
+                items(members,key={it}){k->val a=app(k);if(a!=null)AppTile(a,size,true,MaterialTheme.colorScheme.onSurface,{launch(k)},edit,iconShape=shape,tileHeight=84.dp,dragOrigin=dragOrigin)
+                    else Text("Unavailable",modifier=Modifier.height(84.dp).padding(8.dp),style=MaterialTheme.typography.bodySmall)}
+            }
+            HorizontalDivider(Modifier.padding(vertical=8.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){TextButton(onClick=edit){Text("Edit apps")};TextButton(onClick=reorder){Text("Reorder")}}
+            TextButton(onClick=extract,modifier=Modifier.fillMaxWidth()){Text("Move app out")}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){if(move!=null)TextButton(onClick=move){Text("Move page")};TextButton(onClick=remove){Text("Remove",color=MaterialTheme.colorScheme.error)}}
+        }
     }
     @Composable private fun FolderEditor(title:String,initial:String,initialMembers:List<String>,close:()->Unit,save:(String,List<String>)->Unit) {
         var name by remember{mutableStateOf(initial)}

@@ -97,3 +97,12 @@ Physical phone, actual widget provider consent/configuration and cancellation, g
 
 - Count, Dot, Off badge styles; existing enabled counts stay enabled.
 - Optional folder-drop preview in Gestures & interaction: deliberate center hover for 550 ms over another app or existing home folder; ordinary placement remains the default. Runtime qualification pending.
+
+### v0.16.2 follow-up preview
+
+- Reject an intentional folder drop without falling back to an ordinary icon move.
+- Open a home folder, select Move app out, choose a member and destination home page. Existing shortcut positions are preserved; full destinations leave the folder unchanged. Moving the final member removes the empty folder and can reuse its slot. This is a menu action, not continuous drag out of the folder.
+
+### v0.16.3 follow-up preview
+
+- Opt-in folder drops now open an inline folder surface so a continuous held drag can move a member to an exact empty home cell, without displacing another app. Invalid/occupied targets cancel; menu extraction remains available. No direct dock extraction yet. Android runtime qualification required.

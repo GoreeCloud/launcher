@@ -605,11 +605,47 @@ members=layout_state().get("members_"+folder,"").splitlines()
 assert set(members)==set(before),"Folder membership must preserve both fixture shortcuts"
 place_fixture_on_page2("ZZZ Folder C QA")
 third=next(k for k in fixture_positions() if k!=folder)
+third_slot=fixture_positions()[third]
+third_point=center(wait_for("ZZZ Folder C QA","content-desc"))
 hover_drop("ZZZ Folder C QA","Folder Folder")
 assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
+start=center(wait_for("ZZZ Folder C QA","content-desc"))
+assert start!=third_point,"Drag fixture source overlaps destination"
+touch("motionevent","DOWN",*start)
+try:
+    time.sleep(.85)
+    touch("motionevent","MOVE",*third_point)
+    time.sleep(.4)
+    touch("motionevent","UP",*third_point)
+except BaseException:
+    touch("motionevent","CANCEL",*third_point)
+    raise
+wait_for("ZZZ Folder C QA","content-desc")
+assert fixture_positions()=={**after,third:third_slot},"Folder extraction did not preserve the exact destination"
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+x,y=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("swipe",x,y,x,y,800)
+wait_for("App shortcuts")
+tap("Remove from page")
+wait_for("Folder Folder","content-desc")
+tap("Folder Folder","content-desc")
+wait_for("2 apps")
+tap("Move app out")
+tap("AAA Launcher QA")
+tap("Home page 2")
+wait_for("AAA Launcher QA","content-desc")
+assert fixture_positions()[folder]==after[folder]
+assert len(layout_state().get("members_"+folder,"").splitlines())==1
+x,y=center(wait_for("AAA Launcher QA","content-desc"))
+touch("swipe",x,y,x,y,800)
+wait_for("App shortcuts")
+tap("Remove from page")
+wait_for("Folder Folder","content-desc")
+tap("Folder Folder","content-desc")
+wait_for("1 apps")
 tap("Remove")
 wait_for("Remove folder?")
 tap("Remove")
@@ -624,7 +660,7 @@ back_to_home()
 set_folder_fixtures(False)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
-print("PASS deliberate home folder creation and addition; sparse position preserved",flush=True)
+print("PASS deliberate folder creation, addition, drag-out, menu extraction and sparse position preservation",flush=True)
 
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
@@ -647,6 +683,14 @@ touch("keyevent","KEYCODE_BACK")
 wait_for("Launcher Settings")
 assert home()==original,"Cancel changed default home"
 print("PASS settings default-home chooser and cancellation",flush=True)
+back_to_home()
+open_settings()
+settings_item("Request Android Home role")
+system_home_choice()
+touch("keyevent","KEYCODE_BACK")
+wait_for("Launcher Settings")
+assert home()==original,"Role request cancellation changed default home"
+print("PASS alternate Android Home role request and cancellation",flush=True)
 # Reenter settings to reset scroll position before locating the setup wizard.
 back_to_home()
 open_settings()
