@@ -132,8 +132,15 @@ density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 web_row=bounds(wait_for("Search Brave"))
 assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search Brave overlaps results or footer"
 assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
+tap("All results ▾")
+tap("Apps")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search Brave" for n in tree()),"App-only filter exposed browser action"
+tap("Apps ▾")
+tap("All results")
+wait_for("Search Brave")
 tap("Clear search","content-desc")
-print("PASS compact search tabs, private-history default and profile-aware tile",flush=True)
+print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
@@ -610,6 +617,12 @@ try:
     back_to_home()
     swipe_workspace("down")
     touch("text","AAA")
+    wait_badge("count")
+    # Revocation must clear counts while the launcher remains enabled, and a
+    # subsequent user-granted listener must repopulate from existing notifications.
+    run("shell","cmd","notification","disallow_listener",listener)
+    wait_badge("off")
+    run("shell","cmd","notification","allow_listener",listener)
     wait_badge("count")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")

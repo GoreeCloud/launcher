@@ -335,6 +335,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('getBoolean("search_standard_badges",false)',activity)
         self.assertIn('SearchSettingChoice("Result order"',page)
         self.assertIn('SearchSettingChoice("Presentation"',page)
+    def test_badge_resume_refresh_and_release_preflight(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        listener=(base/"NotificationBadges.kt").read_text()
+        for part in ("activeListener","listener.scheduleRefresh()","handler.removeCallbacks(refreshTask)","NotificationBadges.detach(this)","refreshQueued=false"):
+            self.assertIn(part,listener)
+        workflow=(ROOT/".github/workflows/android.yml").read_text()
+        self.assertIn(":app:assembleRelease :app:lintRelease",workflow)
+        self.assertIn("tests/release_gate.py",workflow)
+        self.assertNotIn("path: app/build/outputs/apk/release",workflow)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
