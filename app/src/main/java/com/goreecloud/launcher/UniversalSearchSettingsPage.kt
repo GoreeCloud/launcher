@@ -30,6 +30,8 @@ internal fun UniversalSearchSettingsPage(
     mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
     apps:Boolean,contacts:Boolean,shortcuts:Boolean,web:Boolean,contactsGranted:Boolean,shortcutGranted:Boolean,
     resultOrder:String,onResultOrder:(String)->Unit,
+    standardBadges:Boolean,onStandardBadges:(Boolean)->Unit,
+    resultFilters:Boolean,onResultFilters:(Boolean)->Unit,
     directAi:Boolean,onDirectAi:(Boolean)->Unit,
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
@@ -51,25 +53,14 @@ internal fun UniversalSearchSettingsPage(
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
         }
-        SearchSettingsGroup("Result order"){
-            SearchOrder.labels.forEach{(value,label)->
-                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(resultOrder==value,onClick={onResultOrder(value)},role=Role.RadioButton).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-                    RadioButton(selected=resultOrder==value,onClick=null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(label,style=MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-        SearchSettingsGroup("Presentation"){
-            SearchPresentation.modes.forEach{(value,label)->
-                val selected=mode==value
-                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(selected,onClick={onMode(value)},role=Role.RadioButton).padding(horizontal=12.dp,vertical=4.dp),
-                    verticalAlignment=Alignment.CenterVertically){
-                    RadioButton(selected=selected,onClick=null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(label,style=MaterialTheme.typography.bodyLarge)
-                }
-            }
+        SearchSettingsGroup("Appearance and results"){
+            SearchSettingChoice("Result order",SearchOrder.labels,resultOrder,onResultOrder)
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingChoice("Presentation",SearchPresentation.modes,mode,onMode)
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
+            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Standard profile badges","Work and duplicate apps always remain identified",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
             SearchSettingToggle("Local suggestions","Frequent and Recent launch history",history,onHistory)
@@ -162,6 +153,25 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
         Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask AI is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
+@Composable
+private fun SearchSettingChoice(title:String,options:Map<String,String>,selected:String,onSelect:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    Box(Modifier.fillMaxWidth()){
+        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable{expanded=true}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text(title,style=MaterialTheme.typography.titleSmall)
+                Text(options[selected].orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("▾",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+            options.forEach{(id,label)->
+                DropdownMenuItem(text={Text(label)},onClick={onSelect(id);expanded=false},trailingIcon={if(id==selected)Text("✓")})
+            }
+        }
+    }
+}
+
 @Composable
 private fun SearchSettingToggle(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=56.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){

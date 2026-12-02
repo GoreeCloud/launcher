@@ -133,7 +133,7 @@ web_row=bounds(wait_for("Search Brave"))
 assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search Brave overlaps results or footer"
 assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("Clear search","content-desc")
-print("PASS compact search tabs, private-history default and standard profile badge",flush=True)
+print("PASS compact search tabs, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")

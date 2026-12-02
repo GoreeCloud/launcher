@@ -1552,7 +1552,18 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={Text("0.19.2 development preview. Launcher preferences and app search stay on your device. Internet access is used for explicitly approved OpenRouter questions; web searches open Brave Search in the browser. No ads or analytics. Third-party widgets follow their own privacy policies. Hidden apps are not a security boundary.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        Text("0.20.0 · Development preview",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        HorizontalDivider()
+                        Text("Local by default",style=MaterialTheme.typography.titleSmall)
+                        Text("Preferences, device search and launch history stay on your device.")
+                        Text("Online services",style=MaterialTheme.typography.titleSmall)
+                        Text("Brave Search opens in your browser. OpenRouter only receives questions you choose to send.")
+                        Text("Privacy and security",style=MaterialTheme.typography.titleSmall)
+                        Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
+                    }
+                },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> {
                     val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                     val options=mutableListOf<Pair<String,()->Unit>>()
@@ -1783,6 +1794,10 @@ class HomeActivity : ComponentActivity() {
         }
         val searchIconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
         var appsEnabled by remember{mutableStateOf(prefs.getBoolean("search_apps_enabled",true))}
+        var standardBadges by remember{mutableStateOf(prefs.getBoolean("search_standard_badges",false))}
+        var resultFilters by remember{mutableStateOf(prefs.getBoolean("search_result_filters",true))}
+        var resultFilter by remember{mutableStateOf("all")}
+        var filterMenu by remember{mutableStateOf(false)}
         var contactsEnabled by remember{mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
         var shortcutsEnabled by remember{mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
         var webEnabled by remember{mutableStateOf(prefs.getBoolean("search_web_enabled",true))}
@@ -1858,6 +1873,8 @@ class HomeActivity : ComponentActivity() {
             aiWebRequested=useWeb
             if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query
         }
+        val filterOptions=SearchFilter.options(appsEnabled,contactsEnabled&&contactsGranted,shortcutsEnabled&&shortcutGranted,calculatorEnabled||actionsEnabled,webEnabled||aiEnabled)
+        val effectiveFilter=if(resultFilters&&query.isNotBlank()&&resultFilter in filterOptions)resultFilter else "all"
         val immersive=activeMode=="immersive"
         val pullDown=activeMode==SearchPresentation.PULL_DOWN
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
@@ -1877,12 +1894,12 @@ class HomeActivity : ComponentActivity() {
                     Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
                         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
                                 placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}
+                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
@@ -1904,6 +1921,16 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     }
+                    if(resultFilters&&query.isNotBlank()&&filterOptions.size>2){
+                        Box{
+                            TextButton(onClick={filterMenu=true}){Text((filterOptions[effectiveFilter]?:"All results")+" ▾")}
+                            DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                filterOptions.forEach{(id,label)->
+                                    DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
+                                }
+                            }
+                        }
+                    }
                     BoxWithConstraints(Modifier.weight(1f,fill=immersive).fillMaxWidth()){
                     val gridColumns=SearchDiscovery.columns(maxWidth.value.toInt(),searchIconSize,LocalDensity.current.fontScale)
                     // Cap suggestions by actual responsive column count, never typed matches.
@@ -1919,16 +1946,22 @@ class HomeActivity : ComponentActivity() {
                                 TextButton(onClick={if(setSearchHistory(true))historyEnabled=true}){Text("Enable local suggestions")}
                             }
                         }
-                        if(!(aiAnswer.isNotBlank()&&aiAnswerQuery==query)&&displayed.isEmpty()&&contacts.isEmpty()&&shortcuts.isEmpty()&&calculation==null&&actions.isEmpty()&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
+                        val hasMatchingResults=(SearchFilter.allowed(effectiveFilter,"apps")&&displayed.isNotEmpty())||
+                            (SearchFilter.allowed(effectiveFilter,"contacts")&&contacts.isNotEmpty())||
+                            (SearchFilter.allowed(effectiveFilter,"shortcuts")&&shortcuts.isNotEmpty())||
+                            (SearchFilter.allowed(effectiveFilter,"extras")&&(calculation!=null||actions.isNotEmpty()))||
+                            (SearchFilter.allowed(effectiveFilter,"answer")&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)||
+                            (effectiveFilter=="online"&&(webEnabled||aiEnabled))
+                        if(!hasMatchingResults&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
-                        for(section in SearchOrder.sections(resultOrder))when(section){
+                        for(section in SearchOrder.sections(resultOrder).filter{SearchFilter.allowed(effectiveFilter,it)})when(section){
                             "apps"->{
                                 if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
                                         displayed.drop(row*gridColumns).take(gridColumns).forEach{entry->
                                             key(entry.entry.key){
-                                                SearchResultTile(entry,searchIconSize,Modifier.weight(1f),visible.count{it.entry.component==entry.entry.component}>1){
+                                                SearchResultTile(entry,searchIconSize,Modifier.weight(1f),visible.count{it.entry.component==entry.entry.component}>1,standardBadges){
                                                     keyboard?.hide();onLaunch(entry.entry.key)
                                                 }
                                             }
@@ -2009,6 +2042,8 @@ class HomeActivity : ComponentActivity() {
                 UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
                     aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
                     resultOrder=resultOrder,onResultOrder={v->if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){resultOrder=SearchOrder.sanitize(v);revision++}else toast("Could not save search setting")},
+                    standardBadges=standardBadges,onStandardBadges={v->saveSource("search_standard_badges",v){standardBadges=v}},
+                    resultFilters=resultFilters,onResultFilters={v->saveSource("search_result_filters",v){resultFilters=v;resultFilter="all"}},
                     directAi=directAi,onDirectAi={v->saveSource("search_ai_direct",v){directAi=v}},
                     onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
                     onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},
@@ -2076,7 +2111,7 @@ class HomeActivity : ComponentActivity() {
                 confirmButton={TextButton(onClick={requestAnswer(question,aiWebRequested)}){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
         }
     }
-    @Composable private fun SearchResultTile(result:SearchApp,size:Int,modifier:Modifier,duplicate:Boolean,onLaunch:()->Unit){
+    @Composable private fun SearchResultTile(result:SearchApp,size:Int,modifier:Modifier,duplicate:Boolean,standardBadges:Boolean,onLaunch:()->Unit){
         val a=result.app
         val scheme=MaterialTheme.colorScheme
         val bitmap=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
@@ -2086,7 +2121,7 @@ class HomeActivity : ComponentActivity() {
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
             Box(Modifier.requiredSize((size+6).dp),contentAlignment=Alignment.Center){
                 if(bitmap!=null)Image(bitmap,null,Modifier.requiredSize(size.dp)) else Glyph("category",scheme.onSurface)
-                Surface(modifier=Modifier.align(Alignment.TopStart),shape=CircleShape,color=if(profile==SearchDiscovery.WORK)scheme.primary else scheme.surfaceContainerHigh,
+                if(SearchFilter.showProfileBadge(profile,duplicate,standardBadges))Surface(modifier=Modifier.align(Alignment.TopStart),shape=CircleShape,color=if(profile==SearchDiscovery.WORK)scheme.primary else scheme.surfaceContainerHigh,
                     contentColor=if(profile==SearchDiscovery.WORK)scheme.onPrimary else scheme.onSurface,border=BorderStroke(1.dp,scheme.surface)){
                     Glyph(when(profile){SearchDiscovery.WORK->"briefcase";SearchDiscovery.STANDARD->"person";else->"profiles"},
                         if(profile==SearchDiscovery.WORK)scheme.onPrimary else scheme.onSurface,14.dp,Modifier.padding(3.dp))

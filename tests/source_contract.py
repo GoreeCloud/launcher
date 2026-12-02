@@ -326,6 +326,15 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("google.com",engine)
         self.assertNotIn("bing.com",engine)
         self.assertIn("FLAG_MATCH_PINNED",(base/"NativeSearchSources.kt").read_text())
+    def test_compact_search_filters_and_profile_distinctions(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        page=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn('SearchFilter.allowed(effectiveFilter,it)',activity)
+        self.assertIn('SearchFilter.showProfileBadge(profile,duplicate,standardBadges)',activity)
+        self.assertIn('getBoolean("search_standard_badges",false)',activity)
+        self.assertIn('SearchSettingChoice("Result order"',page)
+        self.assertIn('SearchSettingChoice("Presentation"',page)
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@mipmap/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
