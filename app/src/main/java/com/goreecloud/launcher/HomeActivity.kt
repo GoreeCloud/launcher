@@ -699,12 +699,16 @@ class HomeActivity : ComponentActivity() {
             .onFailure{toast("Open Android Settings → Special app access → Notification access")}
     }
     @Composable private fun badgeCount(key:String):Int{
-        if(!badgeEnabled()||!NotificationBadges.granted(this))return 0
+        // Observe both snapshot values even when access is denied. Reconnection
+        // must invalidate the badge after permission is restored in Android.
+        val connected=NotificationBadges.connected.value
+        val counts=NotificationBadges.counts.value
+        if(!badgeEnabled()||!connected||!NotificationBadges.granted(this))return 0
         val pkg=packageOf(key)?:return 0
         val serial=SearchDiscovery.serial(key)?:runCatching{
             getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(android.os.Process.myUserHandle())
         }.getOrDefault(-1L)
-        return NotificationBadges.counts.value[BadgeCounts.key(pkg,serial)]?:0
+        return counts[BadgeCounts.key(pkg,serial)]?:0
     }
     @Composable private fun NotificationBadge(count:Int,modifier:Modifier){
         val style=remember(revision){badgeStyle()}
@@ -1555,7 +1559,7 @@ class HomeActivity : ComponentActivity() {
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
                 "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        Text("0.20.1 · Development preview",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("0.20.2 · Development preview",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
                         HorizontalDivider()
                         Text("Local by default",style=MaterialTheme.typography.titleSmall)
                         Text("Preferences, device search and launch history stay on your device.")

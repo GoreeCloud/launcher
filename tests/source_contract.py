@@ -340,6 +340,11 @@ class ManifestTests(unittest.TestCase):
         listener=(base/"NotificationBadges.kt").read_text()
         for part in ("activeListener","listener.scheduleRefresh()","handler.removeCallbacks(refreshTask)","NotificationBadges.detach(this)","refreshQueued=false"):
             self.assertIn(part,listener)
+        activity=(base/"HomeActivity.kt").read_text()
+        badge=activity.split("private fun badgeCount(key:String):Int{",1)[1].split("@Composable",1)[0]
+        self.assertLess(badge.index("NotificationBadges.connected.value"),badge.index("!NotificationBadges.granted(this)"))
+        self.assertLess(badge.index("NotificationBadges.counts.value"),badge.index("!NotificationBadges.granted(this)"))
+        self.assertIn("if(!NotificationBadges.isCurrent(this))return",listener)
         workflow=(ROOT/".github/workflows/android.yml").read_text()
         self.assertIn(":app:assembleRelease :app:lintRelease",workflow)
         self.assertIn("tests/release_gate.py",workflow)

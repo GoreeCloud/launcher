@@ -30,6 +30,7 @@ internal object NotificationBadges {
     // Both the listener callbacks and activity lifecycle use the main thread.
     private var activeListener:BadgeNotificationListener?=null
     fun attach(listener:BadgeNotificationListener){
+        clear()
         activeListener=listener
         connected.value=true
     }
@@ -39,6 +40,7 @@ internal object NotificationBadges {
         connected.value=false
         clear()
     }
+    fun isCurrent(listener:BadgeNotificationListener)=activeListener===listener
     fun component(context:Context)=ComponentName(context,BadgeNotificationListener::class.java)
     fun granted(context:Context):Boolean=runCatching {
         if(Build.VERSION.SDK_INT>=27)context.getSystemService(NotificationManager::class.java)
@@ -74,6 +76,7 @@ class BadgeNotificationListener:NotificationListenerService(),SharedPreferences.
     // Coalesce a burst of posted/removed/ranking callbacks, without postponing the
     // refresh indefinitely. Opt-out or access revocation always clears immediately.
     fun scheduleRefresh(){
+        if(!NotificationBadges.isCurrent(this))return
         if(!connected||!settings.getBoolean(NotificationBadges.ENABLED,false)||!NotificationBadges.granted(this)){
             handler.removeCallbacks(refreshTask);refreshQueued=false;NotificationBadges.clear();return
         }
@@ -86,6 +89,7 @@ class BadgeNotificationListener:NotificationListenerService(),SharedPreferences.
         if(key==NotificationBadges.ENABLED)scheduleRefresh()
     }
     private fun refresh(){
+        if(!NotificationBadges.isCurrent(this))return
         if(!connected||!settings.getBoolean(NotificationBadges.ENABLED,false)||!NotificationBadges.granted(this)){
             NotificationBadges.clear();return
         }
