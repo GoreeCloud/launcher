@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,7 +44,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             Text("Setup Wizard",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
             TextButton(onClick={confirmSkip=true}){Text("Skip setup")}
         }
-        LinearProgressIndicator(progress={(step+1)/steps.size.toFloat()},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)))
+        LinearProgressIndicator(progress={(step+1)/steps.size.toFloat()},color=scheme.primary,trackColor=scheme.primaryContainer,modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)))
         Text("STEP ${step+1} OF ${steps.size}",style=MaterialTheme.typography.labelMedium,color=scheme.primary,modifier=Modifier.padding(top=14.dp,bottom=8.dp))
         key(step){
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -52,7 +53,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         Image(painterResource(R.drawable.ic_launcher),"GoreeCloud Launcher",Modifier.size(76.dp))
                         Text("Make it yours.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
                         Text("Welcome to GoreeCloud Launcher. A private, customizable home for your Android device.",style=MaterialTheme.typography.bodyLarge)
-                        InfoCard("Your device. Your choices.","No account, network access, advertising or analytics. You choose whether to keep local app launch history.")
+                        InfoCard("Your device. Your choices.","No account, advertising or analytics. Search stays on-device by default; optional AI sends only a question you explicitly approve. You choose whether to keep local app launch history.")
                         InfoCard(if(fresh)"A clean starting point" else "Keep your current home",if(fresh)"Two pages, 6 rows × 5 columns, up to ten apps above a five-app dock. Page two starts empty." else "Setup changes only the preferences you choose. Existing shortcuts, pages and widgets are not replaced.")
                         OutlinedButton(onClick={options=SetupOptions(light=initial.light);browseWallpapers=false;step=7},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
                         Text("Or continue through each step to customize your setup.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
@@ -106,8 +107,8 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                     6->{StepTitle("A few things to try","Practice gestures here without changing your actual home.");GesturePractice();LauncherTips()}
                     else->{
                         StepTitle("You're ready","Review your preferences before saving.")
-                        InfoCard("Home"," ${options.rows} rows × ${options.columns} columns · ${modeLabel(options.homeMode)} · dock ${if(options.dock)"on" else "off"}")
-                        InfoCard("App drawer","${options.drawerRows} rows × ${options.drawerColumns} columns · ${if(options.light)"Light" else "Dark"} · app search hidden by default · categories ${if(options.categories)"on" else "off"}")
+                        InfoCard("Home"," ${options.rows} rows × ${options.columns} columns · ${modeLabel(options.homeMode)} · dock ${if(options.dock)"on" else "off"} · ${if(options.light)"Light" else "Dark"} theme")
+                        InfoCard("App drawer","${options.drawerRows} rows × ${options.drawerColumns} columns · app search hidden by default · categories ${if(options.categories)"on" else "off"}")
                         InfoCard("Gestures","Swipe up: ${gestureLabel(options.up)} · Swipe down: ${gestureLabel(options.down)} · Double tap: ${gestureLabel(options.doubleTap)}")
                         InfoCard("Your layout",if(fresh)"Two home screens, second workspace empty; up to ${HomeDefaults.homeCount(options.columns)} apps seeded above the dock." else "Existing app shortcuts, pages and widgets are retained. Changing automatic/manual selection changes which shortcuts are displayed.")
                         if(options.homeMode=="manual")Text("Saving Manual removes any local launch history.",style=MaterialTheme.typography.bodySmall)
@@ -169,8 +170,9 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
 }
 @Composable private fun HomePreview(columns:Int,rows:Int,dock:Boolean,light:Boolean,fresh:Boolean){
     val scheme=MaterialTheme.colorScheme
-    val bg=if(light)Color(0xFFE2E8EC)else scheme.surfaceContainerHigh
-    val ink=if(light)Color(0xFF466273)else scheme.primary
+    val preview=launcherColorScheme(LocalContext.current,light)
+    val bg=preview.background
+    val ink=preview.onSurface
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(bg).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         repeat(rows){r->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){repeat(columns){Box(Modifier.weight(1f).aspectRatio(2f).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha=if(r>=rows-2).72f else .08f)))}}}
         if(dock)Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(ink.copy(alpha=.10f)).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){repeat(5){Box(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(ink.copy(alpha=.65f)))}}

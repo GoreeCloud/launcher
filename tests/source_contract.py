@@ -182,6 +182,30 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn(".extras",listener)
         self.assertNotIn("java.net",listener)
         self.assertIn("Request Android Home role",activity)
+    def test_onboarding_palette_and_privacy_copy(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        palette=(base/"LauncherPalette.kt").read_text()
+        wizard=(base/"SetupWizard.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("launcherColorScheme(this,light)",activity)
+        self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
+        self.assertIn("trackColor=scheme.primaryContainer",wizard)
+        for role in ("primaryContainer","secondaryContainer","tertiaryContainer","surfaceVariant"):
+            self.assertIn(role+"=selected",palette)
+        self.assertNotIn("No account, network access",wizard)
+        self.assertIn("optional AI sends only a question you explicitly approve",wizard)
+    def test_selection_palette_text_contrast(self):
+        colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
+        def rgb(hex):
+            return tuple(int(hex[i:i+2],16)/255 for i in (1,3,5))
+        def luminance(values):
+            return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for w,x in zip((.2126,.7152,.0722),values))
+        for theme in ("light","dark"):
+            c=lambda role:rgb(colors["gc_"+theme+"_"+role])
+            selected=tuple(.14*a+.86*b for a,b in zip(c("info"),c("surface")))
+            for role in ("onSurface","onSurfaceMuted","info"):
+                dark,light=sorted((luminance(selected),luminance(c(role))))
+                self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
     def test_launcher_icon_packaged(self):
         self.assertEqual(self.m.find("application").get(NS+"icon"), "@drawable/ic_launcher")
         self.assertTrue((ROOT/"app/src/main/res/drawable/ic_launcher.xml").is_file())
