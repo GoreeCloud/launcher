@@ -996,6 +996,7 @@ class HomeActivity : ComponentActivity() {
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
             val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
+            val dockStyle=DockLayout.style(prefs.getString("dock_style",null))
             val shape=prefs.getString("icon_shape","original").orEmpty()
             val packName=prefs.getString("icon_pack","").orEmpty()
             var dragHint by remember { mutableStateOf("") }
@@ -1158,6 +1159,8 @@ class HomeActivity : ComponentActivity() {
                                 item("Home app selection",homeMode().replaceFirstChar{it.uppercase()}){draftMode=homeMode();dialog="homeMode"},
                                 item("Dock",if(showDock)"Visible" else "Hidden"){prefs.edit{putBoolean("show_dock",!showDock)};revision++},
                                 item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){dialog="dockSlots"},
+                                item("Manage dock apps","${list("dock").size} pinned · add, remove and reorder"){dialog="manageDock"},
+                                item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
                                 item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){dialog="dockPages"},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){dialog="recommended"})),
                             SettingGroup("App drawer",listOf(
@@ -1186,7 +1189,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
-                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)})
+                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)})
                     }else if(overview) {
                         val editorPager=rememberPagerState(initialPage=overviewStart.coerceIn(0,count-1)){count}
                         val current=editorPager.currentPage.coerceIn(0,count-1)
@@ -1245,7 +1248,7 @@ class HomeActivity : ComponentActivity() {
                                         }
                                         if(showDock){
                                             Spacer(Modifier.height(6.dp))
-                                            Row(Modifier.fillMaxWidth().frostedGlass(16.dp).height(LauncherPresentation.PREVIEW_DOCK_DP.dp).padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
+                                            Row(Modifier.fillMaxWidth().dockSurface(16.dp,dockStyle).height(LauncherPresentation.PREVIEW_DOCK_DP.dp).padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                                                 repeat(dockSlots){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
                                                     Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap,null,Modifier.size(23.dp))}
                                                 }
@@ -1425,7 +1428,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).frostedGlass(30.dp).padding(horizontal=8.dp,vertical=5.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(30.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
                                 val capacity=DockLayout.visibleSlots(maxWidth.value.toInt(),dockSlots)
                                 val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),capacity,iconSize)
@@ -1502,6 +1505,18 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             when(dialog) {
+                "manageDock" -> {
+                    val before=remember{list("dock")}
+                    DockManagement(before,apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
+                        label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,scheme.onSurface)},
+                        close={dialog="settings"},save={draft->
+                            val available=apps.map{it.key}.filterNot{it in hidden}.toSet()
+                            if(list("dock")!=before||draft.any{it !in before&&it !in available})toast("Dock or app list changed. Reopen dock manager.")
+                            else {put("dock",draft);dialog="settings"}
+                        })
+                }
+                "dockStyle" -> Menu("Dock appearance",{dialog="settings"},DockLayout.styles.map{(value,label)->
+                    (label+if(value==dockStyle)" (selected)" else "") to {prefs.edit{putString("dock_style",value)};revision++;dialog="settings"}})
                 "dockSlots" -> Menu("Dock apps per page",{dialog="settings"},DockLayout.slotRange.map{n->
                     ("$n apps"+if(n==dockSlots)" (selected)" else "") to {prefs.edit{putInt("dock_slots",n)};revision++;dialog="settings"}})
                 "dockPages" -> Menu("Dock Pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
@@ -2164,6 +2179,11 @@ class HomeActivity : ComponentActivity() {
             if(duplicate||profile!=SearchDiscovery.STANDARD)Text(profile,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1)
         }
     }
+    private fun Modifier.dockSurface(radius:Dp,style:String):Modifier=when(DockLayout.style(style)){
+        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.88f))
+        "transparent"->this
+        else->frostedGlass(radius)
+    }
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
         val shape=RoundedCornerShape(radius)
@@ -2187,6 +2207,8 @@ class HomeActivity : ComponentActivity() {
                 when(kind){
                     "star"->{moveTo(12f,3f);lineTo(14.8f,9f);lineTo(21.5f,9.8f);lineTo(16.6f,14.5f);lineTo(18f,21f);lineTo(12f,17.5f);lineTo(6f,21f);lineTo(7.4f,14.5f);lineTo(2.5f,9.8f);lineTo(9.2f,9f);close()}
                     "plus"->{moveTo(12f,5f);lineTo(12f,19f);moveTo(5f,12f);lineTo(19f,12f)}
+                    "up"->{moveTo(5f,15f);lineTo(12f,8f);lineTo(19f,15f)}
+                    "down"->{moveTo(5f,9f);lineTo(12f,16f);lineTo(19f,9f)}
                     "forward"->{moveTo(9f,5f);lineTo(16f,12f);lineTo(9f,19f)}
                     "trash"->{moveTo(4f,7f);lineTo(20f,7f);moveTo(9f,4f);lineTo(15f,4f);moveTo(6f,7f);lineTo(7f,20f);lineTo(17f,20f);lineTo(18f,7f);moveTo(10f,10f);lineTo(10f,17f);moveTo(14f,10f);lineTo(14f,17f)}
                     "wallpaper"->{moveTo(3f,4f);lineTo(21f,4f);lineTo(21f,20f);lineTo(3f,20f);close();moveTo(3f,16f);lineTo(9f,10f);lineTo(15f,16f);lineTo(18f,13f);lineTo(21f,16f)}

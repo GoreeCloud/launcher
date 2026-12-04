@@ -467,6 +467,37 @@ for capacity in (4,6,5):
     assert dock_keys()==before_pins,"Changing dock capacity changed pinned apps"
 print("PASS all dock capacities persist and retain pinned apps",flush=True)
 open_settings()
+tap("Search settings")
+touch("text","dock")
+wait_for("Manage dock apps")
+assert not any(n.get("text")=="Setup Wizard" for n in tree()),"Unrelated settings remained visible"
+tap("Manage dock apps")
+wait_for("Save dock")
+before_edit=dock_keys()
+tap("Unpin AAA Launcher QA","content-desc")
+tap("Cancel")
+assert dock_keys()==before_edit,"Cancel modified dock pins"
+tap("Manage dock apps")
+tap("Unpin AAA Launcher QA","content-desc")
+tap("Add apps")
+tap("Find an app")
+touch("text","AAA")
+tap("AAA Launcher QA")
+tap("Back to pinned apps")
+# Re-adding the same last pin yields the same draft; cancel remains safe.
+tap("Cancel")
+assert dock_keys()==before_edit
+tap("Dock appearance")
+tap("Transparent")
+root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+assert next(n.text for n in root if n.get("name")=="dock_style")=="transparent"
+tap("Dock appearance")
+tap("Soft glass")
+tap("Clear settings search","content-desc")
+back_to_home()
+assert dock_keys()==before_edit
+print("PASS local settings search, dock draft cancellation, add picker and appearance persistence",flush=True)
+open_settings()
 settings_item("Dock pages")
 tap("3")
 back_to_home()

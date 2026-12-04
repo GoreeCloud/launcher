@@ -4,6 +4,15 @@ internal object DockLayout {
     const val MAX_APPS=40
     const val MAX_PAGES=8
     const val DEFAULT_SLOTS=5
+    val styles=linkedMapOf("glass" to "Soft glass","solid" to "Solid","transparent" to "Transparent")
+    fun style(raw:String?)=raw?.takeIf{it in styles}?:"glass"
+    fun move(items:List<String>,key:String,delta:Int):List<String> {
+        val from=items.indexOf(key)
+        if(from<0||delta !in listOf(-1,1)||from+delta !in items.indices)return items
+        return items.toMutableList().apply{add(from+delta,removeAt(from))}
+    }
+    fun add(items:List<String>,key:String,eligible:Set<String>):List<String> =
+        if(key in eligible&&key !in items&&items.size<MAX_APPS&&key.isNotBlank()&&!key.startsWith("folder:"))items+key else items
     val slotRange=4..6
     fun slots(value:Int)=value.takeIf{it in slotRange}?:DEFAULT_SLOTS
     fun visibleSlots(widthDp:Int,requested:Int)=minOf(slots(requested),maxOf(1,widthDp/48))
