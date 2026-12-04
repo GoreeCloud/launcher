@@ -489,10 +489,19 @@ tap("Cancel")
 assert dock_keys()==before_edit
 tap("Dock appearance")
 tap("Transparent")
-root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
-assert next(n.text for n in root if n.get("name")=="dock_style")=="transparent"
+def wait_dock_style(expected):
+    deadline=time.monotonic()+10
+    observed=None
+    while time.monotonic()<deadline:
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        observed=next((n.text for n in root if n.get("name")=="dock_style"),None)
+        if observed==expected:return
+        time.sleep(.25)
+    raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
+wait_dock_style("transparent")
 tap("Dock appearance")
 tap("Soft glass")
+wait_dock_style("glass")
 tap("Clear settings search","content-desc")
 back_to_home()
 assert dock_keys()==before_edit
@@ -867,6 +876,23 @@ if "android.software.managed_users" in run("shell","pm","list","features"):
         run("shell","am","start-user","-w",str(profile))
         run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
         run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("up")
+        wait_for("All apps")
+        wait_for("Personal")
+        tap("Work")
+        wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+        assert not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()),"Personal app leaked into work tab"
+        tap("AAA Launcher QA, Work profile","content-desc")
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            active=run("shell","dumpsys","activity","activities")
+            if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):break
+            time.sleep(.5)
+        else:raise AssertionError("Work drawer opened the wrong profile")
+        print("PASS dedicated Work drawer launches correct managed-profile app",flush=True)
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All apps" for n in tree()) else None
         wait_for("Page 1 of 2","content-desc")
         swipe_workspace("down")
         touch("text","AAA")

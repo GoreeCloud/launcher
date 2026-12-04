@@ -167,6 +167,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('SearchDiscovery.component(key)',activity)
         self.assertIn('val tabs=listOf("Frequent","Recent","New/Updated")',discovery)
         self.assertNotIn('ACCESS_HIDDEN_PROFILES',(ROOT/"app/src/main/AndroidManifest.xml").read_text())
+    def test_drawer_related_profiles_are_separate_and_ephemeral(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
+        for required in ('relatedApps().entries','remember(profileRevision)','registerCallback(profileCallback',
+                         'unregisterCallback(profileCallback)','ACTION_MANAGED_PROFILE_UNAVAILABLE',
+                         'ACTION_MANAGED_PROFILE_UNLOCKED','SearchDiscovery.visible(profileEntries.map{it.entry}',
+                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}'):
+            self.assertIn(required,activity)
+        self.assertNotIn("ACCESS_HIDDEN_PROFILES",manifest)
+        self.assertNotIn("QUERY_ALL_PACKAGES",manifest)
+        self.assertIn('profileAvailable(launcher,user)&&launcher.isActivityEnabled(component,user)',activity)
+
     def test_search_history_is_independent_and_revocable(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         reader=activity[activity.index("private fun searchRecords()"):activity.index("private fun appLocked(")]
