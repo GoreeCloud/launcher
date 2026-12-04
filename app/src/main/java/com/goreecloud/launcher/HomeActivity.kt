@@ -121,6 +121,7 @@ import java.util.*
 
 private data class InstalledApp(val key: String, val label: String, val icon: Drawable, val originalLabel:String, val category:String)
 private data class SearchApp(val app:InstalledApp,val entry:SearchDiscovery.Entry)
+private data class RelatedApps(val profiles:Set<String>,val available:Set<String>,val entries:List<SearchApp>)
 private const val HOST_ID = 7401
 private const val BIND = 41
 private const val CONFIGURE = 42
@@ -336,6 +337,19 @@ class HomeActivity : ComponentActivity() {
         runCatching{LayoutBackup.encode(prefs.all)}.onSuccess{exportBytes=it;exportPicker.launch("GoreeCloud-Launcher-layout.properties")}
             .onFailure{toast("Layout could not be exported")}
     }
+    private var profileRevision by mutableIntStateOf(0)
+    private var profileCallbackRegistered=false
+    private val profileCallback=object:android.content.pm.LauncherApps.Callback(){
+        private fun changed(user:android.os.UserHandle){if(user!=android.os.Process.myUserHandle())profileRevision++}
+        override fun onPackageAdded(packageName:String,user:android.os.UserHandle)=changed(user)
+        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle)=changed(user)
+        override fun onPackageChanged(packageName:String,user:android.os.UserHandle)=changed(user)
+        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
+        override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
+    }
+    private val profileChanges=object:BroadcastReceiver(){
+        override fun onReceive(context:Context,intent:Intent){profileRevision++}
+    }
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { loadApps() }
     }
@@ -356,6 +370,18 @@ class HomeActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(changes, filter)
+        val profileFilter=IntentFilter().apply{
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNLOCKED)
+        }
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(profileChanges,profileFilter,Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(profileChanges,profileFilter)
+        profileCallbackRegistered=runCatching{
+            getSystemService(android.content.pm.LauncherApps::class.java).registerCallback(profileCallback,android.os.Handler(android.os.Looper.getMainLooper()))
+        }.isSuccess
         recoveryAvailable=recoveryFile.baseFile.exists()
         loadApps()
         setContent { Launcher() }
@@ -363,14 +389,17 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
-        super.onResume(); loadApps(); revision++
+        super.onResume(); loadApps(); revision++;profileRevision++
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
             toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
         }
     }
-    override fun onDestroy() { unregisterReceiver(changes); super.onDestroy() }
+    override fun onDestroy() {
+        if(profileCallbackRegistered)runCatching{getSystemService(android.content.pm.LauncherApps::class.java).unregisterCallback(profileCallback)}
+        unregisterReceiver(profileChanges);unregisterReceiver(changes);super.onDestroy()
+    }
     override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
     private fun loadApps() {
         appLoad?.cancel()
@@ -589,23 +618,37 @@ class HomeActivity : ComponentActivity() {
             val changed=runCatching{packageManager.getPackageInfo(a.key.substringBefore('/'),0).let{maxOf(it.firstInstallTime,it.lastUpdateTime)}}.getOrDefault(0L)
             SearchApp(a,SearchDiscovery.Entry(a.key,a.key,label,changed))
         }
-        val others=runCatching{launcher.profiles}.getOrDefault(emptyList()).filter{it!=current}.flatMap{user->
+        return (own+relatedApps().entries).sortedBy{it.app.label.lowercase(Locale.ROOT)}.distinctBy{it.entry.key}
+    }
+    /** Only Android-visible related profiles. Do not request private-space access or persist their catalog. */
+    private fun relatedApps():RelatedApps{
+        val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
+        val users=getSystemService(android.os.UserManager::class.java)
+        val current=android.os.Process.myUserHandle()
+        val profiles=mutableSetOf<String>()
+        val available=mutableSetOf<String>()
+        val entries=runCatching{launcher.profiles}.getOrDefault(emptyList()).filter{it!=current}.flatMap{user->
             runCatching{
+                val kind=profileLabel(launcher,user)?:return@runCatching emptyList<SearchApp>()
+                profiles+=kind
                 if(!profileAvailable(launcher,user))return@runCatching emptyList<SearchApp>()
                 val serial=users.getSerialNumberForUser(user)
-                val kind=profileLabel(launcher,user)?:return@runCatching emptyList<SearchApp>()
                 if(serial<0)return@runCatching emptyList<SearchApp>()
-                launcher.getActivityList(null,user).filter{it.componentName.packageName!=packageName}.map{info->
-                    val component=info.componentName.flattenToString()
-                    val id=SearchDiscovery.profileKey(component,serial)
-                    val name=info.label.toString()
-                    val icon=if(kind==SearchDiscovery.OTHER)info.getBadgedIcon(0) else info.getIcon(0)
-                    SearchApp(InstalledApp(id,name,icon,name,categoryName(info.applicationInfo.category)),
-                        SearchDiscovery.Entry(id,component,kind,info.firstInstallTime))
+                val activities=launcher.getActivityList(null,user)
+                available+=kind
+                activities.filter{it.componentName.packageName!=packageName}.mapNotNull{info->
+                    runCatching{
+                        val component=info.componentName.flattenToString()
+                        val id=SearchDiscovery.profileKey(component,serial)
+                        val name=info.label.toString()
+                        val icon=if(kind==SearchDiscovery.OTHER)info.getBadgedIcon(0) else info.getIcon(0)
+                        SearchApp(InstalledApp(id,name,icon,name,categoryName(info.applicationInfo.category)),
+                            SearchDiscovery.Entry(id,component,kind,info.firstInstallTime))
+                    }.getOrNull()
                 }
             }.getOrDefault(emptyList())
         }
-        return (own+others).sortedBy{it.app.label.lowercase(Locale.ROOT)}.distinctBy{it.entry.key}
+        return RelatedApps(profiles,available,entries.sortedBy{it.app.label.lowercase(Locale.ROOT)}.distinctBy{it.entry.key})
     }
     private fun searchHistoryEnabled()=prefs.getBoolean(SearchDiscovery.HISTORY_ENABLED,false)
     private fun setSearchHistory(enabled:Boolean):Boolean{
@@ -633,6 +676,10 @@ class HomeActivity : ComponentActivity() {
         val component = ComponentName.unflattenFromString(SearchDiscovery.component(key)) ?: return
         try {
             if(key.startsWith("profile:")){
+                val componentKey=SearchDiscovery.component(key)
+                if(SearchDiscovery.visible(listOf(SearchDiscovery.Entry(key,componentKey,SearchDiscovery.OTHER,0)),list("hidden").toSet()).isEmpty()){
+                    toast("Profile app is unavailable");return
+                }
                 val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
                 val serial=SearchDiscovery.serial(key)?:return
                 val user=getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(serial)
@@ -972,6 +1019,7 @@ class HomeActivity : ComponentActivity() {
             val searchMode=SearchPresentation.mode(prefs.getString("search_mode",null))
             var query by remember { mutableStateOf("") }
             var drawerCategory by remember { mutableStateOf<String?>(null) }
+            var drawerProfile by remember { mutableStateOf<String?>(null) }
             var favoritesOnly by remember { mutableStateOf(false) }
             val favorites=list("favorites")
             var selectedPack by remember { mutableStateOf("") }
@@ -987,7 +1035,7 @@ class HomeActivity : ComponentActivity() {
             fun finishEditing(){editing=false}
             fun openEditor(){overviewStart=page;overview=true;editing=false}
             var focusSearch by remember { mutableStateOf(false) }
-            fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;favoritesOnly=false;focusSearch=false}
+            fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;drawerProfile=null;favoritesOnly=false;focusSearch=false}
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
@@ -1271,7 +1319,10 @@ class HomeActivity : ComponentActivity() {
                         }
                         Column(Modifier.fillMaxSize().then(inputGuard)){
                         if(showDrawer){
+                        var related by remember(profileRevision){mutableStateOf<RelatedApps?>(null)}
+                        LaunchedEffect(profileRevision){related=withContext(Dispatchers.IO){relatedApps()}}
                         val drawerState=rememberLazyGridState()
+                        LaunchedEffect(drawerProfile){drawerState.scrollToItem(0)}
                         var drawerBaseHeight by remember { mutableIntStateOf(0) }
                         val dismissSwipe=if(acceptsInput)Modifier.pointerInput(drawerState){
                             awaitEachGesture{
@@ -1293,7 +1344,7 @@ class HomeActivity : ComponentActivity() {
                         }else Modifier
                         Row(Modifier.fillMaxWidth().height(56.dp).then(dismissSwipe),verticalAlignment=Alignment.CenterVertically) {
                             Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                            IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
+                            IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
                             GlyphButton("Search apps","search"){
@@ -1312,7 +1363,22 @@ class HomeActivity : ComponentActivity() {
                             }
                             LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
                         }
-                        val visibleApps=apps.filter { it.key !in hidden && (!favoritesOnly||it.key in favorites) }
+                        val snapshot=related
+                        val profiles=snapshot?.profiles.orEmpty()
+                        if(snapshot!=null&&drawerProfile!=null&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
+                        if(!favoritesOnly&&(profiles.isNotEmpty()||drawerProfile!=null)){
+                            Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("Personal")})
+                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it in profiles||it==drawerProfile}.forEach{kind->
+                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
+                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
+                                }
+                            }
+                        }
+                        val profileEntries=snapshot?.entries.orEmpty()
+                        val visibleProfileKeys=SearchDiscovery.visible(profileEntries.map{it.entry},hidden.toSet()).map{it.key}.toSet()
+                        val visibleApps=if(drawerProfile==null)apps.filter { it.key !in hidden && (!favoritesOnly||it.key in favorites) }
+                            else profileEntries.filter{it.entry.profile==drawerProfile&&it.entry.key in visibleProfileKeys}.map{it.app}
                         val categories=visibleApps.map{it.category}.distinct().sortedWith(compareBy<String>{it=="Uncategorized"}.thenBy{it.lowercase(Locale.ROOT)})
                         if(drawerCategory!=null&&drawerCategory !in categories)LaunchedEffect(categories){drawerCategory=null}
                         if(showCategories)Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -1327,8 +1393,11 @@ class HomeActivity : ComponentActivity() {
                             val keys=DrawerOrganization.order(filtered.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
                             keys.mapNotNull{foundByKey[it]}
                         }
-                        if(appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
+                        if(drawerProfile!=null&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if(drawerProfile!=null&&drawerProfile !in snapshot?.available.orEmpty())
+                            Text("Profile paused, locked, or unavailable. Turn it on or unlock it in Android settings.",Modifier.padding(16.dp))
+                        else if(drawerProfile==null&&appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if(drawerProfile==null&&appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
                         else if(matches.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
                             val viewport=maxHeight.value.toInt()
@@ -1338,7 +1407,9 @@ class HomeActivity : ComponentActivity() {
                             LazyVerticalGrid(GridCells.Fixed(effectiveColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
-                                    AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="drawer";menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,
+                                    val relatedProfile=drawerProfile
+                                    if(relatedProfile!=null)AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,profile=relatedProfile)
+                                    else AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="drawer";menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,
                                         dragOrigin="drawer")
                                 }
                             }
@@ -1781,8 +1852,9 @@ class HomeActivity : ComponentActivity() {
         val focus=remember{FocusRequester()}
         val keyboard=LocalSoftwareKeyboardController.current
         // Refresh on every opening; do not persist cross-profile app metadata.
-        val catalog by produceState(emptyList<SearchApp>(),allApps,hidden){
-            value=withContext(Dispatchers.IO){searchCatalog(allApps.filter{it.key !in hidden})}
+        var catalog by remember(allApps,hidden,profileRevision){mutableStateOf(emptyList<SearchApp>())}
+        LaunchedEffect(allApps,hidden,profileRevision){
+            catalog=withContext(Dispatchers.IO){searchCatalog(allApps.filter{it.key !in hidden})}
         }
         val visible=remember(catalog,hidden){
             val permitted=SearchDiscovery.visible(catalog.map{it.entry},hidden).map{it.key}.toSet()
@@ -2313,17 +2385,19 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp,stableHome:Boolean=false,fixedDrawerIcon:Boolean=false,dragOrigin:String?=null) {
+    @Composable private fun AppTile(a:InstalledApp,size:Int,labels:Boolean,fg:Color,click:()->Unit,long:()->Unit,modifier:Modifier=Modifier,editing:Boolean=false,dock:Boolean=false,iconShape:String="original",tileHeight:androidx.compose.ui.unit.Dp=88.dp,stableHome:Boolean=false,fixedDrawerIcon:Boolean=false,dragOrigin:String?=null,profile:String?=null) {
         val icon=remember(a.icon){runCatching{a.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
         val registration=dragOrigin?.let{"$it:${a.key}"}
         if(registration!=null)DisposableEffect(registration){onDispose{dragTargets.remove(registration)}}
         val interaction=if(dragOrigin!=null)Modifier.onGloballyPositioned{
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
         }.then(iconHoldModifier(click,long)).semantics{onClick{click();true};onLongClick{long();true}}
-            else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
-        Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=a.label},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            else if(editing||profile!=null) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
+        Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
-            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(Alignment.BottomEnd),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
+            if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null)Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
+                Glyph(if(profile==SearchDiscovery.WORK)"briefcase" else "profiles",MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
+            };NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(if(profile==null)Alignment.BottomEnd else Alignment.TopStart),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
             if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
