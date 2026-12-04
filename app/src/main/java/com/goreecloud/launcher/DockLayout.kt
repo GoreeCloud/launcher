@@ -16,6 +16,7 @@ internal object DockLayout {
     val slotRange=4..6
     fun slots(value:Int)=value.takeIf{it in slotRange}?:DEFAULT_SLOTS
     fun visibleSlots(widthDp:Int,requested:Int)=minOf(slots(requested),maxOf(1,widthDp/48))
+    fun occupiedSlots(size:Int,capacity:Int)=size.coerceIn(1,capacity.coerceAtLeast(1))
     fun fittedIcon(widthDp:Int,capacity:Int,iconDp:Int)=minOf(iconDp.coerceIn(40,56),maxOf(24,widthDp/capacity.coerceAtLeast(1)-8))
     fun decode(raw:String)=raw.lineSequence().filter{it.isNotBlank()}.distinct().take(MAX_APPS).toList()
     fun perPage(widthDp:Int,iconDp:Int)=maxOf(1,(widthDp/(iconDp.coerceIn(40,56)+8)).coerceAtMost(10))

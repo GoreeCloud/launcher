@@ -21,6 +21,13 @@ class DockLayoutTest{
         assertEquals(5,DockLayout.visibleSlots(260,6))
         assertEquals(6,DockLayout.visibleSlots(288,6))
     }
+    @Test fun partialPagesDoNotReserveAnExtraTrailingSlot(){
+        for(capacity in 4..6){
+            assertEquals(capacity,DockLayout.occupiedSlots(capacity,capacity))
+            assertEquals(capacity-1,DockLayout.occupiedSlots(capacity-1,capacity))
+            assertEquals(1,DockLayout.occupiedSlots(0,capacity))
+        }
+    }
     @Test fun moveDoesNotLoseIcons(){
         assertEquals(listOf("b","a","c"),DockLayout.place(listOf("a","b","c"),"a",1,3))
         assertEquals(listOf("a","d","b","c"),DockLayout.place(listOf("a","b","c"),"d",1,4))

@@ -158,6 +158,24 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('else "Edit Mode"',activity)
         self.assertIn("delay(650)",activity)
         self.assertNotIn('Drop on home page',activity)
+    def test_centered_dock_and_immediate_hold(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
+        self.assertIn("Modifier.width(dockSlotWidth)",activity)
+        self.assertIn('dialog=="app"&&iconHoldActive',activity)
+        self.assertIn("PopupProperties(focusable=!holding",activity)
+        hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
+        self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
+    def test_all_app_launches_share_recording_and_consent(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        launch=activity[activity.index("private fun launchVerified"):activity.index("private fun appInfo")]
+        self.assertLess(launch.index("startMainActivity"),launch.index("recordSuccessfulLaunch(key)"))
+        self.assertIn("if(!search&&!home)return",launch)
+        self.assertIn('val home=homeMode()!="manual"&&!key.startsWith("profile:")',launch)
+        self.assertIn("val now=System.currentTimeMillis()",launch)
+        self.assertIn("editor.apply();revision++",launch)
+        self.assertIn("onLaunch={appKey->searchOverlay=null;launchApp(appKey)}",activity)
+
     def test_profile_search_grid_and_local_history(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()

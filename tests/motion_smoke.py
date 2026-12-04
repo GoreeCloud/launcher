@@ -15,7 +15,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
-parser.add_argument("--focused",choices=("setup","profiles"))
+parser.add_argument("--focused",choices=("setup","profiles","interactions"))
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
@@ -213,6 +213,104 @@ def exercise_profiles(required=False):
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
 
+def exercise_interactions():
+    fixture="AAA Launcher QA"
+    def open_settings_local():
+        swipe_workspace("up")
+        wait_for("All apps")
+        tap("Settings","content-desc")
+        wait_for("Launcher Settings")
+    def leave_settings_local():
+        tap("Back from settings","content-desc")
+        wait_for("All apps")
+        touch("keyevent","KEYCODE_BACK")
+        wait_for("Page 1 of 2","content-desc")
+    def fixture_node():
+        return wait_for(fixture,"content-desc")
+    def reopen():
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    def prefs():
+        return {n.get("name"):n.text or n.get("value") or "" for n in ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))}
+    def wait_usage(expected,previous=0):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            state=prefs()
+            records=[]
+            for name in ("search_launch_history","local_launch_history"):
+                rows=[line.split("\t") for line in state.get(name,"").splitlines() if line.startswith("com.goreecloud.launcher.qa/")]
+                records.append(rows)
+            if all(len(rows)==1 and int(rows[0][1])==expected and int(rows[0][2])>previous for rows in records):
+                assert records[0][0][2]==records[1][0][2],"Launch timestamps disagree"
+                return int(records[0][0][2])
+            time.sleep(.25)
+        raise AssertionError(f"Expected exact count {expected} in both consented histories; got {records}")
+    open_settings_local()
+    settings_item("Dock apps per page")
+    tap("6 apps")
+    leave_settings_local()
+    before=dock_keys()
+    assert not any(k.startswith("com.goreecloud.launcher.qa/") for k in before)
+    dock=wait_for("Dock workspace","content-desc")
+    x1,y1,x2,y2=bounds(dock)
+    swipe_workspace("up")
+    wait_for("All apps")
+    x,y=center(fixture_node())
+    # Verify the popup opens before the finger is released.
+    hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"6500"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        wait_for("App shortcuts",timeout=5)
+        assert hold.poll() is None,"Context menu did not appear until release"
+    finally:
+        hold.wait(timeout=15)
+    tap("Close app shortcuts","content-desc")
+    x,y=center(fixture_node())
+    touch("draganddrop",x,y,(x1+x2)//2,(y1+y2)//2,1800)
+    wait_for("Page 1 of 2","content-desc")
+    wait_for("Dock workspace","content-desc")
+    after=dock_keys()
+    assert len(after)==len(before)+1 and set(before)<=set(after),"Dock drag lost or duplicated pins"
+    assert not any(n.get("text") in ("App shortcuts","Drag-and-Drop Mode","Drag-and-Drop Mode · move to place") for n in tree()),"Drag UI remained after drop"
+    # Test actual occupied tile geometry, not a model of the layout.
+    dock=wait_for("Dock workspace","content-desc");x1,y1,x2,y2=bounds(dock)
+    nodes=[bounds(n) for n in tree() if n.get("content-desc") and n.get("content-desc")!="Dock workspace" and n.get("long-clickable")=="true"]
+    cells=sorted({(a,c) for a,b,c,d in nodes if b>=y1-3 and d<=y2+3 and a>=x1-3 and c<=x2+3})
+    assert len(cells)==min(6,len(after)),f"Unexpected dock tile bounds: {cells}"
+    assert abs((cells[0][0]+cells[-1][1])-(x1+x2))<=8,"Dock icons not centered"
+    if len(cells)>1:
+        widths=[c-a for a,c in cells]
+        assert max(widths)-min(widths)<=3,"Unequal dock slot widths"
+    print("PASS immediate hold menu, continuous drawer-to-dock drag, retained pins and centered dock geometry",flush=True)
+    # Keep a second-page fixture copy so auto recommendations do not exclude the home test target.
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    swipe_workspace("up");wait_for("All apps")
+    x,y=center(fixture_node());touch("swipe",x,y,x,y,800)
+    tap("Pin to page 2")
+    touch("keyevent","KEYCODE_BACK");wait_for("Page 2 of 2","content-desc")
+    swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
+    open_settings_local()
+    settings_item("Home app selection");tap("Most used");tap("Save")
+    settings_item("Search suggestions")
+    wait_for("Frequent and Recent enabled · on-device")
+    leave_settings_local()
+    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Usage before consent"
+    swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
+    wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
+    # The fixture is pinned on the dock; its original drag position is on page one.
+    tap(fixture,"content-desc");wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(2,stamp);reopen();wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    home_nodes=[n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<y1]
+    assert home_nodes,"Missing fixture home shortcut"
+    touch("tap",*center(home_nodes[0]));wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(3,stamp);reopen()
+    # Resume may preserve page two; both pages support Universal Search.
+    swipe_workspace("down");wait_for("Universal Search query","content-desc")
+    touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
+    wait_for("Disposable launcher test application",all_packages=True)
+    wait_usage(4,stamp)
+    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search",flush=True)
+
 original=home()
 assert "/" in original and PKG not in original
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
@@ -220,6 +318,13 @@ wait_for("Setup Wizard")
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
+    raise SystemExit(0)
+if args.focused=="interactions":
+    tap("Review recommended settings")
+    tap("Finish setup without changing default")
+    wait_for("Page 1 of 2","content-desc")
+    exercise_interactions()
+    print("PASS focused interaction acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="profiles":
     tap("Review recommended settings")

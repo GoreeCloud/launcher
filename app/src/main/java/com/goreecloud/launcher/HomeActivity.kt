@@ -138,6 +138,7 @@ class HomeActivity : ComponentActivity() {
     private var touchOrigin=androidx.compose.ui.geometry.Offset.Zero
     private var touchTime=0L
     private var dragCaptured=false
+    private var iconHoldActive by mutableStateOf(false)
     private var iconSwipeGate:IconSwipeGate?=null
     private var iconSwipeCaptured=false
     private fun iconSwipeAction(key:String):String?{
@@ -153,8 +154,8 @@ class HomeActivity : ComponentActivity() {
         val hooks=dragHooks
         when(event.actionMasked){
             android.view.MotionEvent.ACTION_DOWN->{
-                if(dragCaptured)hooks?.cancel()
-                dragCaptured=false
+                if(dragCaptured||iconHoldActive)hooks?.cancel()
+                dragCaptured=false;iconHoldActive=false
                 touchOrigin=point;touchTime=event.eventTime
                 touchTarget=dragTargets.values.firstOrNull{hooks?.accepts(it.source)==true&&it.bounds.contains(point)}
                 resetIconSwipe()
@@ -188,7 +189,7 @@ class HomeActivity : ComponentActivity() {
                             val cancel=android.view.MotionEvent.obtain(event)
                             cancel.action=android.view.MotionEvent.ACTION_CANCEL
                             try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
-                            dragCaptured=true;touchTarget=null;resetIconSwipe()
+                            dragCaptured=true;touchTarget=null;resetIconSwipe();iconHoldActive=false
                             window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                             hooks.start(target.key,target.source,point)
                             return true
@@ -199,7 +200,7 @@ class HomeActivity : ComponentActivity() {
             }
             android.view.MotionEvent.ACTION_UP->{
                 val target=touchTarget
-                touchTarget=null
+                touchTarget=null;iconHoldActive=false
                 if(iconSwipeCaptured){
                     val action=if(target!=null&&hooks?.acceptsSwipe(target.source)==true){
                         iconSwipeGate?.move(point.x-touchOrigin.x,point.y-touchOrigin.y,event.eventTime-touchTime)
@@ -220,12 +221,19 @@ class HomeActivity : ComponentActivity() {
                     return true
                 }
                 resetIconSwipe()
-                if(dragCaptured){dragCaptured=false;hooks?.cancel();return true}
+                if(dragCaptured||iconHoldActive){
+                    if(iconHoldActive){
+                        val cancel=android.view.MotionEvent.obtain(event)
+                        cancel.action=android.view.MotionEvent.ACTION_CANCEL
+                        try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
+                    }
+                    hooks?.cancel();dragCaptured=false;iconHoldActive=false;return true
+                }
             }
         }
         return super.dispatchTouchEvent(event)
     }
-    private fun cancelCapturedDrag(){touchTarget=null;dragCaptured=false;resetIconSwipe();dragHooks?.cancel()}
+    private fun cancelCapturedDrag(){touchTarget=null;dragHooks?.cancel();dragCaptured=false;iconHoldActive=false;resetIconSwipe()}
     private val pinStore by lazy{AppPinStore(this)}
     private val openRouterVault by lazy{OpenRouterVault(this)}
     private data class PinRequest(val key:String,val mode:String)
@@ -695,17 +703,23 @@ class HomeActivity : ComponentActivity() {
                 launcher.startMainActivity(component,user,null,null)
             }else startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
-            if(searchHistoryEnabled()){
-                prefs.edit{putString(SearchDiscovery.HISTORY_KEY,UsageRank.encode(UsageRank.next(searchRecords(),key,System.currentTimeMillis())))}
-                revision++
-            }
-            if(homeMode()!="manual"&&!key.startsWith("profile:")){
-                val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
-                prefs.edit{putString("local_launch_history",UsageRank.encode(UsageRank.next(records,key,System.currentTimeMillis())))}
-                revision++
-            }
+            recordSuccessfulLaunch(key)
         } catch (_: ActivityNotFoundException) { toast("App is unavailable"); loadApps() }
         catch (_: SecurityException) { toast("App is unavailable"); loadApps() }
+    }
+    /** All successful app launches share one event; history scopes retain independent consent. */
+    private fun recordSuccessfulLaunch(key:String){
+        val search=searchHistoryEnabled()
+        val home=homeMode()!="manual"&&!key.startsWith("profile:")
+        if(!search&&!home)return
+        val now=System.currentTimeMillis()
+        val editor=prefs.edit()
+        if(search)editor.putString(SearchDiscovery.HISTORY_KEY,UsageRank.encode(UsageRank.next(searchRecords(),key,now)))
+        if(home){
+            val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
+            editor.putString("local_launch_history",UsageRank.encode(UsageRank.next(records,key,now)))
+        }
+        editor.apply();revision++
     }
     private fun appInfo(key: String) {
         val name=ComponentName.unflattenFromString(key)?.packageName ?: return
@@ -913,6 +927,7 @@ class HomeActivity : ComponentActivity() {
             var selectedPage by remember { mutableIntStateOf(0) }
             var selectedSource by remember { mutableStateOf("drawer") }
             var dockPage by remember { mutableIntStateOf(0) }
+            var dockDropCapacity by remember { mutableIntStateOf(DockLayout.DEFAULT_SLOTS) }
             var dragSource by remember { mutableStateOf<String?>(null) }
             var dragKey by remember { mutableStateOf("") }
             var dragPoint by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -995,7 +1010,7 @@ class HomeActivity : ComponentActivity() {
                 if(drawer)return null
                 val candidates=dropBounds.entries.filter{entry->
                     entry.value.contains(point)&&
-                        ((prefs.getBoolean("show_dock",true)&&(entry.key.startsWith("slot:dock:$dockPage:")||entry.key=="area:dock"))||
+                        ((prefs.getBoolean("show_dock",true)&&((entry.key.startsWith("slot:dock:$dockPage:")&&(entry.key.substringAfterLast(':').toIntOrNull()?:-1) in dockPage*dockDropCapacity until minOf(list("dock").size,(dockPage+1)*dockDropCapacity))||entry.key=="area:dock"))||
                         (entry.key.startsWith("slot:page:${pager.currentPage}:")&&(entry.key.substringAfterLast(':').toIntOrNull()?:-1) in pageCells(pager.currentPage).indices))
                 }
                 return (candidates.firstOrNull{it.key.startsWith("slot:")}?:candidates.firstOrNull{it.key.startsWith("area:")})?.key
@@ -1009,7 +1024,7 @@ class HomeActivity : ComponentActivity() {
                 if(target!=null){
                     val parts=target.split(':')
                     val destination=if(parts[1]=="dock")"dock" else "page:"+parts[2]
-                    val index=if(parts[0]=="slot")parts.last().toIntOrNull()?:Int.MAX_VALUE else Int.MAX_VALUE
+                    val index=if(parts[0]=="slot")parts.last().toIntOrNull()?:Int.MAX_VALUE else if(destination=="dock")minOf(list("dock").size,(dockPage+1)*dockDropCapacity) else Int.MAX_VALUE
                     placeShortcut(dragKey,source,destination,index)
                 }
                 cancelIconDrag()
@@ -1113,10 +1128,10 @@ class HomeActivity : ComponentActivity() {
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
             SideEffect{
                 dragHooks=DragHooks(
-                    accepts={source->settled&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
+                    accepts={source->settled&&!opaqueOverlay&&!overview&&(dialog.isBlank()||(dialog=="app"&&iconHoldActive))&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
-                    start={key,source,point->startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
-                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={cancelIconDrag()},
+                    start={key,source,point->dialog="";startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
+                    move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={if(iconHoldActive&&dialog=="app")dialog="";cancelIconDrag()},
                     acceptsSwipe={source->settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${pager.currentPage}")})
             }
             DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
@@ -1505,6 +1520,8 @@ class HomeActivity : ComponentActivity() {
                                 val dockItems=list("dock")
                                 val capacity=DockLayout.visibleSlots(maxWidth.value.toInt(),dockSlots)
                                 val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),capacity,iconSize)
+                                val dockSlotWidth=maxWidth/capacity
+                                SideEffect{dockDropCapacity=capacity}
                                 val preferred=prefs.getInt("dock_pages",1)
                                 val dockCount=DockLayout.pageCount(dockItems.size,capacity,preferred)
                                 val dockPager=rememberPagerState(initialPage=dockPage.coerceIn(0,dockCount-1)){dockCount}
@@ -1514,17 +1531,17 @@ class HomeActivity : ComponentActivity() {
                                     HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(68.dp),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity
                                         val items=dockItems.drop(start).take(capacity)
-                                        Row(Modifier.fillMaxWidth().onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["area:dock"]=it.boundsInWindow()},horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-                                            val slots=capacity
+                                        Row(Modifier.fillMaxWidth().semantics{contentDescription="Dock workspace"}.onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["area:dock"]=it.boundsInWindow()},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                                            val slots=DockLayout.occupiedSlots(items.size,capacity)
                                             repeat(slots){slot->
                                                 val k=items.getOrNull(slot)
                                                 val a=k?.let(::app)
                                                 if(a!=null){
                                                     var anchor by remember(k){mutableStateOf<Rect?>(null)}
                                                     AppTile(a,dockIconSize,false,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
-                                                        Modifier.weight(1f).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,
+                                                        Modifier.width(dockSlotWidth).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,
                                                         fixedDrawerIcon=true,dragOrigin="dock")
-                                                }else Box(Modifier.weight(1f).height(68.dp).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
+                                                }else Box(Modifier.width(dockSlotWidth).height(68.dp).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
                                                     .then(if(dragSource!=null)Modifier.background(Color.White.copy(alpha=if(dropAt(dragPoint)=="slot:dock:$dp:${start+slot}").20f else .06f),RoundedCornerShape(12.dp))else Modifier))
                                             }
                                         }
@@ -1541,12 +1558,12 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
-                if(dragSource!=null){
+                if(iconHoldActive||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
                         shape=RoundedCornerShape(24.dp),color=scheme.surface.copy(alpha=.88f)){
                         Row(Modifier.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                             Glyph("move",scheme.onSurfaceVariant)
-                            Text("Drag-and-Drop Mode",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                            if(dragSource!=null)Text("Drag-and-Drop Mode",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant) else Text("Drag-and-Drop Mode · move to place",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
                         }
                     }
                     val moving=app(dragKey)
@@ -1691,7 +1708,7 @@ class HomeActivity : ComponentActivity() {
                     if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
                     if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
                     options+="App info" to {dialog="";appInfo(k)}
-                    AppContextMenu(app(k),menuAnchor,{dialog=""},options,reducedMotion)
+                    AppContextMenu(app(k),menuAnchor,{dialog=""},options,reducedMotion,iconHoldActive)
                 }
                 "personalize" -> Menu("Personalize app",{dialog="app"},listOf(
                     "Custom label" to {dialog="appLabel"},
@@ -1830,7 +1847,7 @@ class HomeActivity : ComponentActivity() {
     }
     @Composable private fun HomeModeDialog(mode:String,choose:(String)->Unit,close:()->Unit,save:(String)->Unit){
         AlertDialog(onDismissRequest=close,title={Text("Choose home apps")},text={Column {
-            Text("Choose how apps above the dock are selected. Usage is counted only when you launch an app through GoreeCloud Launcher; no system usage permission or network.")
+            Text("Choose how apps above the dock are selected. Successful launches from home, dock, drawer and Universal Search count locally. No system usage permission or network. Search suggestions have separate privacy controls.")
             listOf("frequent" to "Most used","recent" to "Recently used","manual" to "Manual shortcuts").forEach{(value,title)->
                 Row(Modifier.fillMaxWidth().clickable{choose(value)}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){RadioButton(mode==value,{choose(value)});Text(title)}
             }
@@ -2097,7 +2114,7 @@ class HomeActivity : ComponentActivity() {
                                         TextButton(onClick={
                                             val stillAllowed=apps.any{!it.key.startsWith("profile:")&&packageOf(it.key)==shortcut.pkg&&!appLocked(it.key)}&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}
                                             if(stillAllowed&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
-                                                runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());dismiss()}.onFailure{toast("Shortcut unavailable")}
+                                                runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());apps.filter{packageOf(it.key)==shortcut.pkg&&!it.key.startsWith("profile:")}.singleOrNull()?.let{recordSuccessfulLaunch(it.key)};dismiss()}.onFailure{toast("Shortcut unavailable")}
                                             }else toast("Shortcut unavailable")
                                         },modifier=Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth()){
                                             Text(shortcut.label,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -2306,7 +2323,7 @@ class HomeActivity : ComponentActivity() {
         }.build()}
         Icon(vector,null,tint=tint,modifier=modifier.size(size))
     }
-    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean){
+    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean,holding:Boolean){
         val pkg=a?.key?.let{packageOf(it)}
         val allowed=if(pkg!=null&&a!=null&&!a.key.startsWith("profile:")&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
         val nativeActions by produceState(emptyList<NativeSearchSources.Shortcut>(),allowed,revision){
@@ -2320,10 +2337,10 @@ class HomeActivity : ComponentActivity() {
                 return IntOffset(x,y)
             }
         }}
-        Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=true)){
+        Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=!holding,dismissOnBackPress=!holding,dismissOnClickOutside=!holding)){
             val scheme=MaterialTheme.colorScheme
             val progress=remember{Animatable(if(reducedMotion)1f else 0f)}
-            LaunchedEffect(reducedMotion){if(reducedMotion)progress.snapTo(1f)else progress.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
+            LaunchedEffect(reducedMotion){if(reducedMotion)progress.snapTo(1f)else progress.animateTo(1f,tween(100,easing=FastOutSlowInEasing))}
             val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-64).coerceIn(96,460).dp
             val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
             Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
@@ -2346,7 +2363,7 @@ class HomeActivity : ComponentActivity() {
                             val shortcut=visibleNativeActions[i]
                             TextButton(onClick={
                                 if(a!=null&&shortcut.pkg==packageOf(a.key)&&!appLocked(a.key)&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
-                                    runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());close()}.onFailure{toast("Shortcut unavailable")}
+                                    runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());recordSuccessfulLaunch(a.key);close()}.onFailure{toast("Shortcut unavailable")}
                                 }else toast("Shortcut unavailable")
                             },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
                         }
@@ -2416,8 +2433,10 @@ class HomeActivity : ComponentActivity() {
                         if(e!=null&&!e.pressed&&!e.isConsumed&&(e.position-down.position).getDistance()<=viewConfiguration.touchSlop)tap()
                     }
                 }else{
-                    val up=waitForUpOrCancellation()
-                    if(up!=null){up.consume();menu()}
+                    iconHoldActive=touchTarget!=null
+                    window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    menu()
+                    waitForUpOrCancellation()?.consume()
                 }
             }
         }
