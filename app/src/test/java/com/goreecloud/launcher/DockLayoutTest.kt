@@ -8,6 +8,19 @@ class DockLayoutTest{
         assertEquals(4,DockLayout.pageCount(7,5,4))
         assertEquals(40,DockLayout.decode((1..50).joinToString("\n")).size)
     }
+    @Test fun chosenCapacityKeepsAllPinsAndFitsNarrowScreens(){
+        assertEquals(5,DockLayout.slots(99))
+        for(n in 4..6){
+            assertEquals(n,DockLayout.visibleSlots(360,n))
+            assertTrue(DockLayout.fittedIcon(360,n,56)<=360/n-8)
+            val pins=(1..13).map{it.toString()}
+            val cap=DockLayout.visibleSlots(360,n)
+            assertEquals(pins,pins.chunked(cap).flatten())
+            assertTrue(DockLayout.pageCount(pins.size,cap,1)*cap>=pins.size)
+        }
+        assertEquals(5,DockLayout.visibleSlots(260,6))
+        assertEquals(6,DockLayout.visibleSlots(288,6))
+    }
     @Test fun moveDoesNotLoseIcons(){
         assertEquals(listOf("b","a","c"),DockLayout.place(listOf("a","b","c"),"a",1,3))
         assertEquals(listOf("a","d","b","c"),DockLayout.place(listOf("a","b","c"),"d",1,4))

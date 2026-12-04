@@ -232,8 +232,10 @@ class HomeActivity : ComponentActivity() {
     private val manager by lazy { AppWidgetManager.getInstance(this) }
     private val widgetHost by lazy { LauncherWidgetHost(this, HOST_ID) }
     private var apps by mutableStateOf<List<InstalledApp>>(emptyList())
+    private val appIndex by derivedStateOf { apps.associateBy{it.key} }
     private var revision by mutableIntStateOf(0)
     private var appLoad:Job?=null
+    private var lastAppsLoadedAt=0L
     private var appsLoading by mutableStateOf(true)
     private var appsLoadFailed by mutableStateOf(false)
     private val recoveryFile by lazy { AtomicFile(java.io.File(filesDir,"layout-recovery.properties")) }
@@ -357,13 +359,12 @@ class HomeActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(changes, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(changes, filter)
         recoveryAvailable=recoveryFile.baseFile.exists()
-        loadApps()
         setContent { Launcher() }
     }
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
-        super.onResume(); loadApps(); revision++
+        super.onResume(); if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,apps.isNotEmpty(),appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps(); revision++
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
@@ -407,7 +408,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }.distinctBy{it.key}.sortedWith{a,b->collator.compare(a.label,b.label).takeIf{it!=0}?:a.key.compareTo(b.key)}
                 }
-                ensureActive();apps=loaded;seed();appsLoading=false;revision++
+                ensureActive();apps=loaded;lastAppsLoadedAt=android.os.SystemClock.elapsedRealtime();seed();appsLoading=false;revision++
             }catch(e:CancellationException){throw e}catch(e:Exception){appsLoading=false;appsLoadFailed=true;revision++}
         }
     }
@@ -438,7 +439,8 @@ class HomeActivity : ComponentActivity() {
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun rankedHome(columns:Int):List<String>{
-        val eligible=apps.map{it.key}.filterNot{it in list("dock")||it in list("hidden")}
+        val excluded=(list("dock")+list("hidden")).toSet()
+        val eligible=apps.map{it.key}.filterNot{it in excluded}
         val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
         return UsageRank.rank(eligible,records,homeMode()).take(HomeDefaults.homeCount(columns))
     }
@@ -447,7 +449,7 @@ class HomeActivity : ComponentActivity() {
         if(page!=0||homeMode()=="manual")return manual
         // The saved manual layout remains available until explicitly editing the displayed recommendations.
         // During a refresh do not turn a temporarily empty catalog into lost shortcuts.
-        if(apps.isEmpty()&&appsLoading)return manual
+        if(apps.isEmpty()&&AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))return manual
         return (rankedHome(columns)+manual.filter{it.startsWith("folder:")}).distinct().take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
@@ -518,7 +520,8 @@ class HomeActivity : ComponentActivity() {
             Intent(Intent.ACTION_SENDTO,"smsto:".toUri()),
             Intent(Intent.ACTION_SENDTO,"mailto:".toUri()),
             Intent(Intent.ACTION_VIEW,"https://example.invalid/".toUri()),
-            Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+            Intent(Intent.ACTION_VIEW,"geo:0,0".toUri())
         )
         val hidden=list("hidden").toSet()
         val candidates=intents.map{intent->
@@ -527,7 +530,8 @@ class HomeActivity : ComponentActivity() {
             val ordered=listOfNotNull(resolved)+packages
             ordered.firstNotNullOfOrNull{pkg->apps.firstOrNull{it.key.substringBefore('/')==pkg&&it.key !in hidden}?.key}
         }
-        val (dock,home)=HomeDefaults.select(candidates,apps.map{it.key},hidden,columns)
+        val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
+        val (dock,home)=HomeDefaults.select(candidates,apps.map{it.key},hidden,columns,dockSlots)
         val firstSeed=!prefs.getBoolean("seeded",false)
         val snapshot=prefs.all
         val pageSeed=HomeDefaults.seedPages(snapshot,home)
@@ -540,7 +544,7 @@ class HomeActivity : ComponentActivity() {
             if(firstSeed&&!snapshot.containsKey("swipe_up"))putString("swipe_up","drawer")
         }
         revision++
-        if(dock.size<5)toast("Some dock app types are unavailable; pin a replacement from the drawer")
+        if(dock.size<dockSlots)toast("Some dock app types are unavailable; pin a replacement from the drawer")
     }
     private fun seed() {
         val snapshot=prefs.all
@@ -561,7 +565,7 @@ class HomeActivity : ComponentActivity() {
         return true
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
-    private fun app(key: String) = apps.find { it.key == key }
+    private fun app(key: String) = appIndex[key]
     private fun packageOf(key:String)=ComponentName.unflattenFromString(SearchDiscovery.component(key))?.packageName
     private fun profileLabel(launcher:android.content.pm.LauncherApps,user:android.os.UserHandle):String? {
         val current=user==android.os.Process.myUserHandle()
@@ -991,6 +995,7 @@ class HomeActivity : ComponentActivity() {
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
+            val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
             val shape=prefs.getString("icon_shape","original").orEmpty()
             val packName=prefs.getString("icon_pack","").orEmpty()
             var dragHint by remember { mutableStateOf("") }
@@ -1152,7 +1157,8 @@ class HomeActivity : ComponentActivity() {
                                 item("Reset home grid","6 rows × 5 columns"){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++},
                                 item("Home app selection",homeMode().replaceFirstChar{it.uppercase()}){draftMode=homeMode();dialog="homeMode"},
                                 item("Dock",if(showDock)"Visible" else "Hidden"){prefs.edit{putBoolean("show_dock",!showDock)};revision++},
-                                item("Dock Pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){dialog="dockPages"},
+                                item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){dialog="dockSlots"},
+                                item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){dialog="dockPages"},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){dialog="recommended"})),
                             SettingGroup("App drawer",listOf(
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
@@ -1240,12 +1246,12 @@ class HomeActivity : ComponentActivity() {
                                         if(showDock){
                                             Spacer(Modifier.height(6.dp))
                                             Row(Modifier.fillMaxWidth().frostedGlass(16.dp).height(LauncherPresentation.PREVIEW_DOCK_DP.dp).padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-                                                repeat(5){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
+                                                repeat(dockSlots){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
                                                     Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap,null,Modifier.size(23.dp))}
                                                 }
                                             }
                                         }
-                                        Text("Page ${index+1} of $count",color=Color.White.copy(alpha=.8f),fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
+                                        Text("${index+1} / $count",color=Color.White.copy(alpha=.8f),fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
                                     }
                                 }
                             }
@@ -1344,6 +1350,10 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     } else {
+                        if(apps.isEmpty()&&(appsLoading||appsLoadFailed)){
+                            if(appsLoadFailed)TextButton(onClick={loadApps()},modifier=Modifier.fillMaxWidth()){Text("Apps could not load · Retry",color=Color.White)}
+                            else LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp).height(2.dp),color=Color.White.copy(alpha=.85f),trackColor=Color.White.copy(alpha=.15f))
+                        }
                         if(editing){
                             Row(Modifier.fillMaxWidth().frostedGlass(22.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
                                 Text(if(autoPage(page))"Edit Mode · switches to Manual" else "Edit Mode",color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f).padding(start=6.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -1390,7 +1400,7 @@ class HomeActivity : ComponentActivity() {
                                                             val tileModifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="page:$index"&&dragKey==k).15f else 1f}
                                                             if(k.startsWith("folder:"))FolderTile(k,tileModifier,menu,menu,editing,rev,tileHeight)
                                                             else app(k)?.let{a->AppTile(a,iconSize,labels,Color.White,if(editing)menu else {{launchApp(k)}},menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,dragOrigin="page:$index")}
-                                                                ?:Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=12.sp)
+                                                                ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
@@ -1417,23 +1427,25 @@ class HomeActivity : ComponentActivity() {
                         if(showDock) {
                             BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).frostedGlass(30.dp).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
-                                val capacity=DockLayout.perPage(maxWidth.value.toInt(),iconSize)
+                                val capacity=DockLayout.visibleSlots(maxWidth.value.toInt(),dockSlots)
+                                val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),capacity,iconSize)
                                 val preferred=prefs.getInt("dock_pages",1)
                                 val dockCount=DockLayout.pageCount(dockItems.size,capacity,preferred)
                                 val dockPager=rememberPagerState(initialPage=dockPage.coerceIn(0,dockCount-1)){dockCount}
-                                LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage}
+                                LaunchedEffect(dockCount){if(dockPager.currentPage>=dockCount)dockPager.scrollToPage(dockCount-1)}
+                                LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage.coerceIn(0,dockCount-1)}
                                 Column(Modifier.fillMaxWidth()){
                                     HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(68.dp),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity
                                         val items=dockItems.drop(start).take(capacity)
                                         Row(Modifier.fillMaxWidth().onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["area:dock"]=it.boundsInWindow()},horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
-                                            val slots=maxOf(1,minOf(capacity,items.size+1))
+                                            val slots=capacity
                                             repeat(slots){slot->
                                                 val k=items.getOrNull(slot)
                                                 val a=k?.let(::app)
                                                 if(a!=null){
                                                     var anchor by remember(k){mutableStateOf<Rect?>(null)}
-                                                    AppTile(a,iconSize,false,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
+                                                    AppTile(a,dockIconSize,false,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
                                                         Modifier.weight(1f).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,
                                                         fixedDrawerIcon=true,dragOrigin="dock")
                                                 }else Box(Modifier.weight(1f).height(68.dp).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
@@ -1490,6 +1502,8 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             when(dialog) {
+                "dockSlots" -> Menu("Dock apps per page",{dialog="settings"},DockLayout.slotRange.map{n->
+                    ("$n apps"+if(n==dockSlots)" (selected)" else "") to {prefs.edit{putInt("dock_slots",n)};revision++;dialog="settings"}})
                 "dockPages" -> Menu("Dock Pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
                     n.toString() to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
                 "moveShortcut" -> Menu("Move app",{dialog="app"},
@@ -2154,9 +2168,9 @@ class HomeActivity : ComponentActivity() {
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
         val shape=RoundedCornerShape(radius)
         return clip(shape).background(Brush.verticalGradient(listOf(
-            Color.White.copy(alpha=.25f),Color.White.copy(alpha=.10f),
-            Color(getColor(R.color.gc_dark_surface)).copy(alpha=.52f))))
-            .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.48f),Color.White.copy(alpha=.12f))),shape)
+            Color.White.copy(alpha=.15f),Color.White.copy(alpha=.08f),
+            Color(getColor(R.color.gc_dark_surface)).copy(alpha=.32f))))
+            .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.28f),Color.White.copy(alpha=.10f))),shape)
     }
     @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
         Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
