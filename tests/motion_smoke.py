@@ -288,10 +288,18 @@ def exercise_interactions():
     print("PASS immediate hold menu, continuous drawer-to-dock drag, retained pins and centered dock geometry",flush=True)
     # Keep a second-page fixture copy so auto recommendations do not exclude the home test target.
     swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
+    target=(left+(right-left)//5,bottom-min(110,(bottom-top)//4))
     swipe_workspace("up");wait_for("All apps")
-    x,y=center(fixture_node());touch("swipe",x,y,x,y,800)
-    tap("Pin to page 2")
-    touch("keyevent","KEYCODE_BACK");wait_for("Page 2 of 2","content-desc")
+    x,y=center(fixture_node())
+    touch("draganddrop",x,y,*target,1800)
+    wait_for("Page 2 of 2","content-desc")
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        if any(k.startswith("com.goreecloud.launcher.qa/") for k in prefs().get("home_page_1","").splitlines()):break
+        time.sleep(.25)
+    else:raise AssertionError("Fixture was not persisted on home page two")
+    assert dock_keys()==after,"Home placement changed the dock pins"
     swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
     open_settings_local()
     settings_item("Home app selection");tap("Most used");tap("Save")
@@ -303,7 +311,10 @@ def exercise_interactions():
     wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
     # The fixture is pinned on the dock; its original drag position is on page one.
-    tap(fixture,"content-desc");wait_for("Disposable launcher test application",all_packages=True)
+    dock_bounds=bounds(wait_for("Dock workspace","content-desc"))
+    dock_nodes=[n for n in tree() if n.get("content-desc")==fixture and bounds(n)[1]>=dock_bounds[1]-3 and bounds(n)[3]<=dock_bounds[3]+3]
+    assert len(dock_nodes)==1,"Expected exactly one visible dock fixture"
+    touch("tap",*center(dock_nodes[0]));wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(2,stamp);reopen();wait_for("Page 1 of 2","content-desc")
     swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
     home_nodes=[n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<y1]
