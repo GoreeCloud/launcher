@@ -27,6 +27,19 @@ class DockLayoutTest{
         assertNull(DockLayout.place(listOf("a"),"b",0,1))
         assertNull(DockLayout.place(listOf("a"),"folder:x",0,40))
     }
+    @Test fun managerPreservesOrderAndRejectsIneligiblePins(){
+        val pins=listOf("a","b","c")
+        assertEquals(listOf("b","a","c"),DockLayout.move(pins,"b",-1))
+        assertEquals(listOf("a","c","b"),DockLayout.move(pins,"b",1))
+        assertEquals(pins,DockLayout.move(pins,"a",-1))
+        assertEquals(pins,DockLayout.move(pins,"x",1))
+        assertEquals(pins,DockLayout.add(pins,"hidden",setOf("d")))
+        assertEquals(pins,DockLayout.add(pins,"b",setOf("b")))
+        assertEquals(pins+"d",DockLayout.add(pins,"d",setOf("d")))
+        assertEquals("glass",DockLayout.style(null))
+        for(style in DockLayout.styles.keys)assertEquals(style,LayoutBackup.decode(LayoutBackup.encode(mapOf("dock_style" to style)))["dock_style"])
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(mapOf("dock_style" to "unknown"))}
+    }
     @Test fun pinFormat(){
         for(s in listOf("0123","12345","123456"))assertTrue(AppPinStore.validPin(s))
         for(s in listOf("123","1234567","1a23","１２３４"," 1234"))assertFalse(AppPinStore.validPin(s))
