@@ -256,10 +256,16 @@ def exercise_interactions():
     wait_for("All apps")
     x,y=center(fixture_node())
     # Verify the popup opens before the finger is released.
-    hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"6500"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"10000"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
-        wait_for("App shortcuts",timeout=5)
-        assert hold.poll() is None,"Context menu did not appear until release"
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            labels={n.get("text") for n in tree()}
+            if {"App shortcuts","Drag-and-Drop Mode · move to place"}<=labels:
+                assert hold.poll() is None,"Context menu did not appear until release"
+                break
+            time.sleep(.25)
+        else:raise AssertionError("Context menu and drag notice not visible together during hold")
     finally:
         hold.wait(timeout=15)
     tap("Close app shortcuts","content-desc")

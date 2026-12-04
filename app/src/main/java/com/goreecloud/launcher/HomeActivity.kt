@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
@@ -200,7 +201,17 @@ class HomeActivity : ComponentActivity() {
             }
             android.view.MotionEvent.ACTION_UP->{
                 val target=touchTarget
+                val held=iconHoldActive
                 touchTarget=null;iconHoldActive=false
+                if(held&&!dragCaptured){
+                    // A stationary hold opened the menu, not the app. End the original
+                    // gesture without allowing its release to become a launch.
+                    resetIconSwipe()
+                    val cancel=android.view.MotionEvent.obtain(event)
+                    cancel.action=android.view.MotionEvent.ACTION_CANCEL
+                    try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
+                    return true
+                }
                 if(iconSwipeCaptured){
                     val action=if(target!=null&&hooks?.acceptsSwipe(target.source)==true){
                         iconSwipeGate?.move(point.x-touchOrigin.x,point.y-touchOrigin.y,event.eventTime-touchTime)
@@ -1162,6 +1173,28 @@ class HomeActivity : ComponentActivity() {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightNavigationBars =
                     LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
             }
+            fun appMenuOptions():List<Pair<String,()->Unit>>{
+                val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
+                val options=mutableListOf<Pair<String,()->Unit>>()
+                if(app(k)!=null){
+                    options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
+                    options+="Move app" to {dialog="moveShortcut"}
+                }
+                val suffix=if(autoPage(p))" (switch to Manual)" else ""
+                options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")+suffix) to {togglePage(p,k);dialog=""}
+                val dockItems=list("dock");val di=dockItems.indexOf(k)
+                options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
+                if(di>0)options+="Move dock icon left" to {put("dock",Workspace.move(dockItems,di,di-1));dialog=""}
+                if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {put("dock",Workspace.move(dockItems,di,di+1));dialog=""}
+                if(i>0)options+=("Move earlier"+suffix) to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
+                if(i>=0&&i<tiles.lastIndex)options+=("Move later"+suffix) to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
+                if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
+                options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
+                if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
+                if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
+                options+="App info" to {dialog="";appInfo(k)}
+                return options
+            }
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=.14f)).background(scheme.background.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
                     if(onboarding){
@@ -1558,6 +1591,11 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Keep the active touch in this window; a Popup can hide its semantics
+                // from the active accessibility window and interfere with gesture capture.
+                if(dialog=="app"&&iconHoldActive){
+                    AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),reducedMotion,true)
+                }
                 if(iconHoldActive||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
                         shape=RoundedCornerShape(24.dp),color=scheme.surface.copy(alpha=.88f)){
@@ -1688,27 +1726,8 @@ class HomeActivity : ComponentActivity() {
                         Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
                     }
                 },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
-                "app" -> {
-                    val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
-                    val options=mutableListOf<Pair<String,()->Unit>>()
-                    if(app(k)!=null){
-                        options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
-                        options+="Move app" to {dialog="moveShortcut"}
-                    }
-                    val suffix=if(autoPage(p))" (switch to Manual)" else ""
-                    options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")+suffix) to {togglePage(p,k);dialog=""}
-                    val dockItems=list("dock");val di=dockItems.indexOf(k)
-                    options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
-                    if(di>0)options+="Move dock icon left" to {put("dock",Workspace.move(dockItems,di,di-1));dialog=""}
-                    if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {put("dock",Workspace.move(dockItems,di,di+1));dialog=""}
-                    if(i>0)options+=("Move earlier"+suffix) to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
-                    if(i>=0&&i<tiles.lastIndex)options+=("Move later"+suffix) to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
-                    if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
-                    options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
-                    if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
-                    if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
-                    options+="App info" to {dialog="";appInfo(k)}
-                    AppContextMenu(app(k),menuAnchor,{dialog=""},options,reducedMotion,iconHoldActive)
+                "app" -> if(!iconHoldActive){
+                    AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),reducedMotion,false)
                 }
                 "personalize" -> Menu("Personalize app",{dialog="app"},listOf(
                     "Custom label" to {dialog="appLabel"},
@@ -2337,10 +2356,10 @@ class HomeActivity : ComponentActivity() {
                 return IntOffset(x,y)
             }
         }}
-        Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=!holding,dismissOnBackPress=!holding,dismissOnClickOutside=!holding)){
+        val content:@Composable ()->Unit={
             val scheme=MaterialTheme.colorScheme
-            val progress=remember{Animatable(if(reducedMotion)1f else 0f)}
-            LaunchedEffect(reducedMotion){if(reducedMotion)progress.snapTo(1f)else progress.animateTo(1f,tween(100,easing=FastOutSlowInEasing))}
+            val progress=remember{Animatable(if(reducedMotion||holding)1f else .96f)}
+            LaunchedEffect(reducedMotion,holding){if(reducedMotion||holding)progress.snapTo(1f)else progress.animateTo(1f,tween(100,easing=FastOutSlowInEasing))}
             val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-64).coerceIn(96,460).dp
             val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
             Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
@@ -2380,6 +2399,22 @@ class HomeActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        if(holding){
+            Box(Modifier.fillMaxSize().safeDrawingPadding()){
+                var origin by remember{mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)}
+                Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
+                    val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
+                    val w=constraints.maxWidth;val h=constraints.maxHeight
+                    val (x,y)=LauncherPresentation.menuPosition(w,h,child.width,child.height,gapPx,
+                        anchor?.center?.x?.minus(origin.x)?.toInt(),
+                        anchor?.top?.minus(origin.y)?.toInt(),
+                        anchor?.bottom?.minus(origin.y)?.toInt())
+                    layout(w,h){child.place(x,y)}
+                }
+            }
+        }else{
+            Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=true),content=content)
         }
     }
     @Composable private fun PinDialog(request:PinRequest){

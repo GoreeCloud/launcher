@@ -163,7 +163,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
         self.assertIn("Modifier.width(dockSlotWidth)",activity)
         self.assertIn('dialog=="app"&&iconHoldActive',activity)
-        self.assertIn("PopupProperties(focusable=!holding",activity)
+        self.assertIn('if(dialog=="app"&&iconHoldActive){',activity)
+        self.assertIn("Layout(content=content",activity)
+        self.assertIn("PopupProperties(focusable=true),content=content",activity)
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
         self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
     def test_all_app_launches_share_recording_and_consent(self):
