@@ -19,6 +19,15 @@ class SetupOptionsTest {
         assertTrue(SetupOptions.from(mapOf("light_drawer" to true)).light)
     }
     @Test fun roundTrip(){val o=SetupOptions(columns=6,homeMode="recent",light=true,dock=false,up="settings",doubleTap="edit");assertEquals(o,SetupOptions.from(o.values()))}
+    @Test fun dockSlotsRoundTripAndBackup(){
+        for(n in 4..6){
+            val setup=SetupOptions(dockSlots=n)
+            assertEquals(n,SetupOptions.from(setup.values()).dockSlots)
+            assertEquals(n,LayoutBackup.decode(LayoutBackup.encode(setup.values()))["dock_slots"])
+        }
+        assertEquals(5,SetupOptions.from(emptyMap<String,Any>()).dockSlots)
+        assertEquals(5,SetupOptions.from(mapOf("dock_slots" to 8)).dockSlots)
+    }
     @Test fun boundedInputs(){val o=SetupOptions.from(mapOf("rows" to 99,"columns" to -1,"home_mode" to "unknown","icon_shape" to "invalid","swipe_up" to "invalid","icon_size" to 72));assertEquals(7,o.rows);assertEquals(4,o.columns);assertEquals("manual",o.homeMode);assertEquals("original",o.shape);assertEquals("drawer",o.up);assertEquals(48,o.iconSize)}
     @Test fun firstLaunchAndLegacy(){assertTrue(SetupOptions.shouldShow(emptyMap<String,Any>()));assertTrue(SetupOptions.fresh(emptyMap<String,Any>()));assertFalse(SetupOptions.shouldShow(mapOf("home_onboarding_done" to true)));assertFalse(SetupOptions.fresh(mapOf("seeded" to true)));assertFalse(SetupOptions.fresh(mapOf("home" to "")))}
     @Test fun setupCannotReplaceWorkspace(){val values=SetupOptions().values();assertTrue(values.keys.all(LayoutBackup::ownedKey));assertFalse(values.keys.any{it=="home"||it=="dock"||it=="page_count"||it.startsWith("widget_")||it.startsWith("home_page_")||it=="local_launch_history"});assertEquals(2,HomeDefaults.pageCount(values))}

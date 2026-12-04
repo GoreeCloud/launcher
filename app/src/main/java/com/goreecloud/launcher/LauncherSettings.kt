@@ -21,21 +21,20 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
             IconButton(onClick=back,modifier=Modifier.semantics{contentDescription="Back from settings"}){backGlyph()}
             Column(Modifier.weight(1f)){
                 Text("Launcher Settings",style=MaterialTheme.typography.headlineSmall)
-                Text("Make your home your own",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(bottom=24.dp)){
+        LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
             items(groups.size){i->
                 val group=groups[i]
                 Column{
                     Text(group.title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(start=12.dp,bottom=8.dp))
-                    Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
+                    Surface(color=MaterialTheme.colorScheme.background){
                         Column(Modifier.fillMaxWidth()){
                             group.entries.forEachIndexed{j,entry->
-                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.08f))
-                                Row(Modifier.fillMaxWidth().clickable(onClick=entry.action).padding(horizontal=16.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=4.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.08f))
+                                Row(Modifier.fillMaxWidth().clickable(onClick=entry.action).padding(horizontal=6.dp,vertical=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){Text(entry.title,style=MaterialTheme.typography.titleSmall);Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                                    Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
