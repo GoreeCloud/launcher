@@ -120,12 +120,12 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                                         val wm=android.app.WallpaperManager.getInstance(wallpaperContext)
                                         check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
                                         val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)}finally{bitmap.recycle()}
+                                        try{check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
                                     }
                                     wallpaperApplied=chosen
                                 }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){wallpaperError=true}finally{wallpaperApplying=false}
                             }
-                        },modifier=Modifier.fillMaxWidth()){Text(if(wallpaperApplying)"Applying…" else if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
+                        },modifier=Modifier.fillMaxWidth().semantics{contentDescription="Apply selected wallpaper"}){Text(if(wallpaperApplying)"Applying…" else if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
                         if(wallpaperError)Text("Could not apply wallpaper. Try again.",color=scheme.error,style=MaterialTheme.typography.bodySmall)
                     }
                     5->{
