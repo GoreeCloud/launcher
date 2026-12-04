@@ -111,8 +111,11 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                                 }
                             }
                         }
-                        OutlinedButton(enabled=wallpaperChoice>=0&&!wallpaperApplying,onClick={
+                        if(wallpaperChoice<0){
+                            Text("Select a wallpaper to apply it, or continue to keep your current wallpaper.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                        }else OutlinedButton(enabled=!wallpaperApplying,onClick={
                             val chosen=wallpaperChoice
+                            if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton
                             wallpaperApplying=true;wallpaperError=false
                             wallpaperScope.launch{
                                 try{

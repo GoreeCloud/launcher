@@ -54,6 +54,13 @@ class ManifestTests(unittest.TestCase):
         default_method=activity[activity.index("private fun defaultHome()"):activity.index("private fun toggle(")]
         self.assertLess(default_method.index("Settings.ACTION_HOME_SETTINGS"),default_method.index("homeRoleRequest.launch"))
         self.assertIn('if(completeSetup(options))',activity)
+    def test_onboarding_wallpaper_requires_explicit_selection_and_success(self):
+        wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
+        self.assertIn("if(wallpaperChoice<0)",wizard)
+        self.assertIn("if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton",wizard)
+        self.assertIn("check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)",wizard)
+        self.assertLess(wizard.index("check(wm.setBitmap"),wizard.index("wallpaperApplied=chosen"))
+
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)

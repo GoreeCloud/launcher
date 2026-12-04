@@ -124,9 +124,9 @@ def exercise_setup(expected_pins=None):
     tap("Continue")
     wait_for("Make it your wallpaper")
     wait_for("Blue Hour")
-    assert wait_for("Apply selected wallpaper","content-desc").get("enabled")=="false", "Wallpaper must require explicit selection"
+    wait_for("Select a wallpaper to apply it, or continue to keep your current wallpaper.")
+    assert not any(n.get("content-desc")=="Apply selected wallpaper" for n in tree()), "Apply action exposed without selection"
     tap("Blue Hour")
-    assert wait_for("Apply selected wallpaper","content-desc").get("enabled")=="true"
     tap("Apply selected wallpaper","content-desc")
     wait_for("Applied · apply again",timeout=40)
     for _ in range(4):
