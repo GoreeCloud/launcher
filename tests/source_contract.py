@@ -28,7 +28,15 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))
     def test_narrow_package_visibility(self):
         q = self.m.find("queries")
-        self.assertEqual(len(q), 9)
+        self.assertEqual(len(q), 10)
+        self.assertEqual({(x.find("action").get(NS+"name"), x.find("data").get(NS+"scheme") if x.find("data") is not None else None) for x in q.findall("intent")}, {
+            ("android.intent.action.MAIN",None),("org.adw.launcher.THEMES",None),
+            ("com.novalauncher.THEME",None),("com.anddoes.launcher.THEME",None),
+            ("android.intent.action.DIAL","tel"),("android.intent.action.SENDTO","smsto"),
+            ("android.intent.action.SENDTO","mailto"),("android.intent.action.VIEW","https"),
+            ("android.media.action.STILL_IMAGE_CAMERA",None),("android.intent.action.VIEW","geo")})
+        self.assertFalse(q.findall("package"))
+        self.assertFalse(q.findall("provider"))
         self.assertEqual({x.get(NS+"name") for x in q.findall("./intent/action")}, {"android.intent.action.MAIN","org.adw.launcher.THEMES","com.novalauncher.THEME","com.anddoes.launcher.THEME","android.intent.action.DIAL","android.intent.action.SENDTO","android.intent.action.VIEW","android.media.action.STILL_IMAGE_CAMERA"})
         self.assertEqual(q.find("./intent/category").get(NS+"name"), "android.intent.category.LAUNCHER")
     def test_onboarding_explicit_default_launcher_action(self):

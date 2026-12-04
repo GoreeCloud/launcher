@@ -99,7 +99,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         ToggleCard("App labels","Show app names below icons",options.labels){options=options.copy(labels=it)}
                     }
                     4->{
-                        StepTitle("Make it your wallpaper","Choose a design, or keep your current wallpaper.")
+                        StepTitle("Make it your wallpaper","Choose a design and apply it now, or continue without changing your wallpaper.")
                         LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                             itemsIndexed(WallpaperCollection.designs){i,design->
                                 val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){
@@ -176,24 +176,24 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             }
         }
     }
-    if(confirmSkip)AlertDialog(onDismissRequest={confirmSkip=false},title={Text("Skip setup?")},text={Text("Your current settings stay unchanged. On a new installation the recommended defaults are used. You can reopen Setup Wizard in Launcher Settings.")},confirmButton={TextButton(onClick=onSkip){Text("Skip")}},dismissButton={TextButton(onClick={confirmSkip=false}){Text("Keep setting up")}})
+    if(confirmSkip)AlertDialog(onDismissRequest={confirmSkip=false},title={Text("Skip setup?")},text={Text("Unfinished preferences stay unchanged. Any wallpaper you already applied is kept. On a new installation the recommended defaults are used. You can reopen Setup Wizard in Launcher Settings.")},confirmButton={TextButton(onClick=onSkip){Text("Skip")}},dismissButton={TextButton(onClick={confirmSkip=false}){Text("Keep setting up")}})
 }
 @Composable private fun StepTitle(title:String,detail:String){
     Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
     Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 @Composable private fun InfoCard(title:String,detail:String){
-    Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,style=MaterialTheme.typography.titleMedium);Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
+    Column(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,style=MaterialTheme.typography.titleSmall);Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
 }
 @Composable private fun ChoiceCard(title:String,detail:String,selected:Boolean,action:()->Unit){
     val scheme=MaterialTheme.colorScheme
-    Surface(shape=RoundedCornerShape(22.dp),color=if(selected)scheme.primary.copy(alpha=.13f)else scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().selectable(selected=selected,role=Role.RadioButton,onClick=action)){
+    Surface(shape=RoundedCornerShape(12.dp),color=if(selected)scheme.primary.copy(alpha=.10f)else scheme.background,modifier=Modifier.fillMaxWidth().selectable(selected=selected,role=Role.RadioButton,onClick=action)){
         Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){RadioButton(selected,null);Column(Modifier.weight(1f).padding(start=8.dp)){Text(title,style=MaterialTheme.typography.titleMedium);Text(detail,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}}
     }
 }
 @Composable private fun ToggleCard(title:String,detail:String,checked:Boolean,change:(Boolean)->Unit){
-    Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
-        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    Surface(color=MaterialTheme.colorScheme.background){
+        Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleSmall);Text(detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
             Switch(checked=checked,onCheckedChange=change,modifier=Modifier.semantics{contentDescription=title})
         }
@@ -201,7 +201,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
 }
 @Composable private fun NumberChoices(label:String,values:List<Int>,selected:Int,change:(Int)->Unit){
     Text(label,style=MaterialTheme.typography.titleSmall)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){values.forEach{n->FilterChip(selected=n==selected,onClick={change(n)},label={Text(n.toString())},modifier=Modifier.weight(1f))}}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){values.forEach{n->FilterChip(selected=n==selected,onClick={change(n)},label={Text(n.toString())},modifier=Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription="$label: $n"})}}
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun OptionChips(title:String,values:List<String>,selected:String,label:(String)->String,change:(String)->Unit){

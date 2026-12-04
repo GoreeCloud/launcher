@@ -364,7 +364,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
-        super.onResume(); if(appLoad?.isActive!=true && (apps.isEmpty()||appsLoadFailed||android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt>=60_000L))loadApps(); revision++
+        super.onResume(); if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,apps.isNotEmpty(),appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps(); revision++
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
@@ -439,7 +439,8 @@ class HomeActivity : ComponentActivity() {
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun rankedHome(columns:Int):List<String>{
-        val eligible=apps.map{it.key}.filterNot{it in list("dock")||it in list("hidden")}
+        val excluded=(list("dock")+list("hidden")).toSet()
+        val eligible=apps.map{it.key}.filterNot{it in excluded}
         val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
         return UsageRank.rank(eligible,records,homeMode()).take(HomeDefaults.homeCount(columns))
     }
@@ -448,7 +449,7 @@ class HomeActivity : ComponentActivity() {
         if(page!=0||homeMode()=="manual")return manual
         // The saved manual layout remains available until explicitly editing the displayed recommendations.
         // During a refresh do not turn a temporarily empty catalog into lost shortcuts.
-        if(apps.isEmpty()&&appsLoading)return manual
+        if(apps.isEmpty()&&AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))return manual
         return (rankedHome(columns)+manual.filter{it.startsWith("folder:")}).distinct().take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
@@ -1399,7 +1400,7 @@ class HomeActivity : ComponentActivity() {
                                                             val tileModifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="page:$index"&&dragKey==k).15f else 1f}
                                                             if(k.startsWith("folder:"))FolderTile(k,tileModifier,menu,menu,editing,rev,tileHeight)
                                                             else app(k)?.let{a->AppTile(a,iconSize,labels,Color.White,if(editing)menu else {{launchApp(k)}},menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,dragOrigin="page:$index")}
-                                                                ?:if(appsLoading||appsLoadFailed)Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                                                ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
@@ -1431,7 +1432,8 @@ class HomeActivity : ComponentActivity() {
                                 val preferred=prefs.getInt("dock_pages",1)
                                 val dockCount=DockLayout.pageCount(dockItems.size,capacity,preferred)
                                 val dockPager=rememberPagerState(initialPage=dockPage.coerceIn(0,dockCount-1)){dockCount}
-                                LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage}
+                                LaunchedEffect(dockCount){if(dockPager.currentPage>=dockCount)dockPager.scrollToPage(dockCount-1)}
+                                LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage.coerceIn(0,dockCount-1)}
                                 Column(Modifier.fillMaxWidth()){
                                     HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(68.dp),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity

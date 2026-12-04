@@ -1,6 +1,6 @@
 """Fresh disposable Android emulator acceptance test; never use a personal phone.
 Run with --serial emulator-5554 --confirm-disposable-emulator after a fresh install.
-Only the disposable emulator may change its default home during the final role test; it restores the original home. No wallpaper changes or personal device access.
+Only the disposable emulator may change its default home during the final role test; it restores the original home. Only synthetic built-in wallpaper may be applied on the disposable emulator; no personal device access.
 """
 import argparse
 import re
@@ -456,8 +456,18 @@ def dock_keys():
     return next((n.text or "" for n in ET.fromstring(data) if n.get("name")=="dock"),"").splitlines()
 assert any(k.startswith("com.goreecloud.launcher.qa/") for k in dock_keys()),"Fixture not pinned"
 print("PASS launcher PIN lock, incorrect PIN rejection, unlock and move-to-dock",flush=True)
+before_pins=dock_keys()
+for capacity in (4,6,5):
+    open_settings()
+    settings_item("Dock apps per page")
+    tap(str(capacity)+" apps")
+    back_to_home()
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    assert next(n.get("value") for n in root if n.get("name")=="dock_slots")==str(capacity)
+    assert dock_keys()==before_pins,"Changing dock capacity changed pinned apps"
+print("PASS all dock capacities persist and retain pinned apps",flush=True)
 open_settings()
-settings_item("Dock Pages")
+settings_item("Dock pages")
 tap("3")
 back_to_home()
 wait_for("Dock page 1 of 3","content-desc")
@@ -775,9 +785,33 @@ back_to_home()
 open_settings()
 settings_item("Setup Wizard")
 wait_for("Setup Wizard")
-tap("Review recommended settings")
+# Exercise the full setup path on this disposable emulator, including dock capacity.
+pins_before_setup=dock_keys()
+tap("Get started")
+wait_for("Design your home")
+for capacity in (4,5,6):
+    settings_item("Dock apps per page: "+str(capacity),key="content-desc")
+tap("Continue")
+wait_for("Choose your home apps")
+tap("Continue")
+wait_for("Choose your style")
+tap("Continue")
+wait_for("Make it your wallpaper")
+wait_for("Blue Hour")
+assert wait_for("Apply to home screen").get("enabled")=="false", "Wallpaper must require explicit selection"
+tap("Blue Hour")
+assert wait_for("Apply to home screen").get("enabled")=="true"
+tap("Apply to home screen")
+wait_for("Applied · apply again",timeout=40)
+for _ in range(4):
+    tap("Continue")
+settings_item("Wallpaper: Blue Hour",click=False)
 tap("Set as default launcher")
 choice=system_home_choice()
+root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+assert next(n.get("value") for n in root if n.get("name")=="dock_slots")=="6"
+assert dock_keys()==pins_before_setup,"Onboarding changed existing dock pins"
+print("PASS onboarding dock selector, explicit wallpaper apply and preserved pins",flush=True)
 try:
     touch("tap",*center(choice))
     deadline=time.monotonic()+20
