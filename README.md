@@ -2,6 +2,17 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
+## v0.20.4 — Build 51 (release qualification)
+The numeric version is a candidate until the official signed GitHub release is published. Current stable is v0.20.3 Build 50. This incremental update includes:
+- Configurable 4/5/6-app dock capacity, centered occupied slots, preserved pins, draft dock management, appearance and settings search.
+- Optional explicit wallpaper selection and application during onboarding, retained layout and Android Home role consent.
+- Personal and accessible related-profile drawer tabs, correct-profile launch and profile lifecycle refresh. Work shortcuts are launch-only in this release; no private-space permission.
+- Immediate context menu and drag-ready notice on long press; movement dismisses the menu, stationary release retains normal menu actions.
+- Successful home, dock, drawer and Universal Search launches use shared local event recording, with independent existing history consent.
+- Startup refresh deduplication and loading/error states; measured physical cold-start and screenshot acceptance still required.
+
+Historical development notes below describe earlier revisions and do not supersede this candidate's scope. Focused acceptance at 2089d09 passed actual dock geometry, pre-release menu, continuous drag, exact four-location counts, onboarding and managed-profile routing. Final numeric source, full motion/upgrade, production signing and physical acceptance remain required.
+
 ## Development preview 0.15.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
 - Android HOME role, system wallpaper, minimal home workspace and translucent dock.

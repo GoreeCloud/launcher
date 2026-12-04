@@ -158,6 +158,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('else "Edit Mode"',activity)
         self.assertIn("delay(650)",activity)
         self.assertNotIn('Drop on home page',activity)
+    def test_about_uses_installed_version(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
+        self.assertNotIn('Text("0.20.3 · Release candidate"',activity)
+
     def test_centered_dock_and_immediate_hold(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
