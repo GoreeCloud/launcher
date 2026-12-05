@@ -3,39 +3,51 @@ package com.goreecloud.launcher
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
 internal data class SettingEntry(val title:String,val detail:String,val action:()->Unit)
 internal data class SettingGroup(val title:String,val entries:List<SettingEntry>)
 @Composable
-internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGlyph:@Composable ()->Unit) {
+internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGlyph:@Composable ()->Unit,searchGlyph:@Composable ()->Unit,clearGlyph:@Composable ()->Unit) {
+    var query by remember { mutableStateOf("") }
+    val visible=groups.map{group->group.copy(entries=group.entries.filter{SettingsSearch.matches(query,group.title,it.title,it.detail)})}.filter{it.entries.isNotEmpty()}
+    val listState=rememberLazyListState()
+    val keyboard=LocalSoftwareKeyboardController.current
+    LaunchedEffect(query){listState.scrollToItem(0)}
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=back,modifier=Modifier.semantics{contentDescription="Back from settings"}){backGlyph()}
             Column(Modifier.weight(1f)){
                 Text("Launcher Settings",style=MaterialTheme.typography.headlineSmall)
-                Text("Make your home your own",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(bottom=24.dp)){
-            items(groups.size){i->
-                val group=groups[i]
+        OutlinedTextField(value=query,onValueChange={query=it.take(120)},modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),
+            label={Text("Search settings")},singleLine=true,leadingIcon=searchGlyph,
+            trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
+            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search))
+        if(visible.isEmpty())Text("No matching settings",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
+            items(visible.size){i->
+                val group=visible[i]
                 Column{
                     Text(group.title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(start=12.dp,bottom=8.dp))
-                    Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
+                    Surface(color=MaterialTheme.colorScheme.background){
                         Column(Modifier.fillMaxWidth()){
                             group.entries.forEachIndexed{j,entry->
-                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.08f))
-                                Row(Modifier.fillMaxWidth().clickable(onClick=entry.action).padding(horizontal=16.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=4.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.08f))
+                                Row(Modifier.fillMaxWidth().clickable{keyboard?.hide();entry.action()}.padding(horizontal=6.dp,vertical=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f)){Text(entry.title,style=MaterialTheme.typography.titleSmall);Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                                    Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

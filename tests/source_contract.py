@@ -28,7 +28,15 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))
     def test_narrow_package_visibility(self):
         q = self.m.find("queries")
-        self.assertEqual(len(q), 9)
+        self.assertEqual(len(q), 10)
+        self.assertEqual({(x.find("action").get(NS+"name"), x.find("data").get(NS+"scheme") if x.find("data") is not None else None) for x in q.findall("intent")}, {
+            ("android.intent.action.MAIN",None),("org.adw.launcher.THEMES",None),
+            ("com.novalauncher.THEME",None),("com.anddoes.launcher.THEME",None),
+            ("android.intent.action.DIAL","tel"),("android.intent.action.SENDTO","smsto"),
+            ("android.intent.action.SENDTO","mailto"),("android.intent.action.VIEW","https"),
+            ("android.media.action.STILL_IMAGE_CAMERA",None),("android.intent.action.VIEW","geo")})
+        self.assertFalse(q.findall("package"))
+        self.assertFalse(q.findall("provider"))
         self.assertEqual({x.get(NS+"name") for x in q.findall("./intent/action")}, {"android.intent.action.MAIN","org.adw.launcher.THEMES","com.novalauncher.THEME","com.anddoes.launcher.THEME","android.intent.action.DIAL","android.intent.action.SENDTO","android.intent.action.VIEW","android.media.action.STILL_IMAGE_CAMERA"})
         self.assertEqual(q.find("./intent/category").get(NS+"name"), "android.intent.category.LAUNCHER")
     def test_onboarding_explicit_default_launcher_action(self):
@@ -46,6 +54,13 @@ class ManifestTests(unittest.TestCase):
         default_method=activity[activity.index("private fun defaultHome()"):activity.index("private fun toggle(")]
         self.assertLess(default_method.index("Settings.ACTION_HOME_SETTINGS"),default_method.index("homeRoleRequest.launch"))
         self.assertIn('if(completeSetup(options))',activity)
+    def test_onboarding_wallpaper_requires_explicit_selection_and_success(self):
+        wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
+        self.assertIn("if(wallpaperChoice<0)",wizard)
+        self.assertIn("if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton",wizard)
+        self.assertIn("check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)",wizard)
+        self.assertLess(wizard.index("check(wm.setBitmap"),wizard.index("wallpaperApplied=chosen"))
+
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)
@@ -143,6 +158,31 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('else "Edit Mode"',activity)
         self.assertIn("delay(650)",activity)
         self.assertNotIn('Drop on home page',activity)
+    def test_about_uses_installed_version(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
+        self.assertNotIn('Text("0.20.3 · Release candidate"',activity)
+
+    def test_centered_dock_and_immediate_hold(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
+        self.assertIn("Modifier.width(dockSlotWidth)",activity)
+        self.assertIn('dialog=="app"&&iconHoldActive',activity)
+        self.assertIn('if(dialog=="app"&&iconHoldActive){',activity)
+        self.assertIn("Layout(content=content",activity)
+        self.assertIn("PopupProperties(focusable=true),content=content",activity)
+        hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
+        self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
+    def test_all_app_launches_share_recording_and_consent(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        launch=activity[activity.index("private fun launchVerified"):activity.index("private fun appInfo")]
+        self.assertLess(launch.index("startMainActivity"),launch.index("recordSuccessfulLaunch(key)"))
+        self.assertIn("if(!search&&!home)return",launch)
+        self.assertIn('val home=homeMode()!="manual"&&!key.startsWith("profile:")',launch)
+        self.assertIn("val now=System.currentTimeMillis()",launch)
+        self.assertIn("editor.apply();revision++",launch)
+        self.assertIn("onLaunch={appKey->searchOverlay=null;launchApp(appKey)}",activity)
+
     def test_profile_search_grid_and_local_history(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -159,6 +199,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('SearchDiscovery.component(key)',activity)
         self.assertIn('val tabs=listOf("Frequent","Recent","New/Updated")',discovery)
         self.assertNotIn('ACCESS_HIDDEN_PROFILES',(ROOT/"app/src/main/AndroidManifest.xml").read_text())
+    def test_drawer_related_profiles_are_separate_and_ephemeral(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
+        for required in ('relatedApps().entries','remember(profileRevision)','registerCallback(profileCallback',
+                         'unregisterCallback(profileCallback)','ACTION_MANAGED_PROFILE_UNAVAILABLE',
+                         'ACTION_MANAGED_PROFILE_UNLOCKED','SearchDiscovery.visible(profileEntries.map{it.entry}',
+                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}'):
+            self.assertIn(required,activity)
+        self.assertNotIn("ACCESS_HIDDEN_PROFILES",manifest)
+        self.assertNotIn("QUERY_ALL_PACKAGES",manifest)
+        self.assertIn('profileAvailable(launcher,user)&&launcher.isActivityEnabled(component,user)',activity)
+
     def test_search_history_is_independent_and_revocable(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         reader=activity[activity.index("private fun searchRecords()"):activity.index("private fun appLocked(")]

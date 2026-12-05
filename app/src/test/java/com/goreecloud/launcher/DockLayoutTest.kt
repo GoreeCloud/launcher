@@ -8,11 +8,44 @@ class DockLayoutTest{
         assertEquals(4,DockLayout.pageCount(7,5,4))
         assertEquals(40,DockLayout.decode((1..50).joinToString("\n")).size)
     }
+    @Test fun chosenCapacityKeepsAllPinsAndFitsNarrowScreens(){
+        assertEquals(5,DockLayout.slots(99))
+        for(n in 4..6){
+            assertEquals(n,DockLayout.visibleSlots(360,n))
+            assertTrue(DockLayout.fittedIcon(360,n,56)<=360/n-8)
+            val pins=(1..13).map{it.toString()}
+            val cap=DockLayout.visibleSlots(360,n)
+            assertEquals(pins,pins.chunked(cap).flatten())
+            assertTrue(DockLayout.pageCount(pins.size,cap,1)*cap>=pins.size)
+        }
+        assertEquals(5,DockLayout.visibleSlots(260,6))
+        assertEquals(6,DockLayout.visibleSlots(288,6))
+    }
+    @Test fun partialPagesDoNotReserveAnExtraTrailingSlot(){
+        for(capacity in 4..6){
+            assertEquals(capacity,DockLayout.occupiedSlots(capacity,capacity))
+            assertEquals(capacity-1,DockLayout.occupiedSlots(capacity-1,capacity))
+            assertEquals(1,DockLayout.occupiedSlots(0,capacity))
+        }
+    }
     @Test fun moveDoesNotLoseIcons(){
         assertEquals(listOf("b","a","c"),DockLayout.place(listOf("a","b","c"),"a",1,3))
         assertEquals(listOf("a","d","b","c"),DockLayout.place(listOf("a","b","c"),"d",1,4))
         assertNull(DockLayout.place(listOf("a"),"b",0,1))
         assertNull(DockLayout.place(listOf("a"),"folder:x",0,40))
+    }
+    @Test fun managerPreservesOrderAndRejectsIneligiblePins(){
+        val pins=listOf("a","b","c")
+        assertEquals(listOf("b","a","c"),DockLayout.move(pins,"b",-1))
+        assertEquals(listOf("a","c","b"),DockLayout.move(pins,"b",1))
+        assertEquals(pins,DockLayout.move(pins,"a",-1))
+        assertEquals(pins,DockLayout.move(pins,"x",1))
+        assertEquals(pins,DockLayout.add(pins,"hidden",setOf("d")))
+        assertEquals(pins,DockLayout.add(pins,"b",setOf("b")))
+        assertEquals(pins+"d",DockLayout.add(pins,"d",setOf("d")))
+        assertEquals("glass",DockLayout.style(null))
+        for(style in DockLayout.styles.keys)assertEquals(style,LayoutBackup.decode(LayoutBackup.encode(mapOf("dock_style" to style)))["dock_style"])
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(mapOf("dock_style" to "unknown"))}
     }
     @Test fun pinFormat(){
         for(s in listOf("0123","12345","123456"))assertTrue(AppPinStore.validPin(s))

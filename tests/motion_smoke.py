@@ -1,6 +1,6 @@
 """Fresh disposable Android emulator acceptance test; never use a personal phone.
 Run with --serial emulator-5554 --confirm-disposable-emulator after a fresh install.
-Only the disposable emulator may change its default home during the final role test; it restores the original home. No wallpaper changes or personal device access.
+Only the disposable emulator may change its default home during the final role test; it restores the original home. Only synthetic built-in wallpaper may be applied on the disposable emulator; no personal device access.
 """
 import argparse
 import re
@@ -15,6 +15,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
+parser.add_argument("--focused",choices=("setup","profiles","interactions"))
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
@@ -82,10 +83,273 @@ def swipe_workspace(direction):
         touch("swipe",start,y,end,y,350)
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
+def settings_item(label,click=True,key="text"):
+    size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
+    w,h=map(int,size)
+    for _ in range(20):
+        nodes=tree()
+        n=next((n for n in nodes if n.get(key)==label),None)
+        if n is not None:
+            if click: touch("tap",*center(n))
+            return n
+        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+    print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
+    raise AssertionError("Settings item not found: "+label)
+
+def system_home_choice():
+    deadline=time.monotonic()+35
+    while time.monotonic()<deadline:
+        try:
+            found=next((n for n in tree(True) if n.get("text")=="GoreeCloud Launcher"
+                        and ("permissioncontroller" in n.get("package","") or n.get("package")=="com.android.settings")),None)
+            if found is not None: return found
+        except (subprocess.SubprocessError,ET.ParseError): pass
+        time.sleep(.5)
+    raise AssertionError("Android Home app chooser did not show GoreeCloud Launcher")
+
+def dock_keys():
+    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+    return next((n.text or "" for n in ET.fromstring(data) if n.get("name")=="dock"),"").splitlines()
+
+def exercise_setup(expected_pins=None):
+    pins_before_setup=expected_pins
+    tap("Get started")
+    wait_for("Design your home")
+    for capacity in (4,5,6):
+        settings_item("Dock apps per page: "+str(capacity),key="content-desc")
+    tap("Continue")
+    wait_for("Choose your home apps")
+    tap("Continue")
+    wait_for("Choose your style")
+    tap("Continue")
+    wait_for("Make it your wallpaper")
+    wait_for("Blue Hour")
+    wait_for("Select a wallpaper to apply it, or continue to keep your current wallpaper.")
+    assert not any(n.get("content-desc")=="Apply selected wallpaper" for n in tree()), "Apply action exposed without selection"
+    tap("Blue Hour")
+    tap("Apply selected wallpaper","content-desc")
+    wait_for("Applied · apply again",timeout=40)
+    for _ in range(4):
+        tap("Continue")
+    settings_item("Wallpaper: Blue Hour",click=False)
+    tap("Set as default launcher")
+    choice=system_home_choice()
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    assert next(n.get("value") for n in root if n.get("name")=="dock_slots")=="6"
+    if pins_before_setup is not None:assert dock_keys()==pins_before_setup,"Onboarding changed existing dock pins"
+    print("PASS onboarding dock selector, explicit wallpaper apply and preserved pins",flush=True)
+    try:
+        touch("tap",*center(choice))
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline and not home().startswith(PKG+"/"):
+            time.sleep(.5)
+        assert home().startswith(PKG+"/"),"System did not select GoreeCloud Launcher"
+        print("PASS onboarding chooser selects GoreeCloud Launcher",flush=True)
+    finally:
+        if home()!=original:
+            run("shell","cmd","package","set-home-activity","--user","0",original)
+        assert home()==original,"Disposable emulator original home not restored"
+
+def exercise_profiles(required=False):
+    if "android.software.managed_users" in run("shell","pm","list","features"):
+        created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work")
+        match=re.search(r"(?:user id|user)\s+(\d+)",created)
+        assert match, "Could not create disposable managed profile"
+        profile=int(match.group(1))
+        assert profile>0
+        try:
+            run("shell","am","start-user","-w",str(profile))
+            run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
+            run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+            wait_for("Page 1 of 2","content-desc")
+            swipe_workspace("up")
+            wait_for("All apps")
+            wait_for("Personal")
+            tap("Work")
+            wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            assert not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()),"Personal app leaked into work tab"
+            tap("AAA Launcher QA, Work profile","content-desc")
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline:
+                active=run("shell","dumpsys","activity","activities")
+                if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):break
+                time.sleep(.5)
+            else:raise AssertionError("Work drawer opened the wrong profile")
+            print("PASS dedicated Work drawer launches correct managed-profile app",flush=True)
+            run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+            touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All apps" for n in tree()) else None
+            wait_for("Page 1 of 2","content-desc")
+            swipe_workspace("down")
+            touch("text","AAA")
+            wait_for("AAA Launcher QA, Standard profile","content-desc")
+            work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            touch("tap",*center(work))
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline:
+                active=run("shell","dumpsys","activity","activities")
+                if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):break
+                time.sleep(.5)
+            else:raise AssertionError("Work result did not open fixture in the managed profile")
+            print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
+        finally:
+            run("shell","pm","remove-user",str(profile))
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("up")
+        wait_for("All apps")
+        deadline=time.monotonic()+25
+        clear_samples=0
+        while time.monotonic()<deadline:
+            user_present=re.search(r"UserInfo\{"+str(profile)+r":",run("shell","pm","list","users"))
+            work_visible=any(n.get("text")=="Work" or n.get("content-desc")=="AAA Launcher QA, Work profile" for n in tree())
+            clear_samples=clear_samples+1 if not user_present and not work_visible else 0
+            if clear_samples>=3:break
+            time.sleep(.5)
+        else:raise AssertionError("Removed profile remains visible")
+        touch("keyevent","KEYCODE_BACK")
+        wait_for("Page 1 of 2","content-desc")
+        print("PASS removed synthetic profile no longer appears in drawer",flush=True)
+    else:
+        assert not required,"Managed-profile capability required for focused acceptance"
+        print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
+
+def exercise_interactions():
+    fixture="AAA Launcher QA"
+    def open_settings_local():
+        swipe_workspace("up")
+        wait_for("All apps")
+        tap("Settings","content-desc")
+        wait_for("Launcher Settings")
+    def leave_settings_local():
+        tap("Back from settings","content-desc")
+        wait_for("All apps")
+        touch("keyevent","KEYCODE_BACK")
+        wait_for("Page 1 of 2","content-desc")
+    def fixture_node():
+        return wait_for(fixture,"content-desc")
+    def reopen():
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    def prefs():
+        return {n.get("name"):n.text or n.get("value") or "" for n in ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))}
+    def wait_usage(expected,previous=0):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            state=prefs()
+            records=[]
+            for name in ("search_launch_history","local_launch_history"):
+                rows=[line.split("\t") for line in state.get(name,"").splitlines() if line.startswith("com.goreecloud.launcher.qa/")]
+                records.append(rows)
+            if all(len(rows)==1 and int(rows[0][1])==expected and int(rows[0][2])>previous for rows in records):
+                assert records[0][0][2]==records[1][0][2],"Launch timestamps disagree"
+                return int(records[0][0][2])
+            time.sleep(.25)
+        raise AssertionError(f"Expected exact count {expected} in both consented histories; got {records}")
+    open_settings_local()
+    settings_item("Dock apps per page")
+    tap("6 apps")
+    leave_settings_local()
+    before=dock_keys()
+    assert not any(k.startswith("com.goreecloud.launcher.qa/") for k in before)
+    dock=wait_for("Dock workspace","content-desc")
+    x1,y1,x2,y2=bounds(dock)
+    swipe_workspace("up")
+    wait_for("All apps")
+    x,y=center(fixture_node())
+    # Verify the popup opens before the finger is released.
+    hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"10000"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            labels={n.get("text") for n in tree()}
+            if {"App shortcuts","Drag-and-Drop Mode · move to place"}<=labels:
+                assert hold.poll() is None,"Context menu did not appear until release"
+                break
+            time.sleep(.25)
+        else:raise AssertionError("Context menu and drag notice not visible together during hold")
+    finally:
+        hold.wait(timeout=15)
+    tap("Close app shortcuts","content-desc")
+    x,y=center(fixture_node())
+    touch("draganddrop",x,y,(x1+x2)//2,(y1+y2)//2,1800)
+    wait_for("Page 1 of 2","content-desc")
+    wait_for("Dock workspace","content-desc")
+    after=dock_keys()
+    assert len(after)==len(before)+1 and set(before)<=set(after),"Dock drag lost or duplicated pins"
+    assert not any(n.get("text") in ("App shortcuts","Drag-and-Drop Mode","Drag-and-Drop Mode · move to place") for n in tree()),"Drag UI remained after drop"
+    # Test actual occupied tile geometry, not a model of the layout.
+    dock=wait_for("Dock workspace","content-desc");x1,y1,x2,y2=bounds(dock)
+    nodes=[bounds(n) for n in tree() if n.get("content-desc") and n.get("content-desc")!="Dock workspace" and n.get("long-clickable")=="true"]
+    cells=sorted({(a,c) for a,b,c,d in nodes if b>=y1-3 and d<=y2+3 and a>=x1-3 and c<=x2+3})
+    assert len(cells)==min(6,len(after)),f"Unexpected dock tile bounds: {cells}"
+    assert abs((cells[0][0]+cells[-1][1])-(x1+x2))<=8,"Dock icons not centered"
+    if len(cells)>1:
+        widths=[c-a for a,c in cells]
+        assert max(widths)-min(widths)<=3,"Unequal dock slot widths"
+    print("PASS immediate hold menu, continuous drawer-to-dock drag, retained pins and centered dock geometry",flush=True)
+    # Keep a second-page fixture copy so auto recommendations do not exclude the home test target.
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
+    target=(left+(right-left)//5,bottom-min(110,(bottom-top)//4))
+    swipe_workspace("up");wait_for("All apps")
+    x,y=center(fixture_node())
+    touch("draganddrop",x,y,*target,1800)
+    wait_for("Page 2 of 2","content-desc")
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        if any(k.startswith("com.goreecloud.launcher.qa/") for k in prefs().get("home_page_1","").splitlines()):break
+        time.sleep(.25)
+    else:raise AssertionError("Fixture was not persisted on home page two")
+    assert dock_keys()==after,"Home placement changed the dock pins"
+    swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
+    open_settings_local()
+    settings_item("Home app selection");tap("Most used");tap("Save")
+    settings_item("Search suggestions")
+    wait_for("Frequent and Recent enabled · on-device")
+    leave_settings_local()
+    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Usage before consent"
+    swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
+    wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
+    # The fixture is pinned on the dock; its original drag position is on page one.
+    dock_bounds=bounds(wait_for("Dock workspace","content-desc"))
+    dock_nodes=[n for n in tree() if n.get("content-desc")==fixture and bounds(n)[1]>=dock_bounds[1]-3 and bounds(n)[3]<=dock_bounds[3]+3]
+    assert len(dock_nodes)==1,"Expected exactly one visible dock fixture"
+    touch("tap",*center(dock_nodes[0]));wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(2,stamp);reopen();wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    home_nodes=[n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<y1]
+    assert home_nodes,"Missing fixture home shortcut"
+    touch("tap",*center(home_nodes[0]));wait_for("Disposable launcher test application",all_packages=True)
+    stamp=wait_usage(3,stamp);reopen()
+    # Resume may preserve page two; both pages support Universal Search.
+    swipe_workspace("down");wait_for("Universal Search query","content-desc")
+    touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
+    wait_for("Disposable launcher test application",all_packages=True)
+    wait_usage(4,stamp)
+    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search",flush=True)
+
 original=home()
 assert "/" in original and PKG not in original
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Setup Wizard")
+if args.focused=="setup":
+    exercise_setup()
+    print("PASS focused onboarding acceptance",flush=True)
+    raise SystemExit(0)
+if args.focused=="interactions":
+    tap("Review recommended settings")
+    tap("Finish setup without changing default")
+    wait_for("Page 1 of 2","content-desc")
+    exercise_interactions()
+    print("PASS focused interaction acceptance",flush=True)
+    raise SystemExit(0)
+if args.focused=="profiles":
+    tap("Review recommended settings")
+    tap("Finish setup without changing default")
+    wait_for("Page 1 of 2","content-desc")
+    exercise_profiles(required=True)
+    print("PASS focused work-profile acceptance",flush=True)
+    raise SystemExit(0)
 tap("Review recommended settings")
 wait_for("Set as default launcher")
 tap("Finish setup without changing default")
@@ -284,18 +548,6 @@ print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
-def settings_item(label,click=True,key="text"):
-    size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
-    w,h=map(int,size)
-    for _ in range(20):
-        nodes=tree()
-        n=next((n for n in nodes if n.get(key)==label),None)
-        if n is not None:
-            if click: touch("tap",*center(n))
-            return n
-        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
-    print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
-    raise AssertionError("Settings item not found: "+label)
 
 def open_settings():
     swipe_workspace("up")
@@ -451,13 +703,61 @@ tap("Move app")
 tap("Dock")
 wait_for("Page 1 of 2","content-desc")
 # The fixture is now in the expanded dock; read only the synthetic emulator layout.
-def dock_keys():
-    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
-    return next((n.text or "" for n in ET.fromstring(data) if n.get("name")=="dock"),"").splitlines()
+
 assert any(k.startswith("com.goreecloud.launcher.qa/") for k in dock_keys()),"Fixture not pinned"
 print("PASS launcher PIN lock, incorrect PIN rejection, unlock and move-to-dock",flush=True)
+before_pins=dock_keys()
+for capacity in (4,6,5):
+    open_settings()
+    settings_item("Dock apps per page")
+    tap(str(capacity)+" apps")
+    back_to_home()
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    assert next(n.get("value") for n in root if n.get("name")=="dock_slots")==str(capacity)
+    assert dock_keys()==before_pins,"Changing dock capacity changed pinned apps"
+print("PASS all dock capacities persist and retain pinned apps",flush=True)
 open_settings()
-settings_item("Dock Pages")
+tap("Search settings")
+touch("text","dock")
+wait_for("Manage dock apps")
+assert not any(n.get("text")=="Setup Wizard" for n in tree()),"Unrelated settings remained visible"
+tap("Manage dock apps")
+wait_for("Save dock")
+before_edit=dock_keys()
+tap("Unpin AAA Launcher QA","content-desc")
+tap("Cancel")
+assert dock_keys()==before_edit,"Cancel modified dock pins"
+tap("Manage dock apps")
+tap("Unpin AAA Launcher QA","content-desc")
+tap("Add apps")
+tap("Find an app")
+touch("text","AAA")
+tap("AAA Launcher QA")
+tap("Back to pinned apps")
+# Re-adding the same last pin yields the same draft; cancel remains safe.
+tap("Cancel")
+assert dock_keys()==before_edit
+tap("Dock appearance")
+tap("Transparent")
+def wait_dock_style(expected):
+    deadline=time.monotonic()+10
+    observed=None
+    while time.monotonic()<deadline:
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        observed=next((n.text for n in root if n.get("name")=="dock_style"),None)
+        if observed==expected:return
+        time.sleep(.25)
+    raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
+wait_dock_style("transparent")
+tap("Dock appearance")
+tap("Soft glass")
+wait_dock_style("glass")
+tap("Clear settings search","content-desc")
+back_to_home()
+assert dock_keys()==before_edit
+print("PASS local settings search, dock draft cancellation, add picker and appearance persistence",flush=True)
+open_settings()
+settings_item("Dock pages")
 tap("3")
 back_to_home()
 wait_for("Dock page 1 of 3","content-desc")
@@ -752,16 +1052,6 @@ print("PASS deliberate home folder creation and addition; sparse position preser
 # Both buttons must open the genuine Android chooser. Do not simulate acceptance
 # by directly granting the launcher role. Select the actual system option once,
 # then restore the original home only on this already-verified disposable emulator.
-def system_home_choice():
-    deadline=time.monotonic()+35
-    while time.monotonic()<deadline:
-        try:
-            found=next((n for n in tree(True) if n.get("text")=="GoreeCloud Launcher"
-                        and ("permissioncontroller" in n.get("package","") or n.get("package")=="com.android.settings")),None)
-            if found is not None: return found
-        except (subprocess.SubprocessError,ET.ParseError): pass
-        time.sleep(.5)
-    raise AssertionError("Android Home app chooser did not show GoreeCloud Launcher")
 
 open_settings()
 settings_item("Set as default launcher")
@@ -775,47 +1065,9 @@ back_to_home()
 open_settings()
 settings_item("Setup Wizard")
 wait_for("Setup Wizard")
-tap("Review recommended settings")
-tap("Set as default launcher")
-choice=system_home_choice()
-try:
-    touch("tap",*center(choice))
-    deadline=time.monotonic()+20
-    while time.monotonic()<deadline and not home().startswith(PKG+"/"):
-        time.sleep(.5)
-    assert home().startswith(PKG+"/"),"System did not select GoreeCloud Launcher"
-    print("PASS onboarding chooser selects GoreeCloud Launcher",flush=True)
-finally:
-    if home()!=original:
-        run("shell","cmd","package","set-home-activity","--user","0",original)
-    assert home()==original,"Disposable emulator original home not restored"
+# Exercise the full setup path on this disposable emulator, including dock capacity.
+exercise_setup(dock_keys())
 
 # Optional system feature: create a managed profile only on the disposable
 # emulator; fail on setup errors if the platform advertises support.
-if "android.software.managed_users" in run("shell","pm","list","features"):
-    created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work")
-    match=re.search(r"(?:user id|user)\s+(\d+)",created)
-    assert match, "Could not create disposable managed profile"
-    profile=int(match.group(1))
-    assert profile>0
-    try:
-        run("shell","am","start-user","-w",str(profile))
-        run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
-        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-        wait_for("Page 1 of 2","content-desc")
-        swipe_workspace("down")
-        touch("text","AAA")
-        wait_for("AAA Launcher QA, Standard profile","content-desc")
-        work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
-        touch("tap",*center(work))
-        deadline=time.monotonic()+20
-        while time.monotonic()<deadline:
-            active=run("shell","dumpsys","activity","activities")
-            if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):break
-            time.sleep(.5)
-        else:raise AssertionError("Work result did not open fixture in the managed profile")
-        print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
-    finally:
-        run("shell","pm","remove-user",str(profile))
-else:
-    print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
+exercise_profiles()

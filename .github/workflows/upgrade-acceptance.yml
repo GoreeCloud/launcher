@@ -110,4 +110,8 @@ jobs:
           adb -s emulator-5554 shell input keyevent 82
           adb -s emulator-5554 install qa-fixture/build/outputs/apk/debug/qa-fixture-debug.apk
           adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.goreecloud.launcher.qa | grep -F com.goreecloud.launcher.qa/
-          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49 --final-code 50 --final-apk "$RUNNER_TEMP/launcher-upgrade-lab/final.apk"
+          final_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)"
+          [[ "$final_code" =~ ^[0-9]+$ ]] && test "$final_code" -gt 49
+          final_apk_code="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/launcher-upgrade-lab/final.apk" | sed -nE "s/^package: .*versionCode='([0-9]+)'.*/\1/p")"
+          test "$final_apk_code" = "$final_code"
+          python3 tests/upgrade_smoke.py --serial emulator-5554 --confirm-disposable-emulator --old-apk "$RUNNER_TEMP/launcher-upgrade-lab/old.apk" --new-apk "$RUNNER_TEMP/launcher-upgrade-lab/new.apk" --old-code 48 --new-code 49 --final-code "$final_code" --final-apk "$RUNNER_TEMP/launcher-upgrade-lab/final.apk"
