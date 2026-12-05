@@ -123,3 +123,7 @@ Universal Search v0.18.1 preview: optional Android Keystore AES-GCM credential p
 0.20.2 stabilization: observe listener connection and count state before permission gating so Compose can redraw after re-grant, reject obsolete listener refreshes. Retain exact emulator revoke/regrant assertion; root cause hypothesis requires hosted runtime verification. No signing or layout changes.
 
 0.20.3 final-version qualification (code 50; unpublished): test the pinned Build 48 preview, protected Build 49 migration bridge and strictly newer production-only-shaped Build 50 with disposable keys. The numeric version is not an official stable designation until production signing, recovery and migration gates pass.
+
+## License
+
+The existing [Apache License 2.0](LICENSE) applies to GoreeCloud-owned source. Retain all applicable third-party notices and separately governed artwork and trademark rights.
