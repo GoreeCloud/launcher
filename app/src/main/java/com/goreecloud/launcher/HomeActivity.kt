@@ -942,7 +942,7 @@ class HomeActivity : ComponentActivity() {
             val needsRelated=drawer||(0 until count).any{index->list(Workspace.pageKey(index)).any(ProfileHomePins::valid)}
             var related by remember(profileRevision){mutableStateOf<RelatedApps?>(null)}
             LaunchedEffect(profileRevision,needsRelated){related=if(needsRelated)withContext(Dispatchers.IO){relatedApps()} else null}
-            val workApps=related?.entries.orEmpty().filter{it.entry.profile==SearchDiscovery.WORK}.associateBy{it.entry.key}
+            val workApps=related?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}.associateBy{it.entry.key}
             fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null))
             var requestedPage by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(count,requestedPage) {
@@ -1498,7 +1498,7 @@ class HomeActivity : ComponentActivity() {
                         }
                         if(drawerProfile!=null&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(drawerProfile==SearchDiscovery.WORK&&SearchDiscovery.WORK !in profiles)
-                            Text("No Android-visible work profile. If your device has one, use Android settings to enable it and make sure this launcher is permitted to access it.",Modifier.padding(16.dp))
+                            Text(if(Build.VERSION.SDK_INT<35&&SearchDiscovery.OTHER in profiles)"This Android version does not identify related profile types. Open Other profiles to find accessible work or related-profile apps." else "No Android-visible work profile. If your device has one, use Android settings to enable it and make sure this launcher is permitted to access it.",Modifier.padding(16.dp))
                         else if(drawerProfile!=null&&drawerProfile !in snapshot?.available.orEmpty())
                             Text("Profile paused, locked, or unavailable. Turn it on or unlock it in Android settings.",Modifier.padding(16.dp))
                         else if(drawerProfile==null&&appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1513,7 +1513,7 @@ class HomeActivity : ComponentActivity() {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
                                     val relatedProfile=drawerProfile
-                                    if(relatedProfile!=null)AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{if(relatedProfile==SearchDiscovery.WORK){selected=a.key;selectedPage=page;selectedSource="workDrawer";dialog="workHome"}},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,profile=relatedProfile)
+                                    if(relatedProfile!=null)AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{if(ProfileHomePins.eligible(relatedProfile,Build.VERSION.SDK_INT)){selected=a.key;selectedPage=page;selectedSource="workDrawer";dialog="workHome"}},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,profile=relatedProfile)
                                     else AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="drawer";menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,
                                         dragOrigin="drawer")
                                 }
@@ -1572,8 +1572,8 @@ class HomeActivity : ComponentActivity() {
                                                             else if(ProfileHomePins.valid(k)){
                                                                 val editWork={selected=k;selectedPage=index;selectedSource="workHome";dialog="workHome"}
                                                                 val availableWork=workApps[k]?.takeIf{SearchDiscovery.visible(listOf(it.entry),hidden.toSet()).isNotEmpty()}
-                                                                if(availableWork!=null)AppTile(availableWork.app,iconSize,labels,Color.White,if(editing)editWork else {{launchApp(k)}},editWork,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,profile=SearchDiscovery.WORK)
-                                                                else Text("Work app unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=editWork),fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                                if(availableWork!=null)AppTile(availableWork.app,iconSize,labels,Color.White,if(editing)editWork else {{launchApp(k)}},editWork,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,profile=availableWork.entry.profile)
+                                                                else Text(ProfileHomePins.unavailableLabel(Build.VERSION.SDK_INT),color=Color.White,modifier=tileModifier.clickable(onClick=editWork),fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                                                             }
                                                             else app(k)?.let{a->AppTile(a,iconSize,labels,Color.White,if(editing)menu else {{launchApp(k)}},menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,dragOrigin="page:$index")}
                                                                 ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -1689,7 +1689,7 @@ class HomeActivity : ComponentActivity() {
                 "workHome" -> {
                     val key=selected
                     val item=workApps[key]
-                    val visible=item!=null&&SearchDiscovery.visible(listOf(item.entry),hidden.toSet()).isNotEmpty()
+                    val visible=item!=null&&ProfileHomePins.valid(key)&&SearchDiscovery.visible(listOf(item.entry),hidden.toSet()).isNotEmpty()
                     val options=buildList<Pair<String,()->Unit>>{
                         if(!layoutLocked){
                             for(index in 0 until count){
@@ -1699,7 +1699,7 @@ class HomeActivity : ComponentActivity() {
                                     val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
                                     val user=SearchDiscovery.serial(key)?.let{getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(it)}
                                     val component=ComponentName.unflattenFromString(SearchDiscovery.component(key))
-                                    if(allowLayoutEdit()&&user!=null&&component!=null&&user!=android.os.Process.myUserHandle()&&runCatching{profileLabel(launcher,user)==SearchDiscovery.WORK&&profileAvailable(launcher,user)&&launcher.isActivityEnabled(component,user)}.getOrDefault(false)){
+                                    if(allowLayoutEdit()&&user!=null&&component!=null&&user!=android.os.Process.myUserHandle()&&runCatching{ProfileHomePins.eligible(profileLabel(launcher,user),Build.VERSION.SDK_INT)&&profileAvailable(launcher,user)&&launcher.isActivityEnabled(component,user)}.getOrDefault(false)){
                                         togglePage(index,key);dialog="";closeDrawer();requestedPage=index
                                     }else toast("Work app is unavailable or layout editing is locked")
                                 })
@@ -1707,7 +1707,7 @@ class HomeActivity : ComponentActivity() {
                         }
                         add("Close" to {dialog=""})
                     }
-                    Menu(if(visible)item!!.app.label else "Work app unavailable",{dialog=""},options)
+                    Menu(if(visible)item!!.app.label else ProfileHomePins.unavailableLabel(Build.VERSION.SDK_INT),{dialog=""},options)
                 }
                 "layoutLock" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text(if(layoutLocked)"Unlock home and dock?" else "Lock home and dock editing?")},
                     text={Text(if(layoutLocked)"Allow shortcut, folder, widget and page editing again." else "Protect manual home and dock shortcuts from accidental moves, pinning, folder and widget edits. Unlock before changing grid, setup or restoring a layout. App launch and search remain available. This is not an authentication or security lock.")},
