@@ -1603,7 +1603,8 @@ class HomeActivity : ComponentActivity() {
                         if(showDock) {
                             BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(30.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
-                                val capacity=DockLayout.visibleSlots(maxWidth.value.toInt(),dockSlots)
+                                val dockWidth=maxWidth
+                                val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
                                 SideEffect{dockDropCapacity=capacity}
                                 val preferred=prefs.getInt("dock_pages",1)
                                 val dockCount=DockLayout.pageCount(dockItems.size,capacity,preferred)
@@ -1615,8 +1616,8 @@ class HomeActivity : ComponentActivity() {
                                         val start=dp*capacity
                                         val items=dockItems.drop(start).take(capacity)
                                         val occupied=DockLayout.occupiedSlots(items.size,capacity)
-                                        val dockSlotWidth=maxWidth/occupied
-                                        val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),occupied,dockPreferredIconSize)
+                                        val dockSlotWidth=dockWidth/occupied
+                                        val dockIconSize=DockLayout.fittedIcon(dockWidth.value.toInt(),occupied,dockPreferredIconSize)
                                         Row(Modifier.fillMaxWidth().semantics{contentDescription="Dock workspace"}.onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["area:dock"]=it.boundsInWindow()},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                                             repeat(occupied){slot->
                                                 val k=items.getOrNull(slot)
