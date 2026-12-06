@@ -197,18 +197,22 @@ def exercise_profiles(required=False):
         wait_for("Page 1 of 2","content-desc")
         swipe_workspace("up")
         wait_for("All apps")
+        # Work remains a discoverable tab even without an Android-visible profile.
+        tap("Work")
         deadline=time.monotonic()+25
         clear_samples=0
         while time.monotonic()<deadline:
             user_present=re.search(r"UserInfo\{"+str(profile)+r":",run("shell","pm","list","users"))
-            work_visible=any(n.get("text")=="Work" or n.get("content-desc")=="AAA Launcher QA, Work profile" for n in tree())
-            clear_samples=clear_samples+1 if not user_present and not work_visible else 0
+            nodes=tree()
+            work_visible=any("Work profile" in n.get("content-desc","") for n in nodes)
+            absent_guidance=any(n.get("text","").startswith("No Android-visible work profile.") for n in nodes)
+            clear_samples=clear_samples+1 if not user_present and absent_guidance and not work_visible else 0
             if clear_samples>=3:break
             time.sleep(.5)
         else:raise AssertionError("Removed profile remains visible")
         touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
-        print("PASS removed synthetic profile no longer appears in drawer",flush=True)
+        print("PASS removed synthetic profile apps absent; Work tab explains unavailable profile",flush=True)
     else:
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
