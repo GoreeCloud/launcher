@@ -35,7 +35,20 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
             label={Text("Search settings")},singleLine=true,leadingIcon=searchGlyph,
             trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search))
-        if(visible.isEmpty())Text("No matching settings",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(query.isNotBlank()){
+            val count=visible.sumOf{it.entries.size}
+            Text(if(count==1)"1 matching setting" else "$count matching settings",
+                style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(start=12.dp,bottom=8.dp),
+                color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if(visible.isEmpty()){
+            Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text("No matching settings",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Try dock, dark mode, notification dots or backup.",style=MaterialTheme.typography.bodySmall,
+                    modifier=Modifier.padding(top=4.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick={query=""}){Text("Show all settings")}
+            }
+        }
         LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
             items(visible.size){i->
                 val group=visible[i]

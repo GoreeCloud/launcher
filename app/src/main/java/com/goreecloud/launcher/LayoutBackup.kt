@@ -13,8 +13,8 @@ internal object LayoutBackup {
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = SetupOptions.gestures.toSet()
     private val sorts = setOf("ascending","descending")
-    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56)
-    private val bools = setOf("labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")
+    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56)
+    private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")
     private val enums = mapOf("icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
     private fun entries(s:String, limit:Int, predicate:(String)->Boolean): List<String> {
@@ -33,9 +33,11 @@ internal object LayoutBackup {
             val key=Workspace.pageKey(i)
             val value=prefs[key] as? String ?: ""
             p.setProperty(key,value)
+            (prefs[HomePageSettings.nameKey(i)] as? String)?.let{p.setProperty(HomePageSettings.nameKey(i),it)}
             (prefs[WorkspaceSlots.key(i)] as? String)?.let{p.setProperty(WorkspaceSlots.key(i),it)}
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
+        prefs[HomePageSettings.DEFAULT_KEY]?.let{p.setProperty(HomePageSettings.DEFAULT_KEY,it.toString())}
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
         (prefs["favorites"] as? String)?.let { p.setProperty("favorites",it) }
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
@@ -61,6 +63,11 @@ internal object LayoutBackup {
         val count=p.getProperty("page_count")?.toIntOrNull()
         require(count!=null && count in 1..8){"Invalid page count"}
         val out=linkedMapOf<String,Any>("page_count" to count)
+        if(p.containsKey(HomePageSettings.DEFAULT_KEY)){
+            val index=p.getProperty(HomePageSettings.DEFAULT_KEY).toIntOrNull()
+            require(index!=null&&index in 0 until count){"Invalid default page"}
+            out[HomePageSettings.DEFAULT_KEY]=index
+        }
         val folders=mutableSetOf<String>()
         for(i in 0 until count){
             val key=Workspace.pageKey(i)
@@ -68,6 +75,10 @@ internal object LayoutBackup {
             val values=entries(v,Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)}
             for(id in values.filter{folderId.matches(it)}) require(folders.add(id)){"Duplicate folder reference"}
             out[key]=v
+            val nameKey=HomePageSettings.nameKey(i)
+            if(p.containsKey(nameKey)){
+                val name=p.getProperty(nameKey);require(HomePageSettings.validName(name)){"Invalid page name"};out[nameKey]=name
+            }
             val slots=WorkspaceSlots.key(i)
             if(p.containsKey(slots)){val raw=p.getProperty(slots);require(WorkspaceSlots.indices(raw,values.size)!=null){"Invalid shortcut positions"};out[slots]=raw}
         }
@@ -85,7 +96,7 @@ internal object LayoutBackup {
         }
         for((key,range) in ints) if(key!="page_count"&&p.containsKey(key)){
             val n=p.getProperty(key).toIntOrNull();require(n!=null&&n in range){"Invalid numeric preference"}
-            if(key=="icon_size")require(n in listOf(40,48,56))
+            if(key=="icon_size"||key=="dock_icon_size")require(n in DockLayout.iconSizes)
             out[key]=n
         }
         for(key in bools)if(p.containsKey(key)){
@@ -114,5 +125,5 @@ internal object LayoutBackup {
         return out
     }
     fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key=="search_web_engine"||key in ints||key in bools||key in enums||
-        Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
+        HomePageSettings.owns(key)||Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

@@ -24,4 +24,44 @@ class LayoutBackupTest {
     @Test fun invalidSettingRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("icon_shape" to "unknown"))}}
     @Test fun duplicateFolderRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("home_page_1" to id))}}
     @Test fun ownershipBounded(){assertTrue(LayoutBackup.ownedKey("home_page_7"));assertFalse(LayoutBackup.ownedKey("widget_0"));assertFalse(LayoutBackup.ownedKey("pending_widget"))}
+    @Test fun dockPresentationIsOptionalAndStrict(){
+        val legacy=LayoutBackup.decode(LayoutBackup.encode(values))
+        assertFalse(legacy.containsKey("dock_icon_size"))
+        assertFalse(legacy.containsKey("dock_labels"))
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+mapOf("dock_icon_size" to 56,"dock_labels" to true)))
+        assertEquals(56,result["dock_icon_size"])
+        assertEquals(true,result["dock_labels"])
+        assertEquals(values["dock"],result["dock"])
+        assertTrue(LayoutBackup.ownedKey("dock_icon_size"))
+        assertTrue(LayoutBackup.ownedKey("dock_labels"))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("dock_icon_size" to 42))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("dock_labels" to "yes"))}
+    }
+    @Test fun pageNamesAndDefaultAreOptionalAndValidated(){
+        val extra=mapOf(HomePageSettings.nameKey(1) to "Family",HomePageSettings.DEFAULT_KEY to 1)
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+extra))
+        assertEquals("Family",result[HomePageSettings.nameKey(1)])
+        assertEquals(1,result[HomePageSettings.DEFAULT_KEY])
+        assertFalse(LayoutBackup.decode(LayoutBackup.encode(values)).containsKey(HomePageSettings.DEFAULT_KEY))
+        assertTrue(LayoutBackup.ownedKey(HomePageSettings.nameKey(7)))
+        assertTrue(LayoutBackup.ownedKey(HomePageSettings.DEFAULT_KEY))
+        assertFalse(LayoutBackup.ownedKey(HomePageSettings.nameKey(8)))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.DEFAULT_KEY to 2))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.nameKey(1) to "x\n"))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.nameKey(1) to "x".repeat(33)))}
+        assertEquals(0,HomePageSettings.defaultIndex(7,2))
+        assertEquals("Main home",HomePageSettings.title(0,null))
+        assertEquals("Home 2",HomePageSettings.title(1,null))
+    }
+    @Test fun combinedPersonalizationPreservesLayoutAndExcludesDeviceLock(){
+        val settings=mapOf("dock_icon_size" to 56,"dock_labels" to true,HomePageSettings.nameKey(1) to "Family",HomePageSettings.DEFAULT_KEY to 1,WorkspaceEditLock.KEY to true)
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+settings))
+        assertEquals(56,result["dock_icon_size"])
+        assertEquals(true,result["dock_labels"])
+        assertEquals("Family",result[HomePageSettings.nameKey(1)])
+        assertEquals(1,result[HomePageSettings.DEFAULT_KEY])
+        assertEquals(values["home"],result["home"])
+        assertEquals(values["dock"],result["dock"])
+        assertFalse(result.containsKey(WorkspaceEditLock.KEY))
+    }
 }
