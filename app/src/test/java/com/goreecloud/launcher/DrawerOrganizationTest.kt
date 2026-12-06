@@ -14,4 +14,13 @@ class DrawerOrganizationTest {
     @Test fun togglesAndBoundedDecode(){assertEquals(listOf(b),DrawerOrganization.toggle(listOf(a,b),a));assertEquals(listOf(a,b),DrawerOrganization.favorites("$a\n$a\ninvalid\n$b"));assertEquals(200,DrawerOrganization.favorites((1..220).joinToString("\n"){"com.x/.A$it"}).size)}
     @Test fun favoritesRoundTrip(){val p=mapOf("home" to "", "dock" to "", "hidden" to "", "favorites" to "$a\n$b");assertEquals("$a\n$b",LayoutBackup.decode(LayoutBackup.encode(p))["favorites"])}
     @Test fun duplicateKeysRejected(){val p=mapOf("home" to "", "dock" to "", "hidden" to "");val b=LayoutBackup.encode(p);assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(b+"home=\n".toByteArray())};assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(b+"h\\u006fme=\n".toByteArray())}}
+    @Test fun accentInsensitiveMultiTermAppOnlySearch(){
+        assertTrue(DrawerOrganization.matches("cafe","Café","Notes","com.notes/.Main"))
+        assertTrue(DrawerOrganization.matches("notes cafe","Café","Notes","com.notes/.Main"))
+        assertTrue(DrawerOrganization.matches("cafe com.notes","Café","Notes","com.notes/.Main"))
+        assertTrue(DrawerOrganization.matches("CAFE   NOTES","Café","Notes","com.notes/.Main"))
+        assertFalse(DrawerOrganization.matches("cafe camera","Café","Notes","com.notes/.Main"))
+        assertFalse(DrawerOrganization.matches("2+3*4","Café","Notes","com.notes/.Main"))
+        assertFalse(DrawerOrganization.matches("wifi","Café","Notes","com.notes/.Main"))
+    }
 }
