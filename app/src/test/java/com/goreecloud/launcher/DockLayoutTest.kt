@@ -51,4 +51,12 @@ class DockLayoutTest{
         for(s in listOf("0123","12345","123456"))assertTrue(AppPinStore.validPin(s))
         for(s in listOf("123","1234567","1a23","１２３４"," 1234"))assertFalse(AppPinStore.validPin(s))
     }
+    @Test fun independentDockPresentationRetainsLegacyDefaults(){
+        assertEquals(48,DockLayout.preferredIcon(0,48))
+        assertEquals(56,DockLayout.preferredIcon(56,40))
+        assertEquals(40,DockLayout.preferredIcon(42,40))
+        assertEquals(68,DockLayout.tileHeight(false))
+        assertEquals(84,DockLayout.tileHeight(true))
+        for(n in 4..6)assertTrue(DockLayout.fittedIcon(288,n,DockLayout.preferredIcon(56,40))<=288/n-8)
+    }
 }

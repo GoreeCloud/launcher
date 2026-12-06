@@ -24,4 +24,17 @@ class LayoutBackupTest {
     @Test fun invalidSettingRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("icon_shape" to "unknown"))}}
     @Test fun duplicateFolderRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("home_page_1" to id))}}
     @Test fun ownershipBounded(){assertTrue(LayoutBackup.ownedKey("home_page_7"));assertFalse(LayoutBackup.ownedKey("widget_0"));assertFalse(LayoutBackup.ownedKey("pending_widget"))}
+    @Test fun dockPresentationIsOptionalAndStrict(){
+        val legacy=LayoutBackup.decode(LayoutBackup.encode(values))
+        assertFalse(legacy.containsKey("dock_icon_size"))
+        assertFalse(legacy.containsKey("dock_labels"))
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+mapOf("dock_icon_size" to 56,"dock_labels" to true)))
+        assertEquals(56,result["dock_icon_size"])
+        assertEquals(true,result["dock_labels"])
+        assertEquals(values["dock"],result["dock"])
+        assertTrue(LayoutBackup.ownedKey("dock_icon_size"))
+        assertTrue(LayoutBackup.ownedKey("dock_labels"))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("dock_icon_size" to 42))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("dock_labels" to "yes"))}
+    }
 }

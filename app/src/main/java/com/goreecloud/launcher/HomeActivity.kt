@@ -1069,6 +1069,10 @@ class HomeActivity : ComponentActivity() {
             var focusSearch by remember { mutableStateOf(false) }
             fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;drawerProfile=null;favoritesOnly=false;focusSearch=false}
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
+            val dockIconOverride=prefs.getInt("dock_icon_size",0)
+            val dockPreferredIconSize=DockLayout.preferredIcon(dockIconOverride,iconSize)
+            val dockLabels=prefs.getBoolean("dock_labels",false)
+            val dockTileHeight=DockLayout.tileHeight(dockLabels).dp
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
             val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
@@ -1259,6 +1263,8 @@ class HomeActivity : ComponentActivity() {
                                 item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){dialog="dockSlots"},
                                 item("Manage dock apps","${list("dock").size} pinned · add, remove and reorder"){dialog="manageDock"},
                                 item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
+                                item("Dock icon size",if(dockIconOverride in DockLayout.iconSizes)"$dockPreferredIconSize dp · fits available width" else "Follow home · $dockPreferredIconSize dp"){dialog="dockIconSize"},
+                                item("Dock icon labels",if(dockLabels)"Shown" else "Hidden"){prefs.edit{putBoolean("dock_labels",!dockLabels)};revision++},
                                 item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){dialog="dockPages"},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){dialog="recommended"})),
                             SettingGroup("App drawer",listOf(
@@ -1552,7 +1558,7 @@ class HomeActivity : ComponentActivity() {
                             BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(30.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
                                 val capacity=DockLayout.visibleSlots(maxWidth.value.toInt(),dockSlots)
-                                val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),capacity,iconSize)
+                                val dockIconSize=DockLayout.fittedIcon(maxWidth.value.toInt(),capacity,dockPreferredIconSize)
                                 val dockSlotWidth=maxWidth/capacity
                                 SideEffect{dockDropCapacity=capacity}
                                 val preferred=prefs.getInt("dock_pages",1)
@@ -1561,7 +1567,7 @@ class HomeActivity : ComponentActivity() {
                                 LaunchedEffect(dockCount){if(dockPager.currentPage>=dockCount)dockPager.scrollToPage(dockCount-1)}
                                 LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage.coerceIn(0,dockCount-1)}
                                 Column(Modifier.fillMaxWidth()){
-                                    HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(68.dp),userScrollEnabled=dragSource==null){dp->
+                                    HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(dockTileHeight),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity
                                         val items=dockItems.drop(start).take(capacity)
                                         Row(Modifier.fillMaxWidth().semantics{contentDescription="Dock workspace"}.onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["area:dock"]=it.boundsInWindow()},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
@@ -1571,10 +1577,10 @@ class HomeActivity : ComponentActivity() {
                                                 val a=k?.let(::app)
                                                 if(a!=null){
                                                     var anchor by remember(k){mutableStateOf<Rect?>(null)}
-                                                    AppTile(a,dockIconSize,false,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
-                                                        Modifier.width(dockSlotWidth).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,
+                                                    AppTile(a,dockIconSize,dockLabels,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
+                                                        Modifier.width(dockSlotWidth).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,tileHeight=dockTileHeight,
                                                         fixedDrawerIcon=true,dragOrigin="dock")
-                                                }else Box(Modifier.width(dockSlotWidth).height(68.dp).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
+                                                }else Box(Modifier.width(dockSlotWidth).height(dockTileHeight).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
                                                     .then(if(dragSource!=null)Modifier.background(Color.White.copy(alpha=if(dropAt(dragPoint)=="slot:dock:$dp:${start+slot}").20f else .06f),RoundedCornerShape(12.dp))else Modifier))
                                             }
                                         }
@@ -1645,6 +1651,9 @@ class HomeActivity : ComponentActivity() {
                 }
                 "dockStyle" -> Menu("Dock appearance",{dialog="settings"},DockLayout.styles.map{(value,label)->
                     (label+if(value==dockStyle)" (selected)" else "") to {prefs.edit{putString("dock_style",value)};revision++;dialog="settings"}})
+                "dockIconSize" -> Menu("Dock icon size",{dialog="settings"},
+                    listOf(("Follow home"+if(dockIconOverride !in DockLayout.iconSizes)" (selected)" else "") to {prefs.edit{remove("dock_icon_size")};revision++;dialog="settings"})+
+                    DockLayout.iconSizes.map{n->("$n dp"+if(n==dockIconOverride)" (selected)" else "") to {prefs.edit{putInt("dock_icon_size",n)};revision++;dialog="settings"}})
                 "dockSlots" -> Menu("Dock apps per page",{dialog="settings"},DockLayout.slotRange.map{n->
                     ("$n apps"+if(n==dockSlots)" (selected)" else "") to {prefs.edit{putInt("dock_slots",n)};revision++;dialog="settings"}})
                 "dockPages" -> Menu("Dock Pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
@@ -2486,7 +2495,7 @@ class HomeActivity : ComponentActivity() {
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
         }.then(iconHoldModifier(click,long)).semantics{onClick{click();true};onLongClick{long();true}}
             else if(editing||profile!=null) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
-        Column(modifier.height(if(dock)68.dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+        Column(modifier.height(if(dock)DockLayout.tileHeight(labels).dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
             if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null)Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
                 Glyph(if(profile==SearchDiscovery.WORK)"briefcase" else "profiles",MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
