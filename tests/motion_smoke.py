@@ -151,6 +151,11 @@ def exercise_setup(expected_pins=None):
         assert home()==original,"Disposable emulator original home not restored"
 
 def exercise_profiles(required=False):
+    api=int(run("shell","getprop","ro.build.version.sdk").strip())
+    legacy=api<35
+    profile_tab="Other profiles" if legacy else "Work"
+    profile_app="AAA Launcher QA, Other profile profile" if legacy else "AAA Launcher QA, Work profile"
+    unavailable_label="Profile app unavailable" if legacy else "Work app unavailable"
     if "android.software.managed_users" in run("shell","pm","list","features"):
         created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work")
         match=re.search(r"(?:user id|user)\s+(\d+)",created)
@@ -177,10 +182,10 @@ def exercise_profiles(required=False):
             swipe_workspace("up")
             wait_for("All apps")
             wait_for("Personal")
-            tap("Work")
-            wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            tap(profile_tab)
+            wait_for(profile_app,"content-desc",timeout=35)
             assert not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()),"Personal app leaked into work tab"
-            tap("AAA Launcher QA, Work profile","content-desc")
+            tap(profile_app,"content-desc")
             deadline=time.monotonic()+20
             while time.monotonic()<deadline:
                 active=run("shell","dumpsys","activity","activities")
@@ -194,7 +199,7 @@ def exercise_profiles(required=False):
             swipe_workspace("down")
             touch("text","AAA")
             wait_for("AAA Launcher QA, Standard profile","content-desc")
-            work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            work=wait_for(profile_app,"content-desc",timeout=35)
             touch("tap",*center(work))
             deadline=time.monotonic()+20
             while time.monotonic()<deadline:
@@ -209,13 +214,13 @@ def exercise_profiles(required=False):
                 before=saved_page_two()
                 swipe_workspace("up")
                 wait_for("All apps")
-                tap("Work")
-                work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+                tap(profile_tab)
+                work=wait_for(profile_app,"content-desc",timeout=35)
                 x,y=center(work)
                 touch("swipe",x,y,x,y,900)
                 tap("Pin to Home 2")
                 wait_for("Page 2 of 2","content-desc")
-                work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+                work=wait_for(profile_app,"content-desc",timeout=35)
                 deadline=time.monotonic()+10
                 while time.monotonic()<deadline:
                     pins=saved_page_two()
@@ -232,24 +237,47 @@ def exercise_profiles(required=False):
                 wait_for("Page 1 of 2","content-desc")
                 swipe_workspace("left")
                 wait_for("Page 2 of 2","content-desc")
-                tap("AAA Launcher QA, Work profile","content-desc")
+                tap(profile_app,"content-desc")
                 assert_work_launch()
                 assert saved_page_two()==pins,"Work pin changed after restart"
                 print("PASS explicit Work home pin preserves personal layout, correct-profile launch and restart persistence",flush=True)
+                # Stop only the disposable managed user, not Android quiet mode.
+                # This exercises an unavailable/locked profile and subsequent reactivation.
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                run("shell","am","stop-user","-w","-f",str(profile))
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                wait_for(unavailable_label)
+                assert not any(n.get("content-desc")==profile_app for n in tree()),"Stopped profile identity exposed"
+                assert saved_page_two()==pins,"Stopped profile lost its pin"
+                run("shell","am","start-user","-w",str(profile))
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                tap(profile_app,"content-desc")
+                assert_work_launch()
+                assert saved_page_two()==pins,"Reactivated profile pin changed"
+                print("PASS stopped synthetic profile conceals app identity and reactivation restores correct-profile launch",flush=True)
         finally:
             run("shell","pm","remove-user",str(profile))
         run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
         wait_for("Page 1 of 2","content-desc")
         swipe_workspace("up")
         wait_for("All apps")
-        # Work remains a discoverable tab even without an Android-visible profile.
+        # Work remains discoverable even when the older Other profiles tab disappears.
         tap("Work")
         deadline=time.monotonic()+25
         clear_samples=0
         while time.monotonic()<deadline:
             user_present=re.search(r"UserInfo\{"+str(profile)+r":",run("shell","pm","list","users"))
             nodes=tree()
-            work_visible=any("Work profile" in n.get("content-desc","") for n in nodes)
+            work_visible=any(n.get("content-desc")==profile_app for n in nodes)
+            if legacy:work_visible=work_visible or any(n.get("text")=="Other profiles" for n in nodes)
             absent_guidance=any(n.get("text","").startswith("No Android-visible work profile.") for n in nodes)
             clear_samples=clear_samples+1 if not user_present and absent_guidance and not work_visible else 0
             if clear_samples>=3:break
@@ -261,14 +289,14 @@ def exercise_profiles(required=False):
         if work_pin is not None:
             swipe_workspace("left")
             wait_for("Page 2 of 2","content-desc")
-            unavailable=wait_for("Work app unavailable")
-            assert not any(n.get("content-desc")=="AAA Launcher QA, Work profile" for n in tree()),"Removed profile label/icon still exposed on home"
+            unavailable=wait_for(unavailable_label)
+            assert not any(n.get("content-desc")==profile_app for n in tree()),"Removed profile label/icon still exposed on home"
             assert work_pin in saved_page_two(),"Unavailable shortcut cannot be explicitly removed"
             touch("tap",*center(unavailable))
             tap("Remove from Home 2")
             deadline=time.monotonic()+10
             while time.monotonic()<deadline:
-                if saved_page_two()==before and not any(n.get("text")=="Work app unavailable" for n in tree()):break
+                if saved_page_two()==before and not any(n.get("text")==unavailable_label for n in tree()):break
                 time.sleep(.25)
             else:raise AssertionError("Removing unavailable work pin did not preserve original personal layout")
             swipe_workspace("right")
