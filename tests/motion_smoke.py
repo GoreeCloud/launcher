@@ -157,6 +157,18 @@ def exercise_profiles(required=False):
         assert match, "Could not create disposable managed profile"
         profile=int(match.group(1))
         assert profile>0
+        work_pin=None
+        def saved_page_two():
+            # Read only the disposable debug fixture preferences; never real handset data.
+            root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+            return next((n.text or "" for n in root if n.get("name")=="home_page_1"),"").splitlines()
+        def assert_work_launch():
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline:
+                active=run("shell","dumpsys","activity","activities")
+                if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):return
+                time.sleep(.5)
+            raise AssertionError("Pinned shortcut did not launch the managed-profile fixture")
         try:
             run("shell","am","start-user","-w",str(profile))
             run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
@@ -191,6 +203,39 @@ def exercise_profiles(required=False):
                 time.sleep(.5)
             else:raise AssertionError("Work result did not open fixture in the managed profile")
             print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
+            if required:
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                before=saved_page_two()
+                swipe_workspace("up")
+                wait_for("All apps")
+                tap("Work")
+                work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+                x,y=center(work)
+                touch("swipe",x,y,x,y,900)
+                tap("Pin to Home 2")
+                wait_for("Page 2 of 2","content-desc")
+                work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+                deadline=time.monotonic()+10
+                while time.monotonic()<deadline:
+                    pins=saved_page_two()
+                    added=[k for k in pins if k not in before]
+                    if len(added)==1 and re.fullmatch(r"profile:\d+:com\.goreecloud\.launcher\.qa/[^\s]+",added[0]):break
+                    time.sleep(.25)
+                else:raise AssertionError("Work pin missing or not serial-qualified")
+                work_pin=added[0]
+                assert len(pins)==len(before)+1 and set(before)<=set(pins),"Existing home pins changed"
+                touch("tap",*center(work))
+                assert_work_launch()
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                tap("AAA Launcher QA, Work profile","content-desc")
+                assert_work_launch()
+                assert saved_page_two()==pins,"Work pin changed after restart"
+                print("PASS explicit Work home pin preserves personal layout, correct-profile launch and restart persistence",flush=True)
         finally:
             run("shell","pm","remove-user",str(profile))
         run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
@@ -213,6 +258,22 @@ def exercise_profiles(required=False):
         touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
         print("PASS removed synthetic profile apps absent; Work tab explains unavailable profile",flush=True)
+        if work_pin is not None:
+            swipe_workspace("left")
+            wait_for("Page 2 of 2","content-desc")
+            unavailable=wait_for("Work app unavailable")
+            assert not any(n.get("content-desc")=="AAA Launcher QA, Work profile" for n in tree()),"Removed profile label/icon still exposed on home"
+            assert work_pin in saved_page_two(),"Unavailable shortcut cannot be explicitly removed"
+            touch("tap",*center(unavailable))
+            tap("Remove from Home 2")
+            deadline=time.monotonic()+10
+            while time.monotonic()<deadline:
+                if saved_page_two()==before and not any(n.get("text")=="Work app unavailable" for n in tree()):break
+                time.sleep(.25)
+            else:raise AssertionError("Removing unavailable work pin did not preserve original personal layout")
+            swipe_workspace("right")
+            wait_for("Page 1 of 2","content-desc")
+            print("PASS removed profile exposes no app identity; unavailable home pin removable without changing personal shortcuts",flush=True)
     else:
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
