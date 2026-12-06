@@ -910,7 +910,9 @@ class HomeActivity : ComponentActivity() {
         MaterialTheme(colorScheme=scheme) {
           CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             val count=pages()
-            val pager=rememberPagerState { count }
+            val defaultHomePage=HomePageSettings.defaultIndex(prefs.getInt(HomePageSettings.DEFAULT_KEY,0),count)
+            val pager=rememberPagerState(initialPage=defaultHomePage) { count }
+            fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null))
             var requestedPage by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(count,requestedPage) {
                 val target=requestedPage ?: return@LaunchedEffect
@@ -1094,9 +1096,9 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(0) } }
-            BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page>0)) {
-                when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(0) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(defaultHomePage) } }
+            BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
+                when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(defaultHomePage) } }
             }
             val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
@@ -1251,6 +1253,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Setup Wizard","Review recommendations and configure your launcher"){onboarding=true},
                                 item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
                             SettingGroup("Home screen",listOf(
+                                item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){dialog="pageSettings"},
                                 item("Home grid","$rows rows × $columns columns"){dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){dialog="columns"},
                                 item("Reset home grid","6 rows × 5 columns"){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++},
@@ -1323,7 +1326,7 @@ class HomeActivity : ComponentActivity() {
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).55f else .40f),shape=RoundedCornerShape(26.dp)){
                                     Column(Modifier.padding(12.dp).fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                            Text(if(index==0)"Main home" else "Home ${index+1}",color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f))
+                                            Text(pageName(index),color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
                                             if(active){
                                                 IconButton(enabled=index>0,onClick={if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page left"}){Glyph("back",Color.White)}
                                                 IconButton(enabled=index<count-1,onClick={if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page right"}){Glyph("forward",Color.White)}
@@ -1633,6 +1636,29 @@ class HomeActivity : ComponentActivity() {
                 }
             }
             when(dialog) {
+                "pageSettings" -> Menu("Home pages",{dialog="settings"},(0 until count).map{index->
+                    ("${index+1}. ${pageName(index)}"+if(index==defaultHomePage)" · Default" else "") to {selectedPage=index;dialog="pageOptions"}})
+                "pageOptions" -> Menu("Home page ${selectedPage+1}",{dialog="pageSettings"},if(selectedPage !in 0 until count)emptyList() else listOf(
+                    "Rename page" to {dialog="renameHomePage"},
+                    (if(selectedPage==defaultHomePage)"Default home (selected)" else "Set as default home") to {
+                        if(selectedPage in 0 until pages()){
+                            if(prefs.edit().putInt(HomePageSettings.DEFAULT_KEY,selectedPage).commit()){revision++;dialog="pageSettings"}else toast("Could not save default page")
+                        }
+                    }))
+                "renameHomePage" -> {
+                    val target=selectedPage
+                    var name by remember(target){mutableStateOf(prefs.getString(HomePageSettings.nameKey(target),"").orEmpty())}
+                    fun saveName(value:String){
+                        if(target !in 0 until pages()||!HomePageSettings.validOptional(value))return
+                        val editor=prefs.edit()
+                        if(value.isEmpty())editor.remove(HomePageSettings.nameKey(target)) else editor.putString(HomePageSettings.nameKey(target),value)
+                        if(editor.commit()){revision++;dialog="pageSettings"}else toast("Could not save page name")
+                    }
+                    AlertDialog(onDismissRequest={dialog="pageOptions"},title={Text("Rename home page")},text={Column{
+                        Text("A local name displayed in Home Editor. Leave blank to use the standard name.")
+                        OutlinedTextField(name,{name=it.take(HomePageSettings.MAX_NAME)},singleLine=true,label={Text("Page name")})
+                    }},confirmButton={TextButton(enabled=HomePageSettings.validOptional(name.trim()),onClick={saveName(name.trim())}){Text("Save")}},dismissButton={TextButton(onClick={dialog="pageOptions"}){Text("Cancel")}})
+                }
                 "manageDock" -> {
                     val before=remember{list("dock")}
                     DockManagement(before,apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},

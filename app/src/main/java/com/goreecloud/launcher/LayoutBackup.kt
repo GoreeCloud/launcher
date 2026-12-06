@@ -33,9 +33,11 @@ internal object LayoutBackup {
             val key=Workspace.pageKey(i)
             val value=prefs[key] as? String ?: ""
             p.setProperty(key,value)
+            (prefs[HomePageSettings.nameKey(i)] as? String)?.let{p.setProperty(HomePageSettings.nameKey(i),it)}
             (prefs[WorkspaceSlots.key(i)] as? String)?.let{p.setProperty(WorkspaceSlots.key(i),it)}
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
+        prefs[HomePageSettings.DEFAULT_KEY]?.let{p.setProperty(HomePageSettings.DEFAULT_KEY,it.toString())}
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
         (prefs["favorites"] as? String)?.let { p.setProperty("favorites",it) }
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
@@ -61,6 +63,11 @@ internal object LayoutBackup {
         val count=p.getProperty("page_count")?.toIntOrNull()
         require(count!=null && count in 1..8){"Invalid page count"}
         val out=linkedMapOf<String,Any>("page_count" to count)
+        if(p.containsKey(HomePageSettings.DEFAULT_KEY)){
+            val index=p.getProperty(HomePageSettings.DEFAULT_KEY).toIntOrNull()
+            require(index!=null&&index in 0 until count){"Invalid default page"}
+            out[HomePageSettings.DEFAULT_KEY]=index
+        }
         val folders=mutableSetOf<String>()
         for(i in 0 until count){
             val key=Workspace.pageKey(i)
@@ -68,6 +75,10 @@ internal object LayoutBackup {
             val values=entries(v,Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)}
             for(id in values.filter{folderId.matches(it)}) require(folders.add(id)){"Duplicate folder reference"}
             out[key]=v
+            val nameKey=HomePageSettings.nameKey(i)
+            if(p.containsKey(nameKey)){
+                val name=p.getProperty(nameKey);require(HomePageSettings.validName(name)){"Invalid page name"};out[nameKey]=name
+            }
             val slots=WorkspaceSlots.key(i)
             if(p.containsKey(slots)){val raw=p.getProperty(slots);require(WorkspaceSlots.indices(raw,values.size)!=null){"Invalid shortcut positions"};out[slots]=raw}
         }
@@ -114,5 +125,5 @@ internal object LayoutBackup {
         return out
     }
     fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key=="search_web_engine"||key in ints||key in bools||key in enums||
-        Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
+        HomePageSettings.owns(key)||Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }

@@ -24,4 +24,20 @@ class LayoutBackupTest {
     @Test fun invalidSettingRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("icon_shape" to "unknown"))}}
     @Test fun duplicateFolderRejected(){assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+("home_page_1" to id))}}
     @Test fun ownershipBounded(){assertTrue(LayoutBackup.ownedKey("home_page_7"));assertFalse(LayoutBackup.ownedKey("widget_0"));assertFalse(LayoutBackup.ownedKey("pending_widget"))}
+    @Test fun pageNamesAndDefaultAreOptionalAndValidated(){
+        val extra=mapOf(HomePageSettings.nameKey(1) to "Family",HomePageSettings.DEFAULT_KEY to 1)
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+extra))
+        assertEquals("Family",result[HomePageSettings.nameKey(1)])
+        assertEquals(1,result[HomePageSettings.DEFAULT_KEY])
+        assertFalse(LayoutBackup.decode(LayoutBackup.encode(values)).containsKey(HomePageSettings.DEFAULT_KEY))
+        assertTrue(LayoutBackup.ownedKey(HomePageSettings.nameKey(7)))
+        assertTrue(LayoutBackup.ownedKey(HomePageSettings.DEFAULT_KEY))
+        assertFalse(LayoutBackup.ownedKey(HomePageSettings.nameKey(8)))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.DEFAULT_KEY to 2))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.nameKey(1) to "x\n"))}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.nameKey(1) to "x".repeat(33)))}
+        assertEquals(0,HomePageSettings.defaultIndex(7,2))
+        assertEquals("Main home",HomePageSettings.title(0,null))
+        assertEquals("Home 2",HomePageSettings.title(1,null))
+    }
 }
