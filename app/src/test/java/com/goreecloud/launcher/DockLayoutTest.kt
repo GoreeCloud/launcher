@@ -59,4 +59,11 @@ class DockLayoutTest{
         assertEquals(84,DockLayout.tileHeight(true))
         for(n in 4..6)assertTrue(DockLayout.fittedIcon(288,n,DockLayout.preferredIcon(56,40))<=288/n-8)
     }
+    @Test fun occupiedDockSpacingAdaptsToActualPins(){
+        for(capacity in 4..6)for(pins in 0..capacity){
+            val occupied=DockLayout.occupiedSlots(pins,capacity)
+            assertEquals(maxOf(1,pins),occupied)
+            assertTrue(DockLayout.fittedIcon(300,occupied,56)<=300/occupied-8)
+        }
+    }
 }

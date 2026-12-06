@@ -64,4 +64,12 @@ class LayoutBackupTest {
         assertEquals(values["dock"],result["dock"])
         assertFalse(result.containsKey(WorkspaceEditLock.KEY))
     }
+    @Test fun workPinsAreNotPortableAndPersonalPositionsSurvive(){
+        val work="profile:12:com.example.work/.Main"
+        val result=LayoutBackup.decode(LayoutBackup.encode(values+mapOf("home" to "com.a/.Main\n"+work+"\n"+id,"home_slots_0" to "4,5,6")))
+        assertEquals("com.a/.Main\n"+id,result["home"])
+        assertEquals("4,6",result["home_slots_0"])
+        assertFalse(result.values.any{it.toString().contains("com.example.work")})
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(LayoutBackup.encode(values)+"home_page_1=profile:12:com.example.work/.Main\n".toByteArray())}
+    }
 }

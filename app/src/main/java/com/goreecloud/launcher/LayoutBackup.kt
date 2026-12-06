@@ -31,10 +31,15 @@ internal object LayoutBackup {
         val folders=mutableSetOf<String>()
         for(i in 0 until count) {
             val key=Workspace.pageKey(i)
-            val value=prefs[key] as? String ?: ""
+            val original=entries(prefs[key] as? String ?: "",Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)||ProfileHomePins.valid(it)}
+            val kept=original.filterNot(ProfileHomePins::valid)
+            val value=kept.joinToString("\n")
             p.setProperty(key,value)
             (prefs[HomePageSettings.nameKey(i)] as? String)?.let{p.setProperty(HomePageSettings.nameKey(i),it)}
-            (prefs[WorkspaceSlots.key(i)] as? String)?.let{p.setProperty(WorkspaceSlots.key(i),it)}
+            (prefs[WorkspaceSlots.key(i)] as? String)?.let{raw->
+                val indices=WorkspaceSlots.indices(raw,original.size)?:error("Invalid shortcut positions")
+                p.setProperty(WorkspaceSlots.key(i),indices.filterIndexed{index,_->!ProfileHomePins.valid(original[index])}.joinToString(","))
+            }
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
         prefs[HomePageSettings.DEFAULT_KEY]?.let{p.setProperty(HomePageSettings.DEFAULT_KEY,it.toString())}
