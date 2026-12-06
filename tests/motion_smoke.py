@@ -423,8 +423,29 @@ def exercise_interactions():
 
 original=home()
 assert "/" in original and PKG not in original
-run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
-wait_for("Setup Wizard")
+# First launch is a distinct gate: a completed install or boot is not a
+# foreground, unlocked and rendered application. Keep the same UI assertion.
+try:
+    started=run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    print("Initial activity start:",started.strip()[:1000],flush=True)
+    assert re.search(r"(?m)^Status:\s*ok\s*$",started),"Initial activity launch failed"
+    wait_for("Setup Wizard",timeout=60)
+except (AssertionError,subprocess.SubprocessError,ET.ParseError):
+    # This script rejects non-emulators before any access. Logs are from the
+    # synthetic CI fixture, bounded and emitted only on startup failure.
+    for label,parts in (
+        ("window focus",("shell","dumpsys","window","windows")),
+        ("resumed activity",("shell","dumpsys","activity","activities")),
+        ("crash buffer",("logcat","-d","-b","crash","-t","80")),
+    ):
+        try:
+            lines=run(*parts).splitlines()
+            if label!="crash buffer":
+                lines=[line for line in lines if any(k in line for k in ("mCurrentFocus","mFocusedApp","topResumedActivity","mResumedActivity"))]
+            print("Startup diagnostic "+label+":\n"+"\n".join(lines[-80:])[:12000],flush=True)
+        except (subprocess.SubprocessError,OSError):
+            print("Startup diagnostic unavailable: "+label,flush=True)
+    raise
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
