@@ -493,23 +493,22 @@ wait_for("Private suggestions are off")
 tap("Recent")
 wait_for("Enable local suggestions")
 tap("New/Updated")
-# The AI configuration control must remain reachable even with suggestions and IME.
-wait_for("AI Support")
-enable=wait_for("Enable")
-footer=bounds(enable)
-query_box=bounds(wait_for("Universal Search query","content-desc"))
-assert footer[1]>query_box[3],"Search footer overlaps the query"
+# The header settings affordance remains reachable; AI configuration is never
+# a persistent row in the app-first result panel, including with the IME open.
+def assert_search_has_no_ai_footer():
+    nodes=tree()
+    assert not any(n.get("text") in ("AI Support","Enable","Configure","Configure AI Support") for n in nodes),"AI configuration leaked into search results"
+    wait_for("Universal Search Settings","content-desc")
+assert_search_has_no_ai_footer()
 touch("text","AAA")
-wait_for("AAA Launcher QA, Standard profile","content-desc")
-# One result should not leave a full-height empty panel. Compare the
-# footer's gap from the result, not the absolute screen position.
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
-footer=bounds(wait_for("AI Support"))
-assert footer[1]>=result[3],"Search footer overlaps result"
+query_box=bounds(wait_for("Universal Search query","content-desc"))
+assert result[1]>=query_box[3],"Search result overlaps query"
+assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 web_row=bounds(wait_for("Search Brave"))
-assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search Brave overlaps results or footer"
-assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
+assert web_row[1]>=result[3],"Search Brave overlaps results"
+assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("All results ▾")
 tap("Apps")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
@@ -879,12 +878,8 @@ print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
 touch("text","zzqa-no-app-98765")
-wait_for("AI Support")
-tap("Enable")
-wait_for("Universal Search Settings")
-assert_secure_window(False)
-tap("Back")
 wait_for("No matching results")
+assert_search_has_no_ai_footer()
 tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
 wait_for("Search options")
@@ -926,7 +921,7 @@ wait_for("Universal Search Settings")
 assert_secure_window(False)
 tap("Back")
 wait_for("Wi-Fi settings")
-wait_for("Enable")
+assert_search_has_no_ai_footer()
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)

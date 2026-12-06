@@ -2282,11 +2282,6 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                     }
-                    HorizontalDivider(color=scheme.outlineVariant)
-                    Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text("AI Support",modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        TextButton(onClick={searchSettings=true;keyboard?.hide()}){Text(if(aiEnabled)"Configure" else "Enable")}
-                    }
                 }
             }
         }
