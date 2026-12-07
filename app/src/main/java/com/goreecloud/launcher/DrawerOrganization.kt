@@ -16,6 +16,13 @@ internal object DrawerOrganization {
     }
     fun favorites(raw:String):List<String> = raw.lineSequence().filter{it.length in 1..300&&it.contains('/')}.distinct().take(FAVORITES_LIMIT).toList()
     fun toggle(items:List<String>,key:String)=Workspace.toggle(items,key,FAVORITES_LIMIT)
+    val sortLabels=linkedMapOf("ascending" to "A–Z","descending" to "Z–A","frequent" to "Most used","recent" to "Most recent")
+    fun usesHistory(mode:String?)=mode=="frequent"||mode=="recent"
+    fun effectiveSort(mode:String?,historyEnabled:Boolean)=mode?.takeIf{it in sortLabels&&(!usesHistory(it)||historyEnabled)}?:"ascending"
+    fun orderBy(keys:List<String>,favorites:Set<String>,favoritesOnly:Boolean,mode:String,records:Map<String,UsageRank.Record>):List<String>{
+        val visible=order(keys,favorites,favoritesOnly,mode=="descending")
+        return if(usesHistory(mode))UsageRank.rank(visible,records,mode) else visible
+    }
     fun order(keys:List<String>,favorites:Set<String>,favoritesOnly:Boolean,descending:Boolean):List<String> {
         val visible=keys.distinct().filter{!favoritesOnly||it in favorites}
         return if(descending)visible.asReversed() else visible
