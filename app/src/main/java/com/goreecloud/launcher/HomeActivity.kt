@@ -502,7 +502,7 @@ class HomeActivity : ComponentActivity() {
         else if(key=="dock")DockLayout.decode(prefs.getString(key,"").orEmpty()) else Workspace.decode(prefs.getString(key,"").orEmpty())
     private fun put(key: String, items: List<String>) { if(WorkspaceEditLock.protectedList(key)&&!allowLayoutEdit())return; prefs.edit { putString(key,items.joinToString("\n")) }; revision++ }
     private fun pages() = HomeDefaults.pageCount(prefs.all)
-    private fun homeMode()=prefs.getString("home_mode","manual").orEmpty()
+    private fun homeMode()=prefs.getString("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun rankedHome(columns:Int):List<String>{
@@ -702,6 +702,7 @@ class HomeActivity : ComponentActivity() {
         // Starting a fresh opt-in session cannot resurrect an earlier history.
         val editor=prefs.edit().putBoolean(SearchDiscovery.HISTORY_ENABLED,enabled)
         if(!enabled||!searchHistoryEnabled())editor.remove(SearchDiscovery.HISTORY_KEY)
+        if(!enabled&&DrawerOrganization.usesHistory(prefs.getString("drawer_sort","ascending")))editor.putString("drawer_sort","ascending")
         val saved=editor.commit()
         revision++
         if(!saved){toast("Could not save search privacy setting");return false}
@@ -751,7 +752,9 @@ class HomeActivity : ComponentActivity() {
             val records=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
             editor.putString("local_launch_history",UsageRank.encode(UsageRank.next(records,key,now)))
         }
-        editor.apply();revision++
+        // Persist the bounded launch event before this activity stops, then invalidate recommendations.
+        val saved=editor.commit();revision++
+        if(!saved)toast("Could not save local launch history")
     }
     private fun appInfo(key: String) {
         val name=ComponentName.unflattenFromString(key)?.packageName ?: return
@@ -964,6 +967,7 @@ class HomeActivity : ComponentActivity() {
             var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
             var tipsOpen by rememberSaveable { mutableStateOf(false) }
             var draftMode by remember { mutableStateOf(homeMode()) }
+            var draftDrawerSort by remember { mutableStateOf("ascending") }
             var temporarySearch by remember { mutableStateOf(false) }
             var dialog by remember { mutableStateOf("") }
             LaunchedEffect(dialog){if(dialog=="settings"){settingsOpen=true;dialog=""}}
@@ -1098,6 +1102,9 @@ class HomeActivity : ComponentActivity() {
             val columns=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
+            // Materialize current preference-derived cells outside the lazy pager.
+            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows){(0 until count).map(::pageCells)}
+            val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"),searchHistoryEnabled())
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=temporarySearch
             fun finishEditing(){editing=false}
@@ -1306,7 +1313,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
                                 item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit()){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++}},
-                                item("Home app selection",homeMode().replaceFirstChar{it.uppercase()}){if(allowLayoutEdit()){draftMode=homeMode();dialog="homeMode"}},
+                                item("Home app selection",when(homeMode()){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode();dialog="homeMode"}},
                                 item("Dock",if(showDock)"Visible" else "Hidden"){if(allowLayoutEdit()){prefs.edit{putBoolean("show_dock",!showDock)};revision++}},
                                 item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){if(allowLayoutEdit())dialog="dockSlots"},
                                 item("Manage dock apps","${list("dock").size} pinned · add, remove and reorder"){if(allowLayoutEdit())dialog="manageDock"},
@@ -1319,7 +1326,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                                 item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
                                 item("Categories",if(showCategories)"Shown" else "Hidden"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++},
-                                item("Sort apps",if(prefs.getString("drawer_sort","ascending")=="descending")"Z–A" else "A–Z"){dialog="sort"},
+                                item("Sort apps",DrawerOrganization.sortLabels.getValue(drawerSort)){dialog="sort"},
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
                             SettingGroup("Universal Search",listOf(
@@ -1499,9 +1506,9 @@ class HomeActivity : ComponentActivity() {
                         val searchQuery=if(showSearch)query.trim() else ""
                         val eligible=visibleApps.filter{Personalization.categoryMatches(if(showCategories)drawerCategory else null,it.category)}
                         val foundByKey=eligible.associateBy{it.key}
-                        val matches=remember(eligible,searchQuery,hidden,favoritesOnly,favorites,rev){
+                        val matches=remember(eligible,searchQuery,hidden,favoritesOnly,favorites,rev,drawerSort){
                             val filtered=eligible.filter{DrawerOrganization.matches(searchQuery,it.label,it.originalLabel,it.key)}
-                            val keys=DrawerOrganization.order(filtered.map{it.key},favorites.toSet(),favoritesOnly,prefs.getString("drawer_sort","ascending")=="descending")
+                            val keys=DrawerOrganization.orderBy(filtered.map{it.key},favorites.toSet(),favoritesOnly,drawerSort,searchRecords())
                             keys.mapNotNull{foundByKey[it]}
                         }
                         if(drawerProfile!=null&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1541,7 +1548,7 @@ class HomeActivity : ComponentActivity() {
                             Spacer(Modifier.height(4.dp))
                         }
                         HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth(),userScrollEnabled=!editing&&!drawer&&dragSource==null) { index ->
-                            val cells=pageCells(index)
+                            val cells=workspaceCells[index]
                             BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
                                 val offset=(pager.currentPage-index)+pager.currentPageOffsetFraction
                                 val scale=LauncherPresentation.pageScale(offset,reducedMotion||editing)
@@ -1796,11 +1803,22 @@ class HomeActivity : ComponentActivity() {
                         dialog=""
                     }})
                 }
-                "sort" -> Menu("Drawer sort",{dialog=""},listOf("ascending","descending").map{v->(if(v=="ascending")"A–Z" else "Z–A") to {prefs.edit { putString("drawer_sort",v) };revision++;dialog=""}})
+                "sort" -> Menu("Drawer sort",{dialog=""},DrawerOrganization.sortLabels.map{(v,label)->
+                    (label+if(v==drawerSort)" (selected)" else "") to {
+                        if(DrawerOrganization.usesHistory(v)&&!searchHistoryEnabled()){draftDrawerSort=v;dialog="drawerHistoryConsent"}
+                        else if(prefs.edit().putString("drawer_sort",v).commit()){revision++;dialog=""}
+                        else toast("Could not save drawer sort")
+                    }})
+                "drawerHistoryConsent" -> AlertDialog(onDismissRequest={dialog="sort"},title={Text("Enable local launch history?")},
+                    text={Text("Most used and Most recent use the same optional on-device launch counts as Universal Search suggestions. No system usage permission or query history. Turning suggestions off clears this history and returns the drawer to A–Z. Automatic Home recommendations keep their separate setting.")},
+                    confirmButton={TextButton(onClick={
+                        if(setSearchHistory(true)&&prefs.edit().putString("drawer_sort",draftDrawerSort).commit()){revision++;dialog=""}
+                        else toast("Could not save drawer sort")
+                    }){Text("Enable and sort")}},dismissButton={TextButton(onClick={dialog="sort"}){Text("Cancel")}})
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
                 "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->SetupOptions.gestureLabel(v) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
-                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in Brave Search in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Frequent and Recent use optional local launch counts; accessible work profiles are searched separately; the catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in Brave Search in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Frequent, Recent and usage-based drawer sorting use optional local launch counts; accessible work profiles are searched separately; the catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (personal app identifiers; excludes work pins)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -2210,7 +2228,7 @@ class HomeActivity : ComponentActivity() {
                         if(appsEnabled&&query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
                             Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text("Private suggestions are off",style=MaterialTheme.typography.titleSmall)
-                                Text("Enable local launch counts and timestamps for Frequent and Recent. No system usage access or query history.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                                Text("Enable on-device launch counts and timestamps for Frequent, Recent and optional drawer sorting. No system usage access or query history.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                                 TextButton(onClick={if(setSearchHistory(true))historyEnabled=true}){Text("Enable local suggestions")}
                             }
                         }
