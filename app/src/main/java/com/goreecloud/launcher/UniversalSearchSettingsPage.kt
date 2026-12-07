@@ -60,11 +60,11 @@ internal fun UniversalSearchSettingsPage(
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
             HorizontalDivider(color=scheme.outlineVariant)
-            SearchSettingToggle("Standard profile badges","Work and duplicate apps always remain identified",standardBadges,onStandardBadges)
+            SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent, Recent and usage-based drawer sorting",history,onHistory)
-            Text("Turning off clears history. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            SearchSettingToggle("Local suggestions","Frequent and Recent search suggestions",history,onHistory)
+            Text("Turning off clears search-suggestion history only. Home and drawer use separate local launch counts. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
         SearchSettingsGroup("AI Support"){
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!busy,onClick=onConfigure).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
