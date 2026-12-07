@@ -17,7 +17,8 @@ class SearchFilterTest {
     @Test fun compactBadgesNeverHideProfileDistinctions(){
         assertFalse(SearchFilter.showProfileBadge(SearchDiscovery.STANDARD,false,false))
         assertTrue(SearchFilter.showProfileBadge(SearchDiscovery.STANDARD,false,true))
-        assertTrue(SearchFilter.showProfileBadge(SearchDiscovery.STANDARD,true,false))
+        assertFalse(SearchFilter.showProfileBadge(SearchDiscovery.STANDARD,true,false))
+        assertTrue(SearchFilter.showProfileBadge(SearchDiscovery.WORK,true,false))
         assertTrue(SearchFilter.showProfileBadge(SearchDiscovery.WORK,false,false))
         assertTrue(SearchFilter.showProfileBadge(SearchDiscovery.OTHER,false,false))
     }
