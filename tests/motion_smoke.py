@@ -946,8 +946,11 @@ wait_for("AAA Launcher QA, Standard profile","content-desc")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+# Scroll until the enabled subtitle is visible before tapping the row;
+# the title alone can be visible while the rest of the row is clipped.
+settings_item("Frequent and Recent enabled · on-device",click=False)
 settings_item("Search suggestions")
-wait_for("Frequent and Recent history off")
+settings_item("Frequent and Recent history off",click=False)
 def assert_search_history_erased():
     deadline=time.monotonic()+8
     while time.monotonic()<deadline:
@@ -968,8 +971,11 @@ assert "search_launch_history" not in layout_state(),"Re-enabling suggestions re
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+# Scroll until the enabled subtitle is visible before tapping the row;
+# the title alone can be visible while the rest of the row is clipped.
+settings_item("Frequent and Recent enabled · on-device",click=False)
 settings_item("Search suggestions")
-wait_for("Frequent and Recent history off")
+settings_item("Frequent and Recent history off",click=False)
 assert_search_history_erased()
 back_to_home()
 print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)
