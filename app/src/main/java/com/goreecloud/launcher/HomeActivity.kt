@@ -2597,7 +2597,12 @@ class HomeActivity : ComponentActivity() {
             if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null)Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
                 Glyph(if(profile==SearchDiscovery.WORK)"briefcase" else "profiles",MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
             };NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(if(profile==null)Alignment.BottomEnd else Alignment.TopStart),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
-            if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(labels){
+                if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
+                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
