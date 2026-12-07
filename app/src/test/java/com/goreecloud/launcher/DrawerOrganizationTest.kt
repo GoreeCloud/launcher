@@ -10,6 +10,8 @@ class DrawerOrganizationTest {
         assertFalse(DrawerOrganization.matches("wifi","Notes","Notes","com.notes/.Main"))
     }
     @Test fun favoritesFilterAndSort(){assertEquals(listOf(c,a),DrawerOrganization.order(listOf(a,b,c),setOf(a,c),true,true))}
+    @Test fun usageSortPreservesEligibleProfileAndFavorites(){val work=SearchDiscovery.profileKey(a,12);val r=mapOf(a to UsageRank.Record(4,1),b to UsageRank.Record(1,8),work to UsageRank.Record(9,20));assertEquals(listOf(a,b,c),DrawerOrganization.orderBy(listOf(a,b,c),emptySet(),false,"frequent",r));assertEquals(listOf(b,a),DrawerOrganization.orderBy(listOf(a,b,c),setOf(a,b),true,"recent",r));assertEquals(listOf(work),DrawerOrganization.orderBy(listOf(work),emptySet(),false,"recent",r))}
+    @Test fun usageSortNeedsConsent(){assertEquals("ascending",DrawerOrganization.effectiveSort("recent",false));assertEquals("frequent",DrawerOrganization.effectiveSort("frequent",true));assertEquals("descending",DrawerOrganization.effectiveSort("descending",false));assertEquals("ascending",DrawerOrganization.effectiveSort("unknown",true))}
     @Test fun noFavoriteReorderingByDefault(){assertEquals(listOf(a,b,c),DrawerOrganization.order(listOf(a,b,c),setOf(c),false,false))}
     @Test fun togglesAndBoundedDecode(){assertEquals(listOf(b),DrawerOrganization.toggle(listOf(a,b),a));assertEquals(listOf(a,b),DrawerOrganization.favorites("$a\n$a\ninvalid\n$b"));assertEquals(200,DrawerOrganization.favorites((1..220).joinToString("\n"){"com.x/.A$it"}).size)}
     @Test fun favoritesRoundTrip(){val p=mapOf("home" to "", "dock" to "", "hidden" to "", "favorites" to "$a\n$b");assertEquals("$a\n$b",LayoutBackup.decode(LayoutBackup.encode(p))["favorites"])}
