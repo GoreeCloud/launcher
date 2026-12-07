@@ -190,7 +190,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(!search&&!home)return",launch)
         self.assertIn('val home=homeMode()!="manual"&&!key.startsWith("profile:")',launch)
         self.assertIn("val now=System.currentTimeMillis()",launch)
-        self.assertIn("editor.apply();revision++",launch)
+        self.assertIn("val saved=editor.commit();revision++",launch)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows)",activity)
+        self.assertIn("val cells=workspaceCells[index]",activity)
+        self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
+        self.assertIn("DrawerOrganization.effectiveSort",activity)
         self.assertIn("onLaunch={appKey->searchOverlay=null;launchApp(appKey)}",activity)
 
     def test_profile_search_grid_and_local_history(self):
