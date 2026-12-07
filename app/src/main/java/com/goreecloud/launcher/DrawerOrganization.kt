@@ -18,7 +18,7 @@ internal object DrawerOrganization {
     fun toggle(items:List<String>,key:String)=Workspace.toggle(items,key,FAVORITES_LIMIT)
     val sortLabels=linkedMapOf("ascending" to "A–Z","descending" to "Z–A","frequent" to "Most used","recent" to "Most recent")
     fun usesHistory(mode:String?)=mode=="frequent"||mode=="recent"
-    fun effectiveSort(mode:String?,historyEnabled:Boolean)=mode?.takeIf{it in sortLabels&&(!usesHistory(it)||historyEnabled)}?:"ascending"
+    fun effectiveSort(mode:String?)=mode?.takeIf{it in sortLabels}?:"ascending"
     fun orderBy(keys:List<String>,favorites:Set<String>,favoritesOnly:Boolean,mode:String,records:Map<String,UsageRank.Record>):List<String>{
         val visible=order(keys,favorites,favoritesOnly,mode=="descending")
         return if(usesHistory(mode))UsageRank.rank(visible,records,mode) else visible
