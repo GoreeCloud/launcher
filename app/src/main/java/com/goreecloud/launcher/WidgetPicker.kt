@@ -16,6 +16,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,7 +148,9 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
             Text(choice.label, style = MaterialTheme.typography.titleSmall)
             Text(choice.app, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             if (width > 0 && height > 0) Text("Minimum ${width} × ${height} dp", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-            TextButton(onClick = add, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add widget") }
+            TextButton(onClick = add, modifier = Modifier.heightIn(min = 48.dp).semantics {
+                contentDescription = "Add ${choice.label} from ${choice.app}"
+            }) { Text("Add widget") }
         }
     }
 }
