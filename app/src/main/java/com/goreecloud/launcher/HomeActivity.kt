@@ -1406,7 +1406,7 @@ class HomeActivity : ComponentActivity() {
                                                         val a=tile?.let(::app)?:relatedTile?.app
                                                         val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(56,56)?.asImageBitmap()}.getOrNull()}
                                                         if(bitmap!=null)Image(bitmap,null,Modifier.fillMaxSize(.86f)) else if(tile!=null)Box(Modifier.fillMaxSize(.7f).background(Color.White.copy(alpha=.24f),RoundedCornerShape(5.dp)))
-                                                        if(relatedTile!=null)Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph("briefcase",scheme.onPrimary,10.dp)}
+                                                        if(relatedTile!=null)Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph(if(relatedTile.entry.profile==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onPrimary,10.dp)}
                                                     }
                                                 }
                                             }
@@ -2077,10 +2077,11 @@ class HomeActivity : ComponentActivity() {
         var tab by remember{mutableStateOf(if(searchHistoryEnabled())"Frequent" else "New/Updated")}
         var historyEnabled by remember{mutableStateOf(searchHistoryEnabled())}
         val records=remember(historyEnabled,revision){searchRecords()}
-        val matched=remember(query,visible,hidden,tab,records){
+        val rankingRecords=remember(revision){localUsageRecords()}
+        val matched=remember(query,visible,hidden,tab,records,rankingRecords){
             val byKey=visible.associateBy{it.entry.key}
             val keys=if(query.isBlank())SearchDiscovery.suggestions(visible.map{it.entry},records,tab)
-                else UniversalSearch.rank(query,visible.map{UniversalSearch.App(it.entry.key,it.app.label,it.app.originalLabel)},hidden)
+                else UniversalSearch.rank(query,visible.map{UniversalSearch.App(it.entry.key,it.app.label,it.app.originalLabel)},hidden,rankingRecords)
             keys.mapNotNull{byKey[it]}
         }
         val searchIconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
