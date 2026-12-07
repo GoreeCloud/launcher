@@ -419,7 +419,12 @@ def exercise_interactions():
     touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
-    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search",flush=True)
+    reopen(); swipe_workspace("down"); wait_for("Recent"); tap("Recent"); wait_for("AAA Launcher QA, Standard profile","content-desc"); tap("Close Universal Search","content-desc")
+    swipe_workspace("up"); wait_for("All apps"); tap("Sort","content-desc"); tap("Most recent"); wait_for(fixture,"content-desc")
+    assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
+    tap("Sort","content-desc"); tap("Most used"); wait_for(fixture,"content-desc")
+    assert prefs().get("drawer_sort")=="frequent","Frequent drawer sort was not persisted"
+    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search; usage sort controls",flush=True)
 
 original=home()
 assert "/" in original and PKG not in original
