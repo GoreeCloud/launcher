@@ -13,6 +13,9 @@ internal object DockLayout {
     }
     fun add(items:List<String>,key:String,eligible:Set<String>):List<String> =
         if(key in eligible&&key !in items&&items.size<MAX_APPS&&key.isNotBlank()&&!key.startsWith("folder:"))items+key else items
+    val iconSizes=listOf(40,48,56)
+    fun preferredIcon(override:Int,home:Int)=override.takeIf{it in iconSizes}?:home.coerceIn(40,56)
+    fun tileHeight(labels:Boolean)=if(labels)84 else 68
     val slotRange=4..6
     fun slots(value:Int)=value.takeIf{it in slotRange}?:DEFAULT_SLOTS
     fun visibleSlots(widthDp:Int,requested:Int)=minOf(slots(requested),maxOf(1,widthDp/48))

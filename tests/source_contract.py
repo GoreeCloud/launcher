@@ -262,7 +262,7 @@ class ManifestTests(unittest.TestCase):
             for role in ("onSurface","onSurfaceMuted","info"):
                 dark,light=sorted((luminance(selected),luminance(c(role))))
                 self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
-    def test_search_glyphs_and_fixed_footer(self):
+    def test_search_glyphs_and_app_first_results(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         tile=activity[activity.index("private fun SearchResultTile"):activity.index("/** Translucent tint")]
         for glyph in ("person","briefcase","profiles"):
@@ -276,7 +276,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SearchDiscovery.columns",search)
         self.assertIn("SearchDiscovery.suggestionLimit",search)
         self.assertIn("imePadding()",search)
-        self.assertIn("HorizontalDivider(color=scheme.outlineVariant)",search)
+        self.assertNotIn("HorizontalDivider(color=scheme.outlineVariant)",search)
         self.assertIn("weight(1f,fill=immersive)",search)
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
@@ -298,7 +298,13 @@ class ManifestTests(unittest.TestCase):
         search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
         for label in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only"):
             self.assertNotIn(label,search)
-        self.assertIn('Text("AI Support",modifier=Modifier.weight(1f)',search)
+        overlay=search[:search.index("if(searchSettings&&!aiCredentialSettings)")]
+        for obsolete in ('Text("AI Support"', 'Text(if(aiEnabled)"Configure" else "Enable")', 'Text("Enable")'):
+            self.assertNotIn(obsolete,overlay)
+        self.assertEqual(overlay.count("searchSettings=true"),1)
+        self.assertIn('SearchSettingsGroup("AI Support")',page)
+        self.assertIn('Text("Configure AI Support"',page)
+        self.assertIn('onClick=onConfigure',page)
         self.assertIn('UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled',activity)
         self.assertIn('if(calculatorEnabled)UniversalSearch.calculate(query) else null',activity)
         self.assertIn('if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()',activity)

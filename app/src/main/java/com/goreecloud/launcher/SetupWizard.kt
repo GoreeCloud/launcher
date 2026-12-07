@@ -69,11 +69,14 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                     }
                     1->{
                         StepTitle("Design your home","Choose the grid that fits your screen. You can change it later.")
-                        HomePreview(options.columns,options.rows,options.dock,options.light,fresh,options.dockSlots)
+                        ToggleCard("Show dock","Keep essential apps within reach",options.dock){options=options.copy(dock=it)}
+                        if(options.dock){
+                            NumberChoices("Dock apps per page",DockLayout.slotRange.toList(),options.dockSlots){options=options.copy(dockSlots=it)}
+                            Text("Up to ${options.dockSlots} apps per page. The dock automatically spaces the apps you pin.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                        }
                         NumberChoices("Home rows",HomeDefaults.rowRange.toList(),options.rows){options=options.copy(rows=it)}
                         NumberChoices("Home columns",HomeDefaults.columnRange.toList(),options.columns){options=options.copy(columns=it)}
-                        ToggleCard("Show dock","Keep essential apps within reach",options.dock){options=options.copy(dock=it)}
-                        if(options.dock)NumberChoices("Dock apps per page",DockLayout.slotRange.toList(),options.dockSlots){options=options.copy(dockSlots=it)}
+                        HomePreview(options.columns,options.rows,options.dock,options.light,fresh,options.dockSlots)
                         Text(if(fresh)"Starts with ${HomeDefaults.homeCount(options.columns)} apps if available, and a second empty home screen." else "Existing shortcuts and page count stay intact. Grid density changes how they are displayed.",style=MaterialTheme.typography.bodySmall)
                     }
                     2->{
@@ -111,25 +114,8 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                                 }
                             }
                         }
-                        if(wallpaperChoice<0){
-                            Text("Select a wallpaper to apply it, or continue to keep your current wallpaper.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-                        }else OutlinedButton(enabled=!wallpaperApplying,onClick={
-                            val chosen=wallpaperChoice
-                            if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton
-                            wallpaperApplying=true;wallpaperError=false
-                            wallpaperScope.launch{
-                                try{
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                                        val wm=android.app.WallpaperManager.getInstance(wallpaperContext)
-                                        check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
-                                        val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
-                                    }
-                                    wallpaperApplied=chosen
-                                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){wallpaperError=true}finally{wallpaperApplying=false}
-                            }
-                        },modifier=Modifier.fillMaxWidth().semantics{contentDescription="Apply selected wallpaper"}){Text(if(wallpaperApplying)"Applying…" else if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
-                        if(wallpaperError)Text("Could not apply wallpaper. Try again.",color=scheme.error,style=MaterialTheme.typography.bodySmall)
+                        Text(if(wallpaperChoice>=0)"Selected: ${WallpaperCollection.designs[wallpaperChoice].name}" else "Select a design below to enable Apply.",style=MaterialTheme.typography.bodyMedium)
+
                     }
                     5->{
                         StepTitle("Keep your drawer clean","Choose grid density and optional tools.")
@@ -162,6 +148,27 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             }
         }
         HorizontalDivider()
+        if(step==4){
+                        if(wallpaperChoice<0){
+                            Text("Select a wallpaper to apply it, or continue to keep your current wallpaper.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                        }else OutlinedButton(enabled=!wallpaperApplying,onClick={
+                            val chosen=wallpaperChoice
+                            if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton
+                            wallpaperApplying=true;wallpaperError=false
+                            wallpaperScope.launch{
+                                try{
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                                        val wm=android.app.WallpaperManager.getInstance(wallpaperContext)
+                                        check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
+                                        val bitmap=WallpaperCollection.render(chosen,1440,3168)
+                                        try{check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
+                                    }
+                                    wallpaperApplied=chosen
+                                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){wallpaperError=true}finally{wallpaperApplying=false}
+                            }
+                        },modifier=Modifier.fillMaxWidth().semantics{contentDescription="Apply selected wallpaper"}){Text(if(wallpaperApplying)"Applying…" else if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
+                        if(wallpaperError)Text("Could not apply wallpaper. Android may restrict wallpaper changes. Try again or keep your current wallpaper.",color=scheme.error,style=MaterialTheme.typography.bodySmall)
+        }
         if(step==steps.lastIndex){
             Column(Modifier.fillMaxWidth().padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 if(!isDefaultLauncher){
