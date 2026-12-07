@@ -1269,7 +1269,15 @@ class HomeActivity : ComponentActivity() {
                         }else{
                             val chosen=wallpaperChoice
                             val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,chosen){value=withContext(Dispatchers.Default){WallpaperCollection.render(chosen,540,1188).asImageBitmap()}}
-                            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp).clip(RoundedCornerShape(26.dp)),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}}
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
+                                val ratio=540f/1188f
+                                val previewWidth=minOf(maxWidth,maxHeight*ratio)
+                                if(previewWidth>0.dp){
+                                    Surface(Modifier.width(previewWidth).aspectRatio(ratio),shape=RoundedCornerShape(26.dp),color=scheme.surfaceContainerHigh){
+                                        preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+                                    }
+                                }
+                            }
                             Text(WallpaperCollection.designs[chosen].name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
                             Button(enabled=!wallpaperApplying,onClick={
                                 wallpaperApplying=true
@@ -1278,7 +1286,7 @@ class HomeActivity : ComponentActivity() {
                                         val wm=WallpaperManager.getInstance(this@HomeActivity)
                                         check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
                                         val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)}finally{bitmap.recycle()}
+                                        try{check(wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
                                     }}
                                     wallpaperApplying=false
                                     if(result.isSuccess){toast("Home wallpaper applied");wallpaperChoice=-1;wallpapersOpen=false}else toast("Could not set home wallpaper")
@@ -1937,7 +1945,11 @@ class HomeActivity : ComponentActivity() {
                             add("Remove $position widget" to {widgetTarget=WidgetTarget(selectedPage,slot,id);widgetReturn="widgets";dialog="removeWidget"})
                         }
                     }}
-                    Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},actions+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)}})
+                    WidgetPickerDialog(providers,actions,free!=null,close={dialog=""},add={info->
+                        if(allowLayoutEdit()&&WidgetSlots.freeSlot(widgetIds(selectedPage))!=null){
+                            dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)
+                        }
+                    })
                 }
                 "widgetOptions" -> {
                     val target=widgetTarget
