@@ -209,6 +209,45 @@ def exercise_profiles(required=False):
             else:raise AssertionError("Work result did not open fixture in the managed profile")
             print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
             if required:
+                # Work has two launches; personal will have one newer launch.
+                # Compare rendered cells, not only the stored preference or presence.
+                def reopen_home():
+                    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                    if any(n.get("text")=="All apps" for n in tree()):touch("keyevent","KEYCODE_BACK")
+                    wait_for("Page 1 of 2","content-desc")
+                def assert_rank(first,second):
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        found={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+                        if len(found)==2:
+                            x,y=found[first];xx,yy=found[second]
+                            if y<yy-12 or (abs(y-yy)<=12 and x<xx):return
+                        time.sleep(.4)
+                    raise AssertionError("Expected mixed profile rank "+first+" before "+second)
+                def select_home_rank(label):
+                    swipe_workspace("up");wait_for("All apps");tap("Settings","content-desc");wait_for("Launcher Settings")
+                    settings_item("Home app selection");tap(label);tap("Save")
+                    tap("Back from settings","content-desc");wait_for("All apps");touch("keyevent","KEYCODE_BACK")
+                    wait_for("Page 1 of 2","content-desc")
+                reopen_home()
+                swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
+                wait_for("Disposable launcher test application",all_packages=True)
+                root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                history=next((n.text or "" for n in root if n.get("name")=="local_launch_history"),"")
+                records=[row.split("\t") for row in history.splitlines()]
+                work=[row for row in records if len(row)==3 and row[0].startswith("profile:") and ":com.goreecloud.launcher.qa/" in row[0]]
+                personal=[row for row in records if len(row)==3 and row[0].startswith("com.goreecloud.launcher.qa/")]
+                assert len(work)==len(personal)==1 and int(work[0][1])==2 and int(personal[0][1])==1 and int(personal[0][2])>int(work[0][2]),"Profile identities or counts were not independent"
+                reopen_home();swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                tap("Sort","content-desc");tap("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
+                tap("Sort","content-desc");tap("A–Z")
+                touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc")
+                select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
+                select_home_rank("Manual shortcuts")
+                print("PASS combined personal/work drawer and Home frequency/recency with distinct local identities",flush=True)
                 run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
                 wait_for("Page 1 of 2","content-desc")
                 before=saved_page_two()
