@@ -27,4 +27,12 @@ class UniversalSearchTest{
         assertTrue(UniversalSearch.matchingActions("delete files").isEmpty())
         assertTrue(UniversalSearch.matchingActions("w").isEmpty())
     }
+    @Test fun equalSearchMatchesUseCombinedProfileUsage(){
+        val personal="com.example/.Main"
+        val work=SearchDiscovery.profileKey(personal,42)
+        val apps=listOf(UniversalSearch.App(personal,"Example","Example"),UniversalSearch.App(work,"Example","Example"))
+        val usage=mapOf(personal to UsageRank.Record(2,20),work to UsageRank.Record(8,10))
+        assertEquals(listOf(work,personal),UniversalSearch.rank("example",apps,emptySet(),usage))
+        assertEquals(listOf(personal),UniversalSearch.rank("example",apps,setOf(work),usage))
+    }
 }
