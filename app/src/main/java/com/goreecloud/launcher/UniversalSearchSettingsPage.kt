@@ -43,7 +43,7 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
-            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp)){Text("Allow contacts access")}
+            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp).heightIn(min=48.dp)){Text("Allow contacts access")}
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
             HorizontalDivider(color=scheme.outlineVariant)
@@ -121,9 +121,9 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
         Text("OpenRouter",style=MaterialTheme.typography.titleMedium,color=scheme.primary)
         Text(if(config!=null)"Configured" else "Disabled",style=MaterialTheme.typography.labelLarge)
         Text("Only explicitly approved questions are sent. Save your key encrypted on this device or use it for one search session.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        OutlinedTextField(model,{model=it.take(128);budget=null;checkError=false},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true,enabled=!busy&&!checking)
+        OutlinedTextField(model,{model=it.take(128);budget=null;checkError=false},Modifier.fillMaxWidth(),label={Text("Model ID")},shape=RoundedCornerShape(18.dp),singleLine=true,enabled=!busy&&!checking)
         OutlinedTextField(token,{token=it.take(4096);budget=null;checkError=false},Modifier.fillMaxWidth(),
-            label={Text("OpenRouter API key")},
+            label={Text("OpenRouter API key")},shape=RoundedCornerShape(18.dp),
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
             singleLine=true,enabled=!busy&&!checking)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
