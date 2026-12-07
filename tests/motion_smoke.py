@@ -419,12 +419,66 @@ def exercise_interactions():
     touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
-    reopen(); swipe_workspace("down"); wait_for("Recent"); tap("Recent"); wait_for("AAA Launcher QA, Standard profile","content-desc"); tap("Close Universal Search","content-desc")
-    swipe_workspace("up"); wait_for("All apps"); tap("Sort","content-desc"); tap("Most recent"); wait_for(fixture,"content-desc")
-    assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
-    tap("Sort","content-desc"); tap("Most used"); wait_for(fixture,"content-desc")
-    assert prefs().get("drawer_sort")=="frequent","Frequent drawer sort was not persisted"
-    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search; usage sort controls",flush=True)
+    # Existing synthetic aliases let us distinguish true ranking from A-Z or mere visibility.
+    # This focused test is restricted to the guarded disposable emulator above.
+    alias="ZZZ Folder B QA"
+    qa="com.goreecloud.launcher.qa"
+    def folder_aliases(enabled):
+        run("shell","am","start","-W","-n",qa+"/.FixtureActivity","--es","folder_fixture","enable" if enabled else "disable")
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            available=run("shell","cmd","package","query-activities","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",qa)
+            found=[bool(re.search(r"com\.goreecloud\.launcher\.qa/(?:com\.goreecloud\.launcher\.qa)?\.Folder"+letter+r"\b",available)) for letter in ("B","C")]
+            if all(value==enabled for value in found):return
+            time.sleep(.4)
+        raise AssertionError("Synthetic alias state did not change")
+    def assert_order(first,second):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            positions={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+            if len(positions)==2:
+                x,y=positions[first]; x2,y2=positions[second]
+                if y<y2-12 or (abs(y-y2)<=12 and x<x2):return
+            time.sleep(.4)
+        raise AssertionError("Expected rendered order: "+first+" before "+second)
+    try:
+        folder_aliases(True)
+        reopen();wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text","ZZZ");tap(alias+", Standard profile","content-desc")
+        wait_for("Disposable launcher test application",all_packages=True)
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            records=[{row[0]:(int(row[1]),int(row[2])) for line in prefs().get(name,"").splitlines() if len(row:=line.split("\t"))==3} for name in ("search_launch_history","local_launch_history")]
+            aliases=[[(k,v) for k,v in record.items() if k.startswith(qa+"/") and k.endswith(".FolderB")] for record in records]
+            if all(len(rows)==1 and rows[0][1][0]==1 for rows in aliases):
+                assert aliases[0]==aliases[1],"Alias launch histories disagree"
+                break
+            time.sleep(.25)
+        else:raise AssertionError("Alias launch not recorded exactly once")
+        reopen();wait_for("Page 1 of 2","content-desc")
+        # The first fixture is dock-pinned; the alias is eligible for automatic Home.
+        wait_for(alias,"content-desc")
+        swipe_workspace("down");wait_for("Recent");tap("Recent")
+        assert_order(alias+", Standard profile",fixture+", Standard profile")
+        tap("Frequent");assert_order(fixture+", Standard profile",alias+", Standard profile")
+        tap("Close Universal Search","content-desc")
+        swipe_workspace("up");wait_for("All apps")
+        tap("Sort","content-desc");tap("Most recent")
+        assert_order(alias,fixture)
+        assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
+        tap("Sort","content-desc");tap("Most used")
+        assert_order(fixture,alias)
+        assert prefs().get("drawer_sort")=="frequent","Frequent drawer sort was not persisted"
+        tap("Settings","content-desc");wait_for("Launcher Settings")
+        settings_item("Search suggestions")
+        settings_item("Frequent and Recent history off",click=False)
+        assert "search_launch_history" not in prefs(),"Revoked search history retained"
+        assert prefs().get("drawer_sort")=="ascending","Revocation did not reset usage sort"
+        assert "local_launch_history" in prefs(),"Independent Home history lost"
+        print("PASS exact launch counts, automatic Home refresh, distinct Recent/Frequent rendered order, drawer sort and revocation",flush=True)
+    finally:
+        folder_aliases(False)
 
 original=home()
 assert "/" in original and PKG not in original
