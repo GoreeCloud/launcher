@@ -1269,7 +1269,15 @@ class HomeActivity : ComponentActivity() {
                         }else{
                             val chosen=wallpaperChoice
                             val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,chosen){value=withContext(Dispatchers.Default){WallpaperCollection.render(chosen,540,1188).asImageBitmap()}}
-                            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp).clip(RoundedCornerShape(26.dp)),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}}
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
+                                val ratio=540f/1188f
+                                val previewWidth=minOf(maxWidth,maxHeight*ratio)
+                                if(previewWidth>0.dp){
+                                    Surface(Modifier.width(previewWidth).aspectRatio(ratio),shape=RoundedCornerShape(26.dp),color=scheme.surfaceContainerHigh){
+                                        preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
+                                    }
+                                }
+                            }
                             Text(WallpaperCollection.designs[chosen].name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
                             Button(enabled=!wallpaperApplying,onClick={
                                 wallpaperApplying=true
@@ -1278,7 +1286,7 @@ class HomeActivity : ComponentActivity() {
                                         val wm=WallpaperManager.getInstance(this@HomeActivity)
                                         check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
                                         val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)}finally{bitmap.recycle()}
+                                        try{check(wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
                                     }}
                                     wallpaperApplying=false
                                     if(result.isSuccess){toast("Home wallpaper applied");wallpaperChoice=-1;wallpapersOpen=false}else toast("Could not set home wallpaper")
@@ -1937,7 +1945,11 @@ class HomeActivity : ComponentActivity() {
                             add("Remove $position widget" to {widgetTarget=WidgetTarget(selectedPage,slot,id);widgetReturn="widgets";dialog="removeWidget"})
                         }
                     }}
-                    Menu(if(free==null)"Manage widgets" else "Add or manage widgets",{dialog=""},actions+if(free==null)emptyList() else providers.map{info->info.loadLabel(packageManager) to {dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)}})
+                    WidgetPickerDialog(providers,actions,free!=null,close={dialog=""},add={info->
+                        if(allowLayoutEdit()&&WidgetSlots.freeSlot(widgetIds(selectedPage))!=null){
+                            dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)
+                        }
+                    })
                 }
                 "widgetOptions" -> {
                     val target=widgetTarget
@@ -2597,7 +2609,12 @@ class HomeActivity : ComponentActivity() {
             if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null)Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
                 Glyph(if(profile==SearchDiscovery.WORK)"briefcase" else "profiles",MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
             };NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(if(profile==null)Alignment.BottomEnd else Alignment.TopStart),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
-            if(labels)Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(labels){
+                if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
+                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
         }
     }
     @OptIn(ExperimentalFoundationApi::class)

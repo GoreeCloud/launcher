@@ -84,6 +84,16 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("minLines=2,maxLines=2",activity)
         self.assertEqual(activity.count('contentDescription="Add page"'),1)
         self.assertLess(activity.index('contentDescription="Add page"'),activity.index('EditorAction("Wallpapers"'))
+    def test_drawer_labels_use_two_lines_without_changing_home_or_dock(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        layout=(base/"HomeLayout.kt").read_text()
+        tile=activity[activity.index("private fun AppTile("):activity.index("private fun FolderTile(")]
+        self.assertIn("if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2",tile)
+        self.assertIn("else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)",tile)
+        self.assertIn("val labelHeight=if(labels)ceil(40*scale).toInt() else 0",layout)
+        self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",tile)
+
     def test_universal_search_local_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
