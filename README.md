@@ -6,12 +6,19 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 The numeric version is a candidate until the official signed GitHub release is published. Current stable is v0.20.3 Build 50. This incremental update includes:
 - Configurable 4/5/6-app dock capacity, centered occupied slots, preserved pins, draft dock management, appearance and settings search.
 - Optional explicit wallpaper selection and application during onboarding, retained layout and Android Home role consent.
-- Personal and accessible related-profile drawer tabs, correct-profile launch and profile lifecycle refresh. Work shortcuts are launch-only in this release; no private-space permission.
+- Personal and accessible related-profile drawer tabs, correct-profile launch, explicit device-local home pins, and profile lifecycle refresh. Android 15+ identifies managed Work profiles; older accessible related profiles are labeled Other. Portable layout backups exclude related-profile identities; no private-space permission.
 - Immediate context menu and drag-ready notice on long press; movement dismisses the menu, stationary release retains normal menu actions.
 - Successful home, dock, drawer and Universal Search launches use shared local event recording, with independent existing history consent.
 - Startup refresh deduplication and loading/error states; measured physical cold-start and screenshot acceptance still required.
 
-Historical development notes below describe earlier revisions and do not supersede this candidate's scope. Focused acceptance at 2089d09 passed actual dock geometry, pre-release menu, continuous drag, exact four-location counts, onboarding and managed-profile routing. Final numeric source, full motion/upgrade, production signing and physical acceptance remain required.
+- App-first Universal Search: no persistent AI configuration footer; AI controls reside in Universal Search Settings. Query-specific results and existing consent controls remain available.
+- Device-local workspace edit lock, home-page names and default page, independent dock icon size/labels, and enhanced local app matching.
+
+Automated qualification passed for exact candidate c2183d4017cf6b17eec2ae3f85ddec056b029d9e on December 6, 2026. Production signing, protected release provenance and physical acceptance remain required. Historical notes below describe earlier revisions, not the current release state.
+
+**Make home your own.**
+
+Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented features](docs/IMPLEMENTED%20FEATURES.md), [planned features](docs/PLANNED%20FEATURES.md), [roadmap](docs/ROADMAP.md), [competitive objectives](docs/COMPETITIVE-OBJECTIVES.md), [integrations](docs/INTEGRATIONS.md).
 
 ## Development preview 0.15.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.

@@ -1,0 +1,18 @@
+# Planned features
+
+Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.4 (51) is a candidate, not a published release. Automated evidence applies to exact runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+
+## Release-blocking priorities
+
+1. Qualify protected source and approved original signing identity; independently verify final signed artifact and compatible update path. Preserve the existing installation and layout. No signer substitution or automatic uninstall.
+2. Verify physical Home role persistence, dock geometry, app-first search with keyboard, wallpaper application, notification consent/revocation, profile availability and recovery. Capture evidence against the actual candidate.
+3. Review final dependency notices, asset rights and exact release provenance; publish only after all applicable gates pass.
+
+## Deferred development
+
+- Broader widget/provider compatibility and constraints; measure real-device performance and accessibility.
+- Search keyboard navigation and additional local sources, only after privacy and permission review. Explicit external query routing only; no automatic indexing of protected content.
+- Further integration with GoreeCloud UI, Mesh, Identity, GoreeShield and Wardveil under verified scoped contracts. No claim of operational integration until accepted.
+- Consider real blur only for permitted content and supported devices, preserving contrast and a translucent fallback.
+
+Acceptance for each feature requires actual behavior, permissions/denial, regression coverage and physical evidence where applicable. Do not expand frozen release scope to deliver these plans. See [search roadmap](universal-search-roadmap.md) and [visual qualification](release-and-visual-effects.md).
