@@ -1,8 +1,10 @@
 # Changelogs
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.4 (51) is a candidate, not a published release. Automated evidence applies to exact runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
-## Unreleased — 0.20.4 (51)
+## Unreleased — 0.20.5 (52)
+
+- Dec 7: allocate a strictly newer corrective version code (52) rather than reuse Build 51; existing application behavior unchanged. Exact new build checks pending.
 
 - Dec 6: removed the persistent AI Support configuration footer and its divider from Universal Search; retained dedicated settings and query-specific results. Updated source and motion regressions.
 - Dec 5–6: explicit 4/5/6 dock capacity, occupied-slot spacing, independent dock icon size/labels, draft dock management and appearance; home page names/default page and workspace edit protection.

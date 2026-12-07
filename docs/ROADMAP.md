@@ -1,12 +1,12 @@
 # Roadmap
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.4 (51) is a candidate, not a published release. Automated evidence applies to exact runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 | Milestone | Status / gate |
 | --- | --- |
 | Stable 0.20.3 | Published; retain compatible update/recovery path |
-| Integrated 0.20.4 | Runtime source candidate; automated acceptance complete on exact commit |
-| Documentation | Standard set introduced in this documentation-only change; default-branch readback pending |
+| Integrated 0.20.5 (52) | Corrective candidate; prior Build 51 runtime qualified, exact new build acceptance pending |
+| Documentation | Standard set introduced and verified in preceding documentation revision; default-branch readback pending |
 | Protected source | Review and merge through branch protection; exact final source/build verification |
 | Signing and upgrade | Original identity recovery verified separately; permanent authorized signer enrollment and actual signed artifact validation outstanding |
 | Physical qualification | Verify Home, search, dock, profiles, wallpaper, badge consent, recovery and visual fidelity |

@@ -1,6 +1,6 @@
 # Competitive objectives
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.4 (51) is a candidate, not a published release. Automated evidence applies to exact runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 Reference categories: Android's native launcher experience and customization-oriented launchers such as Nova Launcher (inspiration only; this is original Apache-2.0 source, not a fork). No comparative feature audit or superiority claim has been made.
 

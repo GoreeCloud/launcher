@@ -2,7 +2,7 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## v0.20.4 — Build 51 (release qualification)
+## v0.20.5 — Build 52 (release qualification)
 The numeric version is a candidate until the official signed GitHub release is published. Current stable is v0.20.3 Build 50. This incremental update includes:
 - Configurable 4/5/6-app dock capacity, centered occupied slots, preserved pins, draft dock management, appearance and settings search.
 - Optional explicit wallpaper selection and application during onboarding, retained layout and Android Home role consent.
@@ -14,7 +14,7 @@ The numeric version is a candidate until the official signed GitHub release is p
 - App-first Universal Search: no persistent AI configuration footer; AI controls reside in Universal Search Settings. Query-specific results and existing consent controls remain available.
 - Device-local workspace edit lock, home-page names and default page, independent dock icon size/labels, and enhanced local app matching.
 
-Automated qualification passed for exact candidate c2183d4017cf6b17eec2ae3f85ddec056b029d9e on December 6, 2026. Production signing, protected release provenance and physical acceptance remain required. Historical notes below describe earlier revisions, not the current release state.
+Automated qualification passed for the prior Build 51 runtime candidate c2183d4017cf6b17eec2ae3f85ddec056b029d9e. Build 52 assigns a strictly newer version to the corrective update; exact Build 52 qualification is pending. No runtime behavior changes in the version increment. Production signing, protected release provenance and physical acceptance remain required. Historical notes below describe earlier revisions, not the current release state.
 
 **Make home your own.**
 
