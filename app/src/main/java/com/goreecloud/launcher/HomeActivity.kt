@@ -744,7 +744,7 @@ class HomeActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) { toast("App is unavailable"); loadApps() }
         catch (_: SecurityException) { toast("App is unavailable"); loadApps() }
     }
-    /** All successful app launches share one event; history scopes retain independent consent. */
+    /** Successful launches always update local ranking; optional search suggestions retain independent consent. */
     private fun recordSuccessfulLaunch(key:String){
         val search=searchHistoryEnabled()
         val now=System.currentTimeMillis()
@@ -1107,7 +1107,7 @@ class HomeActivity : ComponentActivity() {
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
             val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision){(0 until count).map(::pageCells)}
-            val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"),true)
+            val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=temporarySearch
             fun finishEditing(){editing=false}
