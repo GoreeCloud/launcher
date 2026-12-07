@@ -399,7 +399,7 @@ def exercise_interactions():
     settings_item("Search suggestions")
     wait_for("Frequent and Recent enabled · on-device")
     leave_settings_local()
-    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Usage before consent"
+    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
     swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
@@ -474,7 +474,7 @@ def exercise_interactions():
         settings_item("Search suggestions")
         settings_item("Frequent and Recent history off",click=False)
         assert "search_launch_history" not in prefs(),"Revoked search history retained"
-        assert prefs().get("drawer_sort")=="ascending","Revocation did not reset usage sort"
+        assert prefs().get("drawer_sort")=="frequent","Required drawer sort lost after optional suggestion revocation"
         assert "local_launch_history" in prefs(),"Independent Home history lost"
         print("PASS exact launch counts, automatic Home refresh, distinct Recent/Frequent rendered order, drawer sort and revocation",flush=True)
     finally:
