@@ -187,11 +187,13 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         launch=activity[activity.index("private fun launchVerified"):activity.index("private fun appInfo")]
         self.assertLess(launch.index("startMainActivity"),launch.index("recordSuccessfulLaunch(key)"))
-        self.assertIn("if(!search&&!home)return",launch)
-        self.assertIn('val home=homeMode()!="manual"&&!key.startsWith("profile:")',launch)
+        self.assertIn('editor.putString("local_launch_history",UsageRank.encode(UsageRank.next(localUsageRecords(),key,now)))',launch)
+        self.assertNotIn('!key.startsWith("profile:")',launch)
+        self.assertIn("val eligible=(apps.map{it.key}+visible).filterNot{it in excluded}",activity)
+        self.assertIn("drawerSort,localUsageRecords()",activity)
         self.assertIn("val now=System.currentTimeMillis()",launch)
         self.assertIn("val saved=editor.commit();revision++",launch)
-        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows)",activity)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision)",activity)
         self.assertIn("val cells=workspaceCells[index]",activity)
         self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
         self.assertIn("DrawerOrganization.effectiveSort",activity)
@@ -216,10 +218,10 @@ class ManifestTests(unittest.TestCase):
     def test_drawer_related_profiles_are_separate_and_ephemeral(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
-        for required in ('relatedApps().entries','remember(profileRevision)','registerCallback(profileCallback',
+        for required in ('relatedApps().entries','relatedCatalogRevision==profileRevision','registerCallback(profileCallback',
                          'unregisterCallback(profileCallback)','ACTION_MANAGED_PROFILE_UNAVAILABLE',
                          'ACTION_MANAGED_PROFILE_UNLOCKED','SearchDiscovery.visible(profileEntries.map{it.entry}',
-                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}'):
+                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}','label={Text("All profiles")}'):
             self.assertIn(required,activity)
         self.assertNotIn("ACCESS_HIDDEN_PROFILES",manifest)
         self.assertNotIn("QUERY_ALL_PACKAGES",manifest)
