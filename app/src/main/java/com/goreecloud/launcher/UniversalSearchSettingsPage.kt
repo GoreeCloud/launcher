@@ -63,7 +63,7 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Standard profile badges","Work and duplicate apps always remain identified",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent and Recent launch history",history,onHistory)
+            SearchSettingToggle("Local suggestions","Frequent, Recent and usage-based drawer sorting",history,onHistory)
             Text("Turning off clears history. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
         SearchSettingsGroup("AI Support"){
