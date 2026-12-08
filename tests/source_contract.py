@@ -187,10 +187,16 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         launch=activity[activity.index("private fun launchVerified"):activity.index("private fun appInfo")]
         self.assertLess(launch.index("startMainActivity"),launch.index("recordSuccessfulLaunch(key)"))
-        self.assertIn("if(!search&&!home)return",launch)
-        self.assertIn('val home=homeMode()!="manual"&&!key.startsWith("profile:")',launch)
+        self.assertIn('editor.putString("local_launch_history",UsageRank.encode(UsageRank.next(localUsageRecords(),key,now)))',launch)
+        self.assertNotIn('!key.startsWith("profile:")',launch)
+        self.assertIn("val eligible=(apps.map{it.key}+visible).filterNot{it in excluded}",activity)
+        self.assertIn("drawerSort,localUsageRecords()",activity)
         self.assertIn("val now=System.currentTimeMillis()",launch)
-        self.assertIn("editor.apply();revision++",launch)
+        self.assertIn("val saved=editor.commit();revision++",launch)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision)",activity)
+        self.assertIn("val cells=workspaceCells[index]",activity)
+        self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
+        self.assertIn("DrawerOrganization.effectiveSort",activity)
         self.assertIn("onLaunch={appKey->searchOverlay=null;launchApp(appKey)}",activity)
 
     def test_profile_search_grid_and_local_history(self):
@@ -212,10 +218,10 @@ class ManifestTests(unittest.TestCase):
     def test_drawer_related_profiles_are_separate_and_ephemeral(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         manifest=(ROOT/"app/src/main/AndroidManifest.xml").read_text()
-        for required in ('relatedApps().entries','remember(profileRevision)','registerCallback(profileCallback',
+        for required in ('relatedApps().entries','relatedCatalogRevision==profileRevision','registerCallback(profileCallback',
                          'unregisterCallback(profileCallback)','ACTION_MANAGED_PROFILE_UNAVAILABLE',
                          'ACTION_MANAGED_PROFILE_UNLOCKED','SearchDiscovery.visible(profileEntries.map{it.entry}',
-                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}'):
+                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}','label={Text("All profiles")}'):
             self.assertIn(required,activity)
         self.assertNotIn("ACCESS_HIDDEN_PROFILES",manifest)
         self.assertNotIn("QUERY_ALL_PACKAGES",manifest)
@@ -352,6 +358,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('if(web){',ai)
         self.assertIn('openrouter:web_search',ai)
         self.assertIn('step_count_is',ai)
+        self.assertIn('put("zdr",true)',ai)
+        self.assertIn('put("require_parameters",true)',ai)
+        self.assertIn("SearchAi.details(answer)",activity)
         self.assertIn('url_citation',ai)
         self.assertIn('SearchAi.safeSource(source.url)',activity)
         self.assertIn('https://openrouter.ai/api/v1/key',ai)
@@ -379,17 +388,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('"search_result_order" to SearchOrder.labels.keys',(base/"LayoutBackup.kt").read_text())
         self.assertIn('"device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}',activity)
         self.assertIn('"notification_access" -> openNotificationAccess()',activity)
-    def test_native_icon_swipe_and_brave_only(self):
+    def test_native_icon_swipe_and_searxng_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("iconSwipeAction(target.key)",activity)
         self.assertIn("if(action!=null)launchApp(action)",activity)
         self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
         engine=(base/"WebSearchEngine.kt").read_text()
-        self.assertIn("https://search.brave.com/search?q=",engine)
+        self.assertIn("https://searxng.goreecloud.com/search?q=",engine)
         self.assertNotIn("webEngine",activity)
         self.assertNotIn("Web search engine",(base/"UniversalSearchSettingsPage.kt").read_text())
-        self.assertIn('Text("Search Brave")',activity)
+        self.assertIn('Text("Search SearXNG")',activity)
+        self.assertNotIn("search.brave.com",engine)
         self.assertNotIn("duckduckgo.com",engine)
         self.assertNotIn("google.com",engine)
         self.assertNotIn("bing.com",engine)

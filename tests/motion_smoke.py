@@ -209,6 +209,59 @@ def exercise_profiles(required=False):
             else:raise AssertionError("Work result did not open fixture in the managed profile")
             print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
             if required:
+                # Work has two launches; personal will have one newer launch.
+                # Compare rendered cells, not only the stored preference or presence.
+                def leave_drawer():
+                    # Compose dialog dismissal and drawer animations are asynchronous.
+                    # Never send Back while the sort dialog still owns the window.
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        nodes=tree()
+                        if any(n.get("content-desc")=="Page 1 of 2" for n in nodes):
+                            return
+                        if any(n.get("text")=="All apps" for n in nodes) and not any(n.get("text")=="Drawer sort" for n in nodes):
+                            touch("keyevent","KEYCODE_BACK")
+                            # Wait for the actual workspace instead of rapidly injecting Back.
+                            for _ in range(4):
+                                time.sleep(.5)
+                                if any(n.get("content-desc")=="Page 1 of 2" for n in tree()):return
+                        time.sleep(.4)
+                    wait_for("Page 1 of 2","content-desc",timeout=5)
+                def reopen_home():
+                    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                    leave_drawer()
+                def assert_rank(first,second):
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        found={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+                        if len(found)==2:
+                            x,y=found[first];xx,yy=found[second]
+                            if y<yy-12 or (abs(y-yy)<=12 and x<xx):return
+                        time.sleep(.4)
+                    raise AssertionError("Expected mixed profile rank "+first+" before "+second)
+                def select_home_rank(label):
+                    swipe_workspace("up");wait_for("All apps");tap("Settings","content-desc");wait_for("Launcher Settings")
+                    settings_item("Home app selection");tap(label);tap("Save")
+                    tap("Back from settings","content-desc");wait_for("All apps");leave_drawer()
+                reopen_home()
+                swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
+                wait_for("Disposable launcher test application",all_packages=True)
+                root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                history=next((n.text or "" for n in root if n.get("name")=="local_launch_history"),"")
+                records=[row.split("\t") for row in history.splitlines()]
+                work=[row for row in records if len(row)==3 and row[0].startswith("profile:") and ":com.goreecloud.launcher.qa/" in row[0]]
+                personal=[row for row in records if len(row)==3 and row[0].startswith("com.goreecloud.launcher.qa/")]
+                assert len(work)==len(personal)==1 and int(work[0][1])==2 and int(personal[0][1])==1 and int(personal[0][2])>int(work[0][2]),"Profile identities or counts were not independent"
+                reopen_home();swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                tap("Sort","content-desc");tap("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
+                tap("Sort","content-desc");tap("A–Z")
+                leave_drawer()
+                select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
+                select_home_rank("Manual shortcuts")
+                print("PASS combined personal/work drawer and Home frequency/recency with distinct local identities",flush=True)
                 run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
                 wait_for("Page 1 of 2","content-desc")
                 before=saved_page_two()
@@ -399,7 +452,7 @@ def exercise_interactions():
     settings_item("Search suggestions")
     wait_for("Frequent and Recent enabled · on-device")
     leave_settings_local()
-    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Usage before consent"
+    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
     swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
@@ -419,7 +472,66 @@ def exercise_interactions():
     touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
-    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search",flush=True)
+    # Existing synthetic aliases let us distinguish true ranking from A-Z or mere visibility.
+    # This focused test is restricted to the guarded disposable emulator above.
+    alias="ZZZ Folder B QA"
+    qa="com.goreecloud.launcher.qa"
+    def folder_aliases(enabled):
+        run("shell","am","start","-W","-n",qa+"/.FixtureActivity","--es","folder_fixture","enable" if enabled else "disable")
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            available=run("shell","cmd","package","query-activities","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",qa)
+            found=[bool(re.search(r"com\.goreecloud\.launcher\.qa/(?:com\.goreecloud\.launcher\.qa)?\.Folder"+letter+r"\b",available)) for letter in ("B","C")]
+            if all(value==enabled for value in found):return
+            time.sleep(.4)
+        raise AssertionError("Synthetic alias state did not change")
+    def assert_order(first,second):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            positions={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+            if len(positions)==2:
+                x,y=positions[first]; x2,y2=positions[second]
+                if y<y2-12 or (abs(y-y2)<=12 and x<x2):return
+            time.sleep(.4)
+        raise AssertionError("Expected rendered order: "+first+" before "+second)
+    try:
+        folder_aliases(True)
+        reopen();wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text","ZZZ");tap(alias+", Standard profile","content-desc")
+        wait_for("Disposable launcher test application",all_packages=True)
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            records=[{row[0]:(int(row[1]),int(row[2])) for line in prefs().get(name,"").splitlines() if len(row:=line.split("\t"))==3} for name in ("search_launch_history","local_launch_history")]
+            aliases=[[(k,v) for k,v in record.items() if k.startswith(qa+"/") and k.endswith(".FolderB")] for record in records]
+            if all(len(rows)==1 and rows[0][1][0]==1 for rows in aliases):
+                assert aliases[0]==aliases[1],"Alias launch histories disagree"
+                break
+            time.sleep(.25)
+        else:raise AssertionError("Alias launch not recorded exactly once")
+        reopen();wait_for("Page 1 of 2","content-desc")
+        # The first fixture is dock-pinned; the alias is eligible for automatic Home.
+        wait_for(alias,"content-desc")
+        swipe_workspace("down");wait_for("Recent");tap("Recent")
+        assert_order(alias+", Standard profile",fixture+", Standard profile")
+        tap("Frequent");assert_order(fixture+", Standard profile",alias+", Standard profile")
+        tap("Close Universal Search","content-desc")
+        swipe_workspace("up");wait_for("All apps")
+        tap("Sort","content-desc");tap("Most recent")
+        assert_order(alias,fixture)
+        assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
+        tap("Sort","content-desc");tap("Most used")
+        assert_order(fixture,alias)
+        assert prefs().get("drawer_sort")=="frequent","Frequent drawer sort was not persisted"
+        tap("Settings","content-desc");wait_for("Launcher Settings")
+        settings_item("Search suggestions")
+        settings_item("Frequent and Recent history off",click=False)
+        assert "search_launch_history" not in prefs(),"Revoked search history retained"
+        assert prefs().get("drawer_sort")=="frequent","Required drawer sort lost after optional suggestion revocation"
+        assert "local_launch_history" in prefs(),"Independent Home history lost"
+        print("PASS exact launch counts, automatic Home refresh, distinct Recent/Frequent rendered order, drawer sort and revocation",flush=True)
+    finally:
+        folder_aliases(False)
 
 original=home()
 assert "/" in original and PKG not in original
@@ -506,16 +618,16 @@ query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
-web_row=bounds(wait_for("Search Brave"))
-assert web_row[1]>=result[3],"Search Brave overlaps results"
+web_row=bounds(wait_for("Search SearXNG"))
+assert web_row[1]>=result[3],"Search SearXNG overlaps results"
 assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("All results ▾")
 tap("Apps")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search Brave" for n in tree()),"App-only filter exposed browser action"
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter exposed browser action"
 tap("Apps ▾")
 tap("All results")
-wait_for("Search Brave")
+wait_for("Search SearXNG")
 tap("Clear search","content-desc")
 print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))

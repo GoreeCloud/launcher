@@ -12,7 +12,7 @@ internal object LayoutBackup {
     private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = SetupOptions.gestures.toSet()
-    private val sorts = setOf("ascending","descending")
+    private val sorts = DrawerOrganization.sortLabels.keys
     private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56)
     private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")
     private val enums = mapOf("icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)
