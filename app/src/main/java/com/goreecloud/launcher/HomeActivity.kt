@@ -2137,23 +2137,28 @@ class HomeActivity : ComponentActivity() {
         var aiSources by remember{mutableStateOf(emptyList<SearchAi.Source>())}
         var aiDetails by remember{mutableStateOf("")}
         var aiWebRequested by remember{mutableStateOf(false)}
-        fun disableAi(){
-            if(!openRouterVault.clear()){toast("Could not clear stored credentials; retry");return}
-            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiSources=emptyList();aiDetails=""
-        }
+        val aiGate=remember{AiRequestGate()}
         var aiBusy by remember{mutableStateOf(false)}
         var aiConsent by remember{mutableStateOf<String?>(null)}
+        fun invalidateAi(){
+            aiGate.invalidate();aiConsent=null;aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""
+        }
+        fun disableAi(){
+            if(!openRouterVault.clear()){toast("Could not clear stored credentials; retry");return}
+            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;invalidateAi()
+        }
         val aiScope=rememberCoroutineScope()
         var expandedAnswer by remember{mutableStateOf(false)}
         var initialSearchFocus by remember{mutableStateOf(true)}
         fun requestAnswer(question:String,useWeb:Boolean){
-            if(aiBusy||!aiEnabled||question.isBlank())return
+            if(aiBusy||!aiEnabled||question.isBlank()||question!=query)return
+            val ticket=aiGate.begin()?:return
             val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
             aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=question
             aiScope.launch{
                 val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
                 aiBusy=false
-                if(query!=question||aiAnswerQuery!=question)return@launch
+                if(!aiGate.complete(ticket)||!aiEnabled||query!=question||aiAnswerQuery!=question)return@launch
                 result.onSuccess{answer->
                     aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
                     aiSources=answer.sources
@@ -2188,12 +2193,12 @@ class HomeActivity : ComponentActivity() {
                     Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
                         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
                                 placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""}
+                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
@@ -2299,6 +2304,7 @@ class HomeActivity : ComponentActivity() {
                                         if(aiEnabled){
                                             FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask OpenRouter")}
                                             OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("OpenRouter + web")}
+                                            if(aiBusy&&aiAnswerQuery.isNotBlank())TextButton(onClick={invalidateAi()}){Text("Discard response")}
                                         }
                                     }
                                 }
@@ -2360,7 +2366,7 @@ class HomeActivity : ComponentActivity() {
                         val ok=if(rememberKey)openRouterVault.save(config) else openRouterVault.clear()
                         if(ok){
                             aiModel=config.model;aiToken=config.token;aiRemembered=rememberKey
-                            aiEnabled=true;aiAnswer="";aiSources=emptyList();aiDetails="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
+                            aiEnabled=true;invalidateAi();keyboard?.hide();aiCredentialSettings=false;searchSettings=false
                         }else toast("Secure credential storage unavailable; no configuration applied")
                     },
                     onDisable={disableAi();aiConsent=null})
