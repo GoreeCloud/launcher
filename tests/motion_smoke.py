@@ -339,7 +339,21 @@ def exercise_local_file_search():
         wait_for("Choose folder");wait_for("Select a folder to begin.")
         # Cancellation must leave the app with no selected root.
         tap("Choose folder");picker_node(("Use this folder",))
-        touch("keyevent","KEYCODE_BACK");wait_for("Choose folder");wait_for("Select a folder to begin.")
+        # Back may move up within DocumentsUI before dismissing the picker.
+        # Send another Back only while the actual system picker still owns the UI.
+        deadline=time.monotonic()+35
+        attempts=0
+        while time.monotonic()<deadline:
+            nodes=tree(True)
+            if any(n.get("package")==PKG and n.get("text")=="Choose folder" for n in nodes):break
+            if attempts<5 and any(n.get("package") in ("com.android.documentsui","com.google.android.documentsui") for n in nodes):
+                touch("keyevent","KEYCODE_BACK");attempts+=1
+                time.sleep(.8)
+            else:time.sleep(.4)
+        else:
+            print("Disposable cancellation controls:",[(n.get("package"),n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in tree(True) if n.get("text") or n.get("content-desc")][:60],flush=True)
+            raise AssertionError("System picker did not return to unselected Launcher file-search panel")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
         tap("Choose folder")
         # The initial-location hint is not a grant. Select the exact synthetic
         # directory and confirm access in the real system picker.
