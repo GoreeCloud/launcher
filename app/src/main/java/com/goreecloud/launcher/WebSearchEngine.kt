@@ -2,8 +2,9 @@ package com.goreecloud.launcher
 
 import java.net.URLEncoder
 
-/** Brave only until the owner accepts stable GoreeCloud Search. No alternate provider or fallback. */
+/** Sole owner-designated web provider until qualified GoreeCloud Search. No fallback. */
 internal object WebSearchEngine {
-    fun url(query:String):String="https://search.brave.com/search?q="+
+    const val ENDPOINT="https://searxng.goreecloud.com/search?q="
+    fun url(query:String):String=ENDPOINT+
         URLEncoder.encode(query.take(UniversalSearch.MAX_QUERY),"UTF-8")
 }
