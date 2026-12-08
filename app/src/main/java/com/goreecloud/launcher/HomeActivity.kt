@@ -1823,7 +1823,7 @@ class HomeActivity : ComponentActivity() {
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
                 "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->SetupOptions.gestureLabel(v) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
-                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in Brave Search in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in SearXNG in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (personal app identifiers; excludes work pins)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -1864,7 +1864,7 @@ class HomeActivity : ComponentActivity() {
                         Text("Local by default",style=MaterialTheme.typography.titleSmall)
                         Text("Preferences, device search and launch history stay on your device.")
                         Text("Online services",style=MaterialTheme.typography.titleSmall)
-                        Text("Brave Search opens in your browser. OpenRouter only receives questions you choose to send.")
+                        Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.")
                         Text("Privacy and security",style=MaterialTheme.typography.titleSmall)
                         Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
                     }
@@ -2135,10 +2135,11 @@ class HomeActivity : ComponentActivity() {
         var aiAnswer by remember{mutableStateOf("")}
         var aiAnswerQuery by remember{mutableStateOf("")}
         var aiSources by remember{mutableStateOf(emptyList<SearchAi.Source>())}
+        var aiDetails by remember{mutableStateOf("")}
         var aiWebRequested by remember{mutableStateOf(false)}
         fun disableAi(){
             if(!openRouterVault.clear()){toast("Could not clear stored credentials; retry");return}
-            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiSources=emptyList()
+            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;aiAnswer="";aiSources=emptyList();aiDetails=""
         }
         var aiBusy by remember{mutableStateOf(false)}
         var aiConsent by remember{mutableStateOf<String?>(null)}
@@ -2148,7 +2149,7 @@ class HomeActivity : ComponentActivity() {
         fun requestAnswer(question:String,useWeb:Boolean){
             if(aiBusy||!aiEnabled||question.isBlank())return
             val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
-            aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiAnswerQuery=question
+            aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=question
             aiScope.launch{
                 val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
                 aiBusy=false
@@ -2156,6 +2157,7 @@ class HomeActivity : ComponentActivity() {
                 result.onSuccess{answer->
                     aiAnswer=if(useWeb&&answer.sources.isEmpty())answer.text+"\n\nNo web citations returned; verify independently." else answer.text
                     aiSources=answer.sources
+                    aiDetails=SearchAi.details(answer)
                 }.onFailure{aiAnswer="AI request failed. Check your OpenRouter key, model, credit limit and connection."}
             }
         }
@@ -2186,12 +2188,12 @@ class HomeActivity : ComponentActivity() {
                     Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
                         Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                             Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
                                 placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
                                 colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";aiAnswer="";aiSources=emptyList();aiAnswerQuery=""}
+                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""}
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }
@@ -2293,10 +2295,10 @@ class HomeActivity : ComponentActivity() {
                             "web"->{
                                 if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
                                     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search Brave")}
+                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search SearXNG")}
                                         if(aiEnabled){
-                                            FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask AI")}
-                                            OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("AI + web")}
+                                            FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask OpenRouter")}
+                                            OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("OpenRouter + web")}
                                         }
                                     }
                                 }
@@ -2306,6 +2308,7 @@ class HomeActivity : ComponentActivity() {
                                     Surface(shape=RoundedCornerShape(16.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
                                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                             Text("OpenRouter answer",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                                            if(aiDetails.isNotBlank())Text(aiDetails,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
                                             Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyMedium,maxLines=6,overflow=TextOverflow.Ellipsis)
                                             TextButton(onClick={expandedAnswer=true;keyboard?.hide()}){Text("Read full answer")}
                                         }
@@ -2357,7 +2360,7 @@ class HomeActivity : ComponentActivity() {
                         val ok=if(rememberKey)openRouterVault.save(config) else openRouterVault.clear()
                         if(ok){
                             aiModel=config.model;aiToken=config.token;aiRemembered=rememberKey
-                            aiEnabled=true;aiAnswer="";aiSources=emptyList();aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
+                            aiEnabled=true;aiAnswer="";aiSources=emptyList();aiDetails="";aiConsent=null;keyboard?.hide();aiCredentialSettings=false;searchSettings=false
                         }else toast("Secure credential storage unavailable; no configuration applied")
                     },
                     onDisable={disableAi();aiConsent=null})
@@ -2374,6 +2377,7 @@ class HomeActivity : ComponentActivity() {
                         }
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
                             Text(aiAnswerQuery,style=MaterialTheme.typography.titleLarge)
+                            if(aiDetails.isNotBlank())Text(aiDetails,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                             Text(formatAiAnswer(aiAnswer),style=MaterialTheme.typography.bodyLarge)
                             if(aiSources.isNotEmpty())Text("Sources",style=MaterialTheme.typography.titleMedium)
                             aiSources.forEachIndexed{index,source->
@@ -2392,7 +2396,7 @@ class HomeActivity : ComponentActivity() {
                     Surface(shape=RoundedCornerShape(12.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
                         Text(question,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium)
                     }
-                    Text(if(aiWebRequested)"Your question and derived web queries may be processed externally. Charges may apply." else "Only this question is sent. Charges may apply.",style=MaterialTheme.typography.bodySmall)
+                    Text(if(aiWebRequested)"Your question and derived web queries may be processed by OpenRouter and its web-tool providers. Charges may apply." else "Only this question is sent. Charges may apply.",style=MaterialTheme.typography.bodySmall)
                 }
             },
                 confirmButton={TextButton(onClick={requestAnswer(question,aiWebRequested)}){Text("Send question")}},dismissButton={TextButton(onClick={aiConsent=null}){Text("Cancel")}})
