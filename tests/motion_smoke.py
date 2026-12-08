@@ -309,7 +309,7 @@ def exercise_profiles(required=False):
 def exercise_local_file_search():
     # The global guard above requires a disposable emulator. Never use real files.
     suffix=uuid.uuid4().hex[:8]
-    name="LauncherQAFileSearch-"+suffix
+    name="GCQA-"+suffix
     root="/sdcard/Documents/"+name
     query="gc-qa-"+suffix
     match=query+".txt"
@@ -326,6 +326,7 @@ def exercise_local_file_search():
                 if found is not None:return found
             except (subprocess.SubprocessError,ET.ParseError):pass
             time.sleep(.4)
+        print("Disposable picker controls:",[(n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in picker_nodes() if n.get("text") or n.get("content-desc")][:60],flush=True)
         raise AssertionError("Document picker missing expected control: "+str(labels))
     def picker_tap(labels,key="text",timeout=25):
         touch("tap",*center(picker_node(labels,key,timeout)))
@@ -340,13 +341,26 @@ def exercise_local_file_search():
         tap("Choose folder");picker_node(("Use this folder",))
         touch("keyevent","KEYCODE_BACK");wait_for("Choose folder");wait_for("Select a folder to begin.")
         tap("Choose folder")
-        # Navigate using the real system picker, not a fabricated grant or injected preference.
-        picker_tap(("Show roots","Open navigation drawer"),"content-desc")
-        model=run("shell","getprop","ro.product.model").strip()
-        device=run("shell","settings","get","global","device_name").strip()
-        picker_tap(("Internal storage","Phone",model,device))
-        picker_tap(("Documents",))
-        picker_tap((name,))
+        # The initial-location hint is not a grant. Select the exact synthetic
+        # directory and confirm access in the real system picker.
+        try:
+            folder=picker_node((name,),timeout=12)
+        except AssertionError:
+            nodes=picker_nodes()
+            # Some Android variants start in storage root rather than Documents.
+            doc=next((n for n in nodes if n.get("text")=="Documents"),None)
+            if doc is not None:
+                touch("tap",*center(doc))
+            else:
+                drawer=next((n for n in nodes if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
+                if drawer is not None:
+                    touch("tap",*center(drawer))
+                model=run("shell","getprop","ro.product.model").strip()
+                device=run("shell","settings","get","global","device_name").strip()
+                picker_tap(("Internal storage","Phone",model,device))
+                picker_tap(("Documents",))
+            folder=picker_node((name,),timeout=25)
+        touch("tap",*center(folder))
         picker_tap(("Use this folder",))
         picker_tap(("Allow",))
         wait_for("Change folder",timeout=35)
