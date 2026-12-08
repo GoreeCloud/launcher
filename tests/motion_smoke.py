@@ -359,6 +359,113 @@ def exercise_profiles(required=False):
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
 
+def exercise_local_file_search():
+    # The global guard above requires a disposable emulator. Never use real files.
+    suffix=uuid.uuid4().hex[:8]
+    name="GCQA-"+suffix
+    root="/sdcard/Documents/"+name
+    query="gc-qa-"+suffix
+    match=query+".txt"
+    nested=query+"-nested.txt"
+    other="unrelated-fixture.txt"
+    def picker_nodes():
+        return [n for n in tree(True) if n.get("package") in ("com.android.documentsui","com.google.android.documentsui")]
+    def picker_node(labels,key="text",timeout=25):
+        wanted={label.casefold() for label in labels if label}
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            try:
+                found=next((n for n in picker_nodes() if (n.get(key) or "").casefold() in wanted),None)
+                if found is not None:return found
+            except (subprocess.SubprocessError,ET.ParseError):pass
+            time.sleep(.4)
+        print("Disposable picker controls:",[(n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in picker_nodes() if n.get("text") or n.get("content-desc")][:60],flush=True)
+        raise AssertionError("Document picker missing expected control: "+str(labels))
+    def picker_tap(labels,key="text",timeout=25):
+        touch("tap",*center(picker_node(labels,key,timeout)))
+    def select_folder():
+        # The initial-location hint is not a grant. Select the exact synthetic
+        # directory and confirm access in the real system picker.
+        try:
+            folder=picker_node((name,),timeout=12)
+        except AssertionError:
+            nodes=picker_nodes()
+            # Some Android variants start in storage root rather than Documents.
+            doc=next((n for n in nodes if n.get("text")=="Documents"),None)
+            if doc is not None:
+                touch("tap",*center(doc))
+            else:
+                drawer=next((n for n in nodes if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
+                if drawer is not None:
+                    touch("tap",*center(drawer))
+                model=run("shell","getprop","ro.product.model").strip()
+                device=run("shell","settings","get","global","device_name").strip()
+                picker_tap(("Internal storage","Phone",model,device))
+                picker_tap(("Documents",))
+            folder=picker_node((name,),timeout=25)
+        touch("tap",*center(folder))
+        picker_tap(("Use this folder",))
+        picker_tap(("Allow",))
+    run("shell","mkdir","-p",root+"/nested")
+    try:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):
+            run("shell","touch",f)
+        run("shell","echo",query,">",root+"/nested/"+nested)
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text",query);tap("Search local files")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
+        # Cancellation must leave the app with no selected root.
+        tap("Choose folder");picker_node(("Use this folder",))
+        # Back may move up within DocumentsUI before dismissing the picker.
+        # Send another Back only while the actual system picker still owns the UI.
+        deadline=time.monotonic()+35
+        attempts=0
+        while time.monotonic()<deadline:
+            nodes=tree(True)
+            if any(n.get("package")==PKG and n.get("text")=="Choose folder" for n in nodes):break
+            if attempts<5 and any(n.get("package") in ("com.android.documentsui","com.google.android.documentsui") for n in nodes):
+                touch("keyevent","KEYCODE_BACK");attempts+=1
+                time.sleep(.8)
+            else:time.sleep(.4)
+        else:
+            print("Disposable cancellation controls:",[(n.get("package"),n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in tree(True) if n.get("text") or n.get("content-desc")][:60],flush=True)
+            raise AssertionError("System picker did not return to unselected Launcher file-search panel")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Choose folder")
+        select_folder()
+        wait_for("Change folder",timeout=35)
+        wait_for(match,timeout=35);wait_for(nested,timeout=35)
+        assert not any(n.get("text")==other for n in tree()),"Unmatched file appeared"
+        tap("Forget folder");wait_for("Select a folder to begin.")
+        assert not any(n.get("text") in (match,nested) for n in tree()),"Forgotten folder retained results"
+        tap("Back to Universal Search");wait_for("Universal Search query","content-desc")
+        tap("Search local files");wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Choose folder");select_folder()
+        wait_for(nested,timeout=35);tap(nested)
+        # Real ACTION_VIEW; the QA receiver validates URI identity, read-only grant
+        # and exact generated marker. Do not grant the receiver access via adb.
+        deadline=time.monotonic()+35
+        verified=False
+        while time.monotonic()<deadline:
+            nodes=tree(True)
+            if any(n.get("package")=="com.goreecloud.launcher.qa" and n.get("text")=="QA document read-only marker verified" for n in nodes):
+                verified=True;break
+            assert not any(n.get("package")=="com.goreecloud.launcher.qa" and n.get("text")=="QA document rejected" for n in nodes),"QA document receiver rejected URI or grant"
+            chooser=next((n for n in nodes if n.get("text")=="Launcher QA document" and n.get("package") in ("android","com.android.intentresolver","com.google.android.intentresolver")),None)
+            if chooser is not None:touch("tap",*center(chooser));time.sleep(.5)
+            once=next((n for n in tree(True) if (n.get("text") or "").casefold()=="just once" and n.get("package") in ("android","com.android.intentresolver","com.google.android.intentresolver")),None)
+            if once is not None:touch("tap",*center(once))
+            time.sleep(.4)
+        assert verified,"Synthetic document did not open with verified read-only access"
+        touch("keyevent","KEYCODE_BACK");wait_for("Universal Search query","content-desc",timeout=35)
+        tap("Close Universal Search","content-desc")
+        print("PASS actual nested document ACTION_VIEW with read-only grant and exact marker",flush=True)
+        wait_for("Page 1 of 2","content-desc")
+        print("PASS explicit local folder picker, cancellation, nested filename matches, forget and fresh session",flush=True)
+    finally:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
+        run("shell","rmdir",root+"/nested",root)
+
 def exercise_interactions():
     fixture="AAA Launcher QA"
     def open_settings_local():
@@ -566,6 +673,7 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     wait_for("Page 1 of 2","content-desc")
+    exercise_local_file_search()
     exercise_interactions()
     print("PASS focused interaction acceptance",flush=True)
     raise SystemExit(0)
