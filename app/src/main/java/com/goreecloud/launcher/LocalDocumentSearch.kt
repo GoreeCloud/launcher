@@ -29,6 +29,8 @@ internal object LocalDocumentSearch {
     }.getOrDefault(false)
     fun picker()=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply{
         putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+        // A navigation hint only; the picker must still obtain an explicit user grant.
+        putExtra(DocumentsContract.EXTRA_INITIAL_URI,DocumentsContract.buildDocumentUri(AUTHORITY,"primary:Documents"))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     suspend fun search(context:Context,tree:Uri,query:String):Outcome {
