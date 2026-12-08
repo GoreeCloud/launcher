@@ -2105,6 +2105,7 @@ class HomeActivity : ComponentActivity() {
         var aiRemembered by remember{mutableStateOf(savedAi!=null)}
         var aiEnabled by remember{mutableStateOf(savedAi!=null)}
         var searchSettings by remember{mutableStateOf(false)}
+        var fileSearch by remember{mutableStateOf(false)}
         var aiCredentialSettings by remember{mutableStateOf(false)}
         var aiModel by remember{mutableStateOf(savedAi?.model?:SearchAi.DEFAULT_MODEL)}
         var aiToken by remember{mutableStateOf(savedAi?.token.orEmpty())}
@@ -2148,7 +2149,7 @@ class HomeActivity : ComponentActivity() {
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        if(!searchSettings&&!expandedAnswer)Dialog(onDismissRequest=dismiss,
+        if(!searchSettings&&!expandedAnswer&&!fileSearch)Dialog(onDismissRequest=dismiss,
             properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
@@ -2176,6 +2177,7 @@ class HomeActivity : ComponentActivity() {
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
                     }
+                    if(LocalFileScan.validQuery(query))TextButton(onClick={keyboard?.hide();fileSearch=true}){Text("Search local files")}
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
@@ -2298,6 +2300,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
+        if(fileSearch)LocalFileSearchPanel(query){fileSearch=false}
         if(searchSettings&&!aiCredentialSettings){
             Dialog(onDismissRequest={keyboard?.hide();searchSettings=false},
                 properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
