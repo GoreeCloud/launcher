@@ -556,8 +556,7 @@ def exercise_interactions():
     swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
     open_settings_local()
     settings_item("Home app selection");tap("Most used");tap("Save")
-    settings_item("Search suggestions")
-    wait_for("Frequent and Recent enabled · on-device")
+    settings_item("Frequent and Recent enabled · on-device",click=False)
     leave_settings_local()
     assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
     swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
@@ -709,9 +708,9 @@ wait_for("Recent")
 wait_for("New/Updated")
 assert not any(n.get("text") in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only") for n in tree()),"Retired search labels remain"
 tap("Frequent")
-wait_for("Private suggestions are off")
+wait_for("Apps appear here after you launch them")
 tap("Recent")
-wait_for("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
 tap("New/Updated")
 # The header settings affordance remains reachable; AI configuration is never
 # a persistent row in the app-first result panel, including with the IME open.
@@ -737,7 +736,7 @@ tap("Apps ▾")
 tap("All results")
 wait_for("Search SearXNG")
 tap("Clear search","content-desc")
-print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
+print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
@@ -758,6 +757,8 @@ def open_editor():
     plus=bounds(wait_for("Add page","content-desc"))
     footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
+    wait_for("Tap preview to open")
+    for action in ("Move page left","Move page right","Delete page"):wait_for(action,"content-desc")
     assert max(b[1] for b in footer)-min(b[1] for b in footer)<=8,"Editor footer labels not aligned"
 def assert_clean_home():
     wait_for("Page 1 of 2","content-desc")
@@ -818,7 +819,7 @@ fixture_key="content-desc" if fixture.get("content-desc")=="AAA Launcher QA" els
 assert not any(n.get("class")=="android.widget.EditText" for n in tree()),"Drawer search visible on opening"
 before=fixture_icon_pixels(wait_for("AAA Launcher QA",fixture_key))
 tap("Search apps","content-desc")
-wait_for("Search apps")
+wait_for("Drawer search query","content-desc")
 touch("text","AAA")
 fixture_after=wait_for("AAA Launcher QA",fixture_key)
 keyboard=run("shell","dumpsys","input_method")
@@ -1158,11 +1159,15 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
 
-# Verify actual suggestion consent and deletion with the disposable fixture.
-assert "search_launch_history" not in layout_state(), "History recorded before consent"
+# Verify default-enabled suggestions can be explicitly disabled in dedicated search settings.
 swipe_workspace("down")
-wait_for("Frequent")
+tap("Universal Search Settings","content-desc")
+settings_item("Local suggestions",key="content-desc")
+search_option("search_history_enabled","false")
+tap("Back")
 tap("Frequent")
+wait_for("Private suggestions are off")
+assert "search_launch_history" not in layout_state(),"Disabled suggestion history retained"
 tap("Enable local suggestions")
 wait_for("Apps appear here after you launch them")
 touch("text","AAA")

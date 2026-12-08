@@ -78,18 +78,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -701,7 +695,7 @@ class HomeActivity : ComponentActivity() {
         return RelatedApps(profiles,available,entries.sortedBy{it.app.label.lowercase(Locale.ROOT)}.distinctBy{it.entry.key})
     }
     private fun localUsageRecords()=UsageRank.decode(prefs.getString("local_launch_history","").orEmpty())
-    private fun searchHistoryEnabled()=prefs.getBoolean(SearchDiscovery.HISTORY_ENABLED,false)
+    private fun searchHistoryEnabled()=prefs.getBoolean(SearchDiscovery.HISTORY_ENABLED,SearchDiscovery.DEFAULT_HISTORY_ENABLED)
     private fun setSearchHistory(enabled:Boolean):Boolean{
         // Persist the consent flag and deletion together before acknowledging a change.
         // Starting a fresh opt-in session cannot resurrect an earlier history.
@@ -1365,12 +1359,12 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={requestedPage=current;overview=false},modifier=Modifier.semantics{contentDescription="Close Home Editor"}){Glyph("close",Color.White)}
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-                            val previewWidth=maxWidth*.72f
+                            val previewWidth=maxWidth*.82f
                             HorizontalPager(editorPager,modifier=Modifier.fillMaxSize(),pageSize=PageSize.Fixed(previewWidth),
                                 contentPadding=PaddingValues(horizontal=(maxWidth-previewWidth)/2),pageSpacing=12.dp,beyondViewportPageCount=1) { index ->
                                 val active=index==current
-                                val previewTiles=displayedTiles(index,columns)
-                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.84f).scale(if(active)1f else .87f)
+                                val previewTiles=workspaceCells.getOrNull(index).orEmpty()
+                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.94f).scale(if(active)1f else .94f)
                                     .border(if(active)2.dp else 1.dp,if(active)scheme.primary else Color.White.copy(alpha=.3f),RoundedCornerShape(26.dp))
                                     .clip(RoundedCornerShape(26.dp)).pointerInput(index,count,active){
                                         if(active){
@@ -1388,25 +1382,29 @@ class HomeActivity : ComponentActivity() {
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).55f else .40f),shape=RoundedCornerShape(26.dp)){
                                     Column(Modifier.padding(12.dp).fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                            Text(pageName(index),color=Color.White,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            if(active){
-                                                IconButton(enabled=index>0,onClick={if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page left"}){Glyph("back",Color.White)}
-                                                IconButton(enabled=index<count-1,onClick={if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1},modifier=Modifier.size(32.dp).semantics{contentDescription="Move page right"}){Glyph("forward",Color.White)}
-                                                IconButton(enabled=count>1&&widgetIds(index).all{it<0},onClick={deleteTarget=index;dialog="deletePage"},modifier=Modifier.size(32.dp).semantics{contentDescription="Delete page"}){Glyph("trash",Color.White)}
+                                            Column(Modifier.weight(1f)){
+                                                Text(pageName(index),color=Color.White,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                                Text(if(index==defaultHomePage)"Default home" else "Page ${index+1}",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
                                             }
+                                            Text("${index+1} / $count",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
                                         }
-                                        if(widgetIds(index).any{it>=0})repeat(widgetIds(index).count{it>=0}){Surface(Modifier.fillMaxWidth().height(32.dp).padding(vertical=3.dp),color=Color.White.copy(alpha=.18f),shape=RoundedCornerShape(9.dp)){Box(contentAlignment=Alignment.Center){Text("Widget",color=Color.White,fontSize=10.sp)}}}
-                                        Spacer(Modifier.weight(1f))
-                                        previewTiles.take(rows*columns).chunked(columns).forEach{line->
-                                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                                                repeat(columns){col->
-                                                    val tile=line.getOrNull(col)
-                                                    Box(Modifier.weight(1f).aspectRatio(1f),contentAlignment=Alignment.Center){
-                                                        val relatedTile=tile?.let{workApps[it]}
-                                                        val a=tile?.let(::app)?:relatedTile?.app
-                                                        val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(56,56)?.asImageBitmap()}.getOrNull()}
-                                                        if(bitmap!=null)Image(bitmap,null,Modifier.fillMaxSize(.86f)) else if(tile!=null)Box(Modifier.fillMaxSize(.7f).background(Color.White.copy(alpha=.24f),RoundedCornerShape(5.dp)))
-                                                        if(relatedTile!=null)Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph(if(relatedTile.entry.profile==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onPrimary,10.dp)}
+                                        if(widgetIds(index).any{it>=0})Surface(Modifier.fillMaxWidth().padding(top=4.dp),color=Color.White.copy(alpha=.16f),shape=RoundedCornerShape(9.dp)){
+                                            Text("${widgetIds(index).count{it>=0}} widget(s)",color=Color.White,fontSize=10.sp,modifier=Modifier.padding(5.dp))
+                                        }
+                                        // Actual sparse grid cells retain their positions in the preview.
+                                        Column(Modifier.weight(1f).fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                            previewTiles.chunked(columns).forEach{line->
+                                                Row(Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                                                    repeat(columns){col->
+                                                        val tile=line.getOrNull(col)
+                                                        Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){
+                                                            val relatedTile=tile?.let{workApps[it]}
+                                                            val a=tile?.let(::app)?:relatedTile?.app
+                                                            val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(56,56)?.asImageBitmap()}.getOrNull()}
+                                                            if(bitmap!=null)Image(bitmap,null,Modifier.fillMaxSize(.80f),contentScale=ContentScale.Fit)
+                                                            else if(tile!=null)Box(Modifier.fillMaxSize(.65f).background(Color.White.copy(alpha=.24f),RoundedCornerShape(5.dp)))
+                                                            if(relatedTile!=null)Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph(if(relatedTile.entry.profile==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onPrimary,10.dp)}
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1419,11 +1417,21 @@ class HomeActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                        Text("${index+1} / $count",color=Color.White.copy(alpha=.8f),fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
+
                                     }
                                 }
                             }
                         }
+                        Row(Modifier.fillMaxWidth().frostedGlass(18.dp).padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
+                            IconButton(enabled=current>0,onClick={if(changePageOrder(PageOrder.move(count,current,current-1)))destination=current-1},modifier=Modifier.semantics{contentDescription="Move page left"}){Glyph("back",Color.White.copy(alpha=if(current>0)1f else .35f))}
+                            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                                Text("Page ${current+1} of $count",color=Color.White,style=MaterialTheme.typography.labelLarge)
+                                Text("Tap preview to open",color=Color.White.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            IconButton(enabled=current<count-1,onClick={if(changePageOrder(PageOrder.move(count,current,current+1)))destination=current+1},modifier=Modifier.semantics{contentDescription="Move page right"}){Glyph("forward",Color.White.copy(alpha=if(current<count-1)1f else .35f))}
+                            IconButton(enabled=count>1&&widgetIds(current).all{it<0},onClick={deleteTarget=current;dialog="deletePage"},modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(count>1&&widgetIds(current).all{it<0})1f else .35f))}
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth().frostedGlass(24.dp).height(IntrinsicSize.Min).padding(vertical=3.dp,horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
                             EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
                             EditorAction("Settings","settings",Modifier.weight(1f)){dialog="settings"}
@@ -1478,13 +1486,17 @@ class HomeActivity : ComponentActivity() {
                             GlyphButton("Settings","settings"){dialog="settings"}
                         }
                         if(showSearch){
-                            Surface(shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
-                                Row(Modifier.padding(horizontal=12.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Glyph("search",scheme.onSurfaceVariant)
-                                    TextField(query,{query=it.take(DrawerOrganization.MAX_QUERY)},Modifier.weight(1f).focusRequester(focusRequester),singleLine=true,placeholder={Text("Search apps")},colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                                    if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}
-                                }
-                            }
+                            OutlinedTextField(value=query,onValueChange={query=it.take(DrawerOrganization.MAX_QUERY)},
+                                modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).focusRequester(focusRequester)
+                                    .semantics{contentDescription="Drawer search query"},
+                                singleLine=true,shape=RoundedCornerShape(18.dp),
+                                placeholder={Text("Search apps",maxLines=1,overflow=TextOverflow.Ellipsis)},
+                                leadingIcon={Glyph("search",scheme.onSurfaceVariant,20.dp)},
+                                trailingIcon={if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}else GlyphButton("Close drawer search","close"){temporarySearch=false;query="";focusSearch=false;keyboard?.hide()}},
+                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                                keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
+                                colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=scheme.surface,unfocusedContainerColor=scheme.surface,
+                                    focusedBorderColor=scheme.primary,unfocusedBorderColor=scheme.outlineVariant))
                             LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
                         }
                         val snapshot=related
@@ -1523,6 +1535,7 @@ class HomeActivity : ComponentActivity() {
                             val keys=DrawerOrganization.orderBy(filtered.map{it.key},favorites.toSet(),favoritesOnly,drawerSort,localUsageRecords())
                             keys.mapNotNull{foundByKey[it]}
                         }
+                        LaunchedEffect(showSearch,searchQuery,drawerProfile,drawerCategory,favoritesOnly){if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)}
                         if(drawerProfile!=SearchDiscovery.STANDARD&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(drawerProfile==SearchDiscovery.WORK&&SearchDiscovery.WORK !in profiles)
                             Text(if(Build.VERSION.SDK_INT<35&&SearchDiscovery.OTHER in profiles)"This Android version does not identify related profile types. Open Other profiles to find accessible work or related-profile apps." else "No Android-visible work profile. If your device has one, use Android settings to enable it and make sure this launcher is permitted to access it.",Modifier.padding(16.dp))
@@ -1671,10 +1684,9 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
-                // Keep the active touch in this window; a Popup can hide its semantics
-                // from the active accessibility window and interfere with gesture capture.
-                if(dialog=="app"&&iconHoldActive){
-                    AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),reducedMotion,true)
+                // The same menu composition survives the original pointer release.
+                if(dialog=="app"){
+                    key(selected,selectedSource){AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),iconHoldActive)}
                 }
                 if((iconHoldActive&&!layoutLocked)||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
@@ -1869,9 +1881,7 @@ class HomeActivity : ComponentActivity() {
                         Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
                     }
                 },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
-                "app" -> if(!iconHoldActive){
-                    AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),reducedMotion,false)
-                }
+                "app" -> Unit // The in-window context menu owns this state.
                 "personalize" -> Menu("Personalize app",{dialog="app"},listOf(
                     "Custom label" to {dialog="appLabel"},
                     "Drawer category" to {dialog="appCategory"},
@@ -2074,7 +2084,7 @@ class HomeActivity : ComponentActivity() {
             val permitted=SearchDiscovery.visible(catalog.map{it.entry},hidden).map{it.key}.toSet()
             catalog.filter{it.entry.key in permitted}
         }
-        var tab by remember{mutableStateOf(if(searchHistoryEnabled())"Frequent" else "New/Updated")}
+        var tab by remember{mutableStateOf(if(searchHistoryEnabled()&&searchRecords().isNotEmpty())"Frequent" else "New/Updated")}
         var historyEnabled by remember{mutableStateOf(searchHistoryEnabled())}
         val records=remember(historyEnabled,revision){searchRecords()}
         val rankingRecords=remember(revision){localUsageRecords()}
@@ -2498,39 +2508,32 @@ class HomeActivity : ComponentActivity() {
         }.build()}
         Icon(vector,null,tint=tint,modifier=modifier.size(size))
     }
-    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,reducedMotion:Boolean,holding:Boolean){
+    @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,holding:Boolean){
         val pkg=a?.key?.let{packageOf(it)}
         val allowed=if(pkg!=null&&a!=null&&!a.key.startsWith("profile:")&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
         val nativeActions by produceState(emptyList<NativeSearchSources.Shortcut>(),allowed,revision){
             value=withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,"",allowed,allowEmpty=true)}
         }
         val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
-        val position=remember(anchor,gapPx){object:PopupPositionProvider{
-            override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset{
-                val (x,y)=LauncherPresentation.menuPosition(windowSize.width,windowSize.height,popupContentSize.width,popupContentSize.height,
-                    gapPx,anchor?.center?.x?.toInt(),anchor?.top?.toInt(),anchor?.bottom?.toInt())
-                return IntOffset(x,y)
-            }
-        }}
-        val content:@Composable ()->Unit={
-            val scheme=MaterialTheme.colorScheme
-            val progress=remember{Animatable(if(reducedMotion||holding)1f else .96f)}
-            LaunchedEffect(reducedMotion,holding){if(reducedMotion||holding)progress.snapTo(1f)else progress.animateTo(1f,tween(100,easing=FastOutSlowInEasing))}
-            val maxMenuHeight=(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp-64).coerceIn(96,460).dp
-            val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
-            Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
-                modifier=Modifier.widthIn(max=304.dp).width(304.dp).padding(6.dp).graphicsLayer{
-                    alpha=progress.value;scaleX=.96f+.04f*progress.value;scaleY=scaleX
-                }.border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
-                LazyColumn(Modifier.heightIn(max=maxMenuHeight),contentPadding=PaddingValues(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    item{
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        BackHandler(enabled=!holding,onBack=close)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+            val maxMenuHeight=(maxHeight-16.dp).coerceIn(0.dp,560.dp)
+            val content:@Composable ()->Unit={
+                val scheme=MaterialTheme.colorScheme
+                val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
+                Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
+                    modifier=Modifier.widthIn(max=304.dp).width(304.dp).heightIn(max=maxMenuHeight)
+                        .semantics{paneTitle="App shortcuts";isTraversalGroup=true}
+                        .border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
+                    Column(Modifier.padding(8.dp)){
+                        // The app identity and close control stay visible while actions scroll.
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
-                            if(bitmap!=null)Image(bitmap,null,Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+                            if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
                             GlyphButton("Close app shortcuts","close",close)
                         }
-                    }
+                        LazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                     val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
                     if(visibleNativeActions.isNotEmpty()){
                         item{Text("App actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=10.dp))}
@@ -2540,7 +2543,7 @@ class HomeActivity : ComponentActivity() {
                                 if(a!=null&&shortcut.pkg==packageOf(a.key)&&!appLocked(a.key)&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
                                     runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());recordSuccessfulLaunch(a.key);close()}.onFailure{toast("Shortcut unavailable")}
                                 }else toast("Shortcut unavailable")
-                            },modifier=Modifier.fillMaxWidth()){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
                         }
                     }
                     groups.forEach{(section,actions)->
@@ -2553,24 +2556,24 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                     }
+                        }
+                    }
                 }
             }
-        }
-        if(holding){
-            Box(Modifier.fillMaxSize().safeDrawingPadding()){
-                var origin by remember{mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)}
-                Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
-                    val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
-                    val w=constraints.maxWidth;val h=constraints.maxHeight
-                    val (x,y)=LauncherPresentation.menuPosition(w,h,child.width,child.height,gapPx,
-                        anchor?.center?.x?.minus(origin.x)?.toInt(),
-                        anchor?.top?.minus(origin.y)?.toInt(),
-                        anchor?.bottom?.minus(origin.y)?.toInt())
-                    layout(w,h){child.place(x,y)}
-                }
+            // Do not intercept the original drag-capable press; dismiss outside only after release.
+            if(!holding)Box(Modifier.matchParentSize().clickable(
+                interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close).clearAndSetSemantics{})
+            var origin by remember{mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)}
+            Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
+                val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
+                val w=constraints.maxWidth;val h=constraints.maxHeight
+                val offset=origin
+                val (x,y)=LauncherPresentation.menuPosition(w,h,child.width,child.height,gapPx,
+                    offset?.let{anchor?.center?.x?.minus(it.x)?.toInt()},
+                    offset?.let{anchor?.top?.minus(it.y)?.toInt()},
+                    offset?.let{anchor?.bottom?.minus(it.y)?.toInt()})
+                layout(w,h){if(offset!=null)child.place(x,y)}
             }
-        }else{
-            Popup(popupPositionProvider=position,onDismissRequest=close,properties=PopupProperties(focusable=true),content=content)
         }
     }
     @Composable private fun PinDialog(request:PinRequest){
