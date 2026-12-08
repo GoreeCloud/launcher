@@ -22,4 +22,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.13.0")
     implementation("androidx.compose.material3:material3:1.5.0")
     testImplementation("junit:junit:4.13.2")
+    // Real JSON semantics for offline JVM fixtures; not packaged in the Android application.
+    testImplementation("org.json:json:20250517")
 }
