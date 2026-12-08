@@ -306,6 +306,63 @@ def exercise_profiles(required=False):
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
 
+def exercise_local_file_search():
+    # The global guard above requires a disposable emulator. Never use real files.
+    suffix=uuid.uuid4().hex[:8]
+    name="LauncherQAFileSearch-"+suffix
+    root="/sdcard/Documents/"+name
+    query="gc-qa-"+suffix
+    match=query+".txt"
+    nested=query+"-nested.txt"
+    other="unrelated-fixture.txt"
+    def picker_nodes():
+        return [n for n in tree(True) if n.get("package") in ("com.android.documentsui","com.google.android.documentsui")]
+    def picker_node(labels,key="text",timeout=25):
+        wanted={label.casefold() for label in labels if label}
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            try:
+                found=next((n for n in picker_nodes() if (n.get(key) or "").casefold() in wanted),None)
+                if found is not None:return found
+            except (subprocess.SubprocessError,ET.ParseError):pass
+            time.sleep(.4)
+        raise AssertionError("Document picker missing expected control: "+str(labels))
+    def picker_tap(labels,key="text",timeout=25):
+        touch("tap",*center(picker_node(labels,key,timeout)))
+    run("shell","mkdir","-p",root+"/nested")
+    try:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):
+            run("shell","touch",f)
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text",query);tap("Search local files")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
+        # Cancellation must leave the app with no selected root.
+        tap("Choose folder");picker_node(("Use this folder",))
+        touch("keyevent","KEYCODE_BACK");wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Choose folder")
+        # Navigate using the real system picker, not a fabricated grant or injected preference.
+        picker_tap(("Show roots","Open navigation drawer"),"content-desc")
+        model=run("shell","getprop","ro.product.model").strip()
+        device=run("shell","settings","get","global","device_name").strip()
+        picker_tap(("Internal storage","Phone",model,device))
+        picker_tap(("Documents",))
+        picker_tap((name,))
+        picker_tap(("Use this folder",))
+        picker_tap(("Allow",))
+        wait_for("Change folder",timeout=35)
+        wait_for(match,timeout=35);wait_for(nested,timeout=35)
+        assert not any(n.get("text")==other for n in tree()),"Unmatched file appeared"
+        tap("Forget folder");wait_for("Select a folder to begin.")
+        assert not any(n.get("text") in (match,nested) for n in tree()),"Forgotten folder retained results"
+        tap("Back to Universal Search");wait_for("Universal Search query","content-desc")
+        tap("Search local files");wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Back to Universal Search");tap("Close Universal Search","content-desc")
+        wait_for("Page 1 of 2","content-desc")
+        print("PASS explicit local folder picker, cancellation, nested filename matches, forget and fresh session",flush=True)
+    finally:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
+        run("shell","rmdir",root+"/nested",root)
+
 def exercise_interactions():
     fixture="AAA Launcher QA"
     def open_settings_local():
@@ -454,6 +511,7 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     wait_for("Page 1 of 2","content-desc")
+    exercise_local_file_search()
     exercise_interactions()
     print("PASS focused interaction acceptance",flush=True)
     raise SystemExit(0)
