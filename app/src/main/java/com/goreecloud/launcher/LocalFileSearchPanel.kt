@@ -71,7 +71,7 @@ import kotlinx.coroutines.delay
                                 TextButton(onClick={
                                     val selected=tree
                                     if(selected!=null&&LocalDocumentSearch.open(context,selected,node))close()
-                                    else{openIssue="File unavailable or folder access changed.";retry++}
+                                    else openIssue="File unavailable or folder access changed. Choose a folder again if needed."
                                 },modifier=Modifier.fillMaxWidth()){
                                     Text(node.name,Modifier.fillMaxWidth(),maxLines=2,overflow=TextOverflow.Ellipsis)
                                 }
