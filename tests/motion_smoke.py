@@ -1001,10 +1001,29 @@ wait_for("AAA Launcher QA",fixture_key)
 assert fixture_positions()[key]!=old_position,"Home shortcut did not move to a different cell"
 assert len(fixture_positions())==1,"Shortcut duplicated during move"
 print("PASS continuous drawer-to-home drag, sparse cell movement and clean drag exit",flush=True)
-# Remove only the disposable fixture from page 2 before remaining tests.
+# Verify the real home context menu retains its anchor through release and scrolling.
 n=wait_for("AAA Launcher QA",fixture_key);x,y=center(n)
-touch("swipe",x,y,x,y,800)
-wait_for("App shortcuts")
+hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"10000"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    before_header=bounds(wait_for("Close app shortcuts","content-desc",timeout=8))
+    assert hold.poll() is None,"Home menu did not appear during hold"
+finally:
+    hold.wait(timeout=15)
+header=bounds(wait_for("Close app shortcuts","content-desc"))
+assert all(abs(a-b)<=3 for a,b in zip(before_header,header)),f"Home menu jumped on release {before_header} -> {header}"
+actions=wait_for("App shortcut actions","content-desc")
+x1,y1,x2,y2=bounds(actions)
+for _ in range(4):
+    if any(n.get("text")=="App info" for n in tree()):break
+    touch("swipe",(x1+x2)//2,y2-15,(x1+x2)//2,y1+15,400)
+wait_for("App info")
+assert bounds(wait_for("Close app shortcuts","content-desc"))==header,"Home menu header moved while scrolling"
+for _ in range(4):
+    if any(n.get("text")=="Remove from page" for n in tree()):break
+    touch("swipe",(x1+x2)//2,y1+15,(x1+x2)//2,y2-15,400)
+assert bounds(wait_for("Close app shortcuts","content-desc"))==header,"Home menu header moved returning to first actions"
+print("PASS home stationary hold, release and scroll-stable header",flush=True)
+# Remove only the disposable fixture from page 2 before remaining tests.
 tap("Remove from page")
 wait_for("Page 2 of 2","content-desc")
 assert not layout_state().get("home_page_1")

@@ -191,6 +191,9 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("PopupPositionProvider",activity)
         self.assertIn('BackHandler(enabled=!holding,onBack=close)',activity)
         self.assertIn('contentDescription="App shortcut actions"',activity)
+        self.assertIn('val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)',activity)
+        self.assertIn('.width(304.dp).height(menuHeight)',activity)
+        self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="App shortcut actions"}',activity)
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
         self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
     def test_all_app_launches_share_recording_and_consent(self):

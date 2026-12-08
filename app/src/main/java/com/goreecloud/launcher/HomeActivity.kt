@@ -2517,12 +2517,13 @@ class HomeActivity : ComponentActivity() {
         val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
         BackHandler(enabled=!holding,onBack=close)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
-            val maxMenuHeight=(maxHeight-16.dp).coerceIn(0.dp,560.dp)
+            // A fixed viewport prevents LazyColumn remeasurement at either scroll edge from moving the anchored header.
+            val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)
             val content:@Composable ()->Unit={
                 val scheme=MaterialTheme.colorScheme
                 val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
                 Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
-                    modifier=Modifier.widthIn(max=304.dp).width(304.dp).heightIn(max=maxMenuHeight)
+                    modifier=Modifier.widthIn(max=304.dp).width(304.dp).height(menuHeight)
                         .semantics{paneTitle="App shortcuts";isTraversalGroup=true}
                         .border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
                     Column(Modifier.padding(8.dp)){
@@ -2533,7 +2534,7 @@ class HomeActivity : ComponentActivity() {
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
                             GlyphButton("Close app shortcuts","close",close)
                         }
-                        LazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                     val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
                     if(visibleNativeActions.isNotEmpty()){
                         item{Text("App actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=10.dp))}
