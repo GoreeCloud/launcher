@@ -47,7 +47,7 @@ internal fun UniversalSearchSettingsPage(
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
             HorizontalDivider(color=scheme.outlineVariant)
-            SearchSettingToggle("Web search","Brave Search · opens in browser",web,onWeb)
+            SearchSettingToggle("Web search","SearXNG · private GoreeCloud access",web,onWeb)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
             HorizontalDivider(color=scheme.outlineVariant)
@@ -74,7 +74,7 @@ internal fun UniversalSearchSettingsPage(
                 }
                 Text("›",style=MaterialTheme.typography.titleLarge,color=scheme.primary)
             }
-            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask AI. Web AI still asks.",directAi,onDirectAi)
+            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask OpenRouter. Web AI still asks.",directAi,onDirectAi)
             Text("Credential entry is protected from screenshots. AI uses only the question you choose to send.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
     }
@@ -127,7 +127,7 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
             singleLine=true,enabled=!busy&&!checking)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            listOf("Auto" to SearchAi.DEFAULT_MODEL,"Custom" to "").forEach{(label,id)->
+            listOf("Auto" to SearchAi.DEFAULT_MODEL,"Free models" to SearchAi.FREE_MODEL,"Custom" to "").forEach{(label,id)->
                 AssistChip(onClick={model=id},label={Text(label)},enabled=!busy&&!checking)
             }
         }
@@ -145,12 +145,12 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
             fun dollars(value:Double?)=value?.let{String.format(Locale.US,"$%.2f",it)}?:"Not set"
             Text("Key usage: "+dollars(b.used)+" · remaining: "+dollars(b.remaining)+" · limit: "+dollars(b.limit),style=MaterialTheme.typography.bodyMedium)
         }
-        Text("Set hard spending limits in OpenRouter. Requests may incur charges. Data-collection-denied routing is requested.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Text("Set hard spending limits in OpenRouter. Requests may incur charges. Free routing has limits and may be unavailable. Knowledge-only requests require ZDR routing; web tools have separate privacy terms. No relaxed retry.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         Button(onClick={onEnable(SearchAi.Config(model.trim(),token.trim()),rememberKey)},enabled=valid&&!busy&&!checking,modifier=Modifier.fillMaxWidth()){
             Text(if(rememberKey)"Save and enable AI" else "Enable for this session")
         }
         if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy&&!checking,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
-        Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask AI is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask OpenRouter is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
 @Composable
