@@ -211,10 +211,25 @@ def exercise_profiles(required=False):
             if required:
                 # Work has two launches; personal will have one newer launch.
                 # Compare rendered cells, not only the stored preference or presence.
+                def leave_drawer():
+                    # Compose dialog dismissal and drawer animations are asynchronous.
+                    # Never send Back while the sort dialog still owns the window.
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        nodes=tree()
+                        if any(n.get("content-desc")=="Page 1 of 2" for n in nodes):
+                            return
+                        if any(n.get("text")=="All apps" for n in nodes) and not any(n.get("text")=="Drawer sort" for n in nodes):
+                            touch("keyevent","KEYCODE_BACK")
+                            # Wait for the actual workspace instead of rapidly injecting Back.
+                            for _ in range(4):
+                                time.sleep(.5)
+                                if any(n.get("content-desc")=="Page 1 of 2" for n in tree()):return
+                        time.sleep(.4)
+                    wait_for("Page 1 of 2","content-desc",timeout=5)
                 def reopen_home():
                     run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-                    if any(n.get("text")=="All apps" for n in tree()):touch("keyevent","KEYCODE_BACK")
-                    wait_for("Page 1 of 2","content-desc")
+                    leave_drawer()
                 def assert_rank(first,second):
                     deadline=time.monotonic()+25
                     while time.monotonic()<deadline:
@@ -227,8 +242,7 @@ def exercise_profiles(required=False):
                 def select_home_rank(label):
                     swipe_workspace("up");wait_for("All apps");tap("Settings","content-desc");wait_for("Launcher Settings")
                     settings_item("Home app selection");tap(label);tap("Save")
-                    tap("Back from settings","content-desc");wait_for("All apps");touch("keyevent","KEYCODE_BACK")
-                    wait_for("Page 1 of 2","content-desc")
+                    tap("Back from settings","content-desc");wait_for("All apps");leave_drawer()
                 reopen_home()
                 swipe_workspace("up");wait_for("All apps");tap("All profiles")
                 wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
@@ -243,7 +257,7 @@ def exercise_profiles(required=False):
                 tap("Sort","content-desc");tap("Most used");assert_rank(profile_app,"AAA Launcher QA")
                 tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
                 tap("Sort","content-desc");tap("A–Z")
-                touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc")
+                leave_drawer()
                 select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
                 select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
                 select_home_rank("Manual shortcuts")
