@@ -618,16 +618,16 @@ query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
-web_row=bounds(wait_for("Search Brave"))
-assert web_row[1]>=result[3],"Search Brave overlaps results"
+web_row=bounds(wait_for("Search SearXNG"))
+assert web_row[1]>=result[3],"Search SearXNG overlaps results"
 assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("All results ▾")
 tap("Apps")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search Brave" for n in tree()),"App-only filter exposed browser action"
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter exposed browser action"
 tap("Apps ▾")
 tap("All results")
-wait_for("Search Brave")
+wait_for("Search SearXNG")
 tap("Clear search","content-desc")
 print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
