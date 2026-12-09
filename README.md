@@ -1,5 +1,8 @@
 # GoreeCloud Launcher
 
+**Internal document revision:** rev.1 (first controlled baseline)  
+**Last edited:** 2026-12-09T09:15:10-06:00
+
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
 ## v0.20.5 — Build 52 (release qualification)
