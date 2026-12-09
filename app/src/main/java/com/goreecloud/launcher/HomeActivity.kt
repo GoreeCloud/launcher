@@ -98,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -2527,8 +2528,9 @@ class HomeActivity : ComponentActivity() {
                         .semantics{paneTitle="App shortcuts";isTraversalGroup=true}
                         .border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
                     Column(Modifier.padding(8.dp)){
-                        // The app identity and close control stay visible while actions scroll.
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        // Keep the fixed close target above scrolling actions in Compose's
+                        // accessibility hit order as well as its visual paint order.
+                        Row(Modifier.fillMaxWidth().zIndex(1f).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
                             if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
