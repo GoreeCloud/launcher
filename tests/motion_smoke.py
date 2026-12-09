@@ -3,6 +3,8 @@ Run with --serial emulator-5554 --confirm-disposable-emulator after a fresh inst
 Only the disposable emulator may change its default home during the final role test; it restores the original home. Only synthetic built-in wallpaper may be applied on the disposable emulator; no personal device access.
 """
 import argparse
+import json
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -16,6 +18,8 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
 parser.add_argument("--focused",choices=("setup","profiles","interactions"))
+parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
+                    help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
@@ -23,12 +27,33 @@ def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
-def tree(all_packages=False):
+def hierarchy():
     try:
         run("shell","uiautomator","dump",remote)
-        return [n for n in ET.fromstring(run("exec-out","cat",remote)).iter("node") if all_packages or n.get("package")==PKG]
+        return run("exec-out","cat",remote)
     finally:
         run("shell","rm","-f",remote)
+def tree(all_packages=False):
+    return [n for n in ET.fromstring(hierarchy()).iter("node") if all_packages or n.get("package")==PKG]
+def shortcut_evidence(stage):
+    if args.shortcut_evidence is None:
+        return
+    try:
+        data=hierarchy()
+        nodes=list(ET.fromstring(data).iter("node"))
+        fields={label:[n.get("bounds") for n in nodes if n.get("package")==PKG and n.get(key)==label]
+                for key,label in (("content-desc","Close app shortcuts"),("content-desc","App shortcut actions"),
+                                  ("text","App shortcuts"),("text","App info"),("text","Remove from page"))}
+        (args.shortcut_evidence/(stage+".json")).write_text(json.dumps(fields,indent=2)+"\n",encoding="utf-8")
+        (args.shortcut_evidence/(stage+".xml")).write_text(data,encoding="utf-8")
+    except (OSError,subprocess.SubprocessError,ET.ParseError) as exc:
+        print(f"Shortcut hierarchy diagnostic {stage}: {type(exc).__name__}",flush=True)
+    try:
+        png=subprocess.check_output(adb+["exec-out","screencap","-p"],timeout=15)
+        if png.startswith(b"\x89PNG\r\n\x1a\n"):
+            (args.shortcut_evidence/(stage+".png")).write_bytes(png)
+    except (OSError,subprocess.SubprocessError) as exc:
+        print(f"Shortcut screenshot diagnostic {stage}: {type(exc).__name__}",flush=True)
 def wait_for(label,key="text",timeout=25,all_packages=False):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
@@ -1010,18 +1035,25 @@ try:
 finally:
     hold.wait(timeout=15)
 header=bounds(wait_for("Close app shortcuts","content-desc"))
+if args.shortcut_evidence is not None:
+    args.shortcut_evidence.mkdir(mode=0o700)
+shortcut_evidence("released")
 assert all(abs(a-b)<=3 for a,b in zip(before_header,header)),f"Home menu jumped on release {before_header} -> {header}"
 actions=wait_for("App shortcut actions","content-desc")
 x1,y1,x2,y2=bounds(actions)
-for _ in range(4):
+for index in range(4):
     if any(n.get("text")=="App info" for n in tree()):break
     touch("swipe",(x1+x2)//2,y2-15,(x1+x2)//2,y1+15,400)
+    shortcut_evidence(f"up-{index+1}")
 wait_for("App info")
-assert bounds(wait_for("Close app shortcuts","content-desc"))==header,"Home menu header moved while scrolling"
-for _ in range(4):
+after_up=bounds(wait_for("Close app shortcuts","content-desc"))
+assert after_up==header,f"Home menu header moved while scrolling {header} -> {after_up}"
+for index in range(4):
     if any(n.get("text")=="Remove from page" for n in tree()):break
     touch("swipe",(x1+x2)//2,y1+15,(x1+x2)//2,y2-15,400)
-assert bounds(wait_for("Close app shortcuts","content-desc"))==header,"Home menu header moved returning to first actions"
+    shortcut_evidence(f"down-{index+1}")
+after_down=bounds(wait_for("Close app shortcuts","content-desc"))
+assert after_down==header,f"Home menu header moved returning to first actions {header} -> {after_down}"
 print("PASS home stationary hold, release and scroll-stable header",flush=True)
 # Remove only the disposable fixture from page 2 before remaining tests.
 tap("Remove from page")
