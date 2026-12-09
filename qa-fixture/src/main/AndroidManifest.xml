@@ -7,6 +7,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Test APK only; activity itself rejects non-synthetic document IDs. -->
+        <activity android:name=".FixtureDocumentActivity" android:label="Launcher QA document" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:host="com.android.externalstorage.documents" android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
         <activity-alias android:name=".FolderB" android:targetActivity=".FixtureActivity" android:enabled="false" android:exported="true" android:label="ZZZ Folder B QA">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>

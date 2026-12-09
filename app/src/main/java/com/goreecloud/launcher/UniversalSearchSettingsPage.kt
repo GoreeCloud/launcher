@@ -63,7 +63,7 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent and Recent search suggestions",history,onHistory)
+            SearchSettingToggle("Local suggestions","Frequent and Recent · on-device",history,onHistory)
             Text("Turning off clears search-suggestion history only. Home and drawer use separate local launch counts. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
         SearchSettingsGroup("AI Support"){

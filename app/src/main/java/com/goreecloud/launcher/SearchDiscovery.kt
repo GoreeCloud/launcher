@@ -5,6 +5,8 @@ internal object SearchDiscovery {
     val tabs=listOf("Frequent","Recent","New/Updated")
     const val HISTORY_KEY="search_launch_history"
     const val HISTORY_ENABLED="search_history_enabled"
+    // Missing preferences default on; explicit opt-outs are never overwritten.
+    const val DEFAULT_HISTORY_ENABLED=true
     const val SUGGESTION_ROWS=2
     const val MAX_SUGGESTIONS=12
     fun suggestionLimit(columns:Int)=columns.coerceIn(1,6)*SUGGESTION_ROWS
