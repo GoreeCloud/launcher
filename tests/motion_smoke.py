@@ -750,6 +750,20 @@ query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
+tap("Universal Search Settings","content-desc")
+wait_for("Universal Search Settings")
+settings_item("Your SearXNG HTTPS origin")
+touch("text","https://search.example")
+settings_item("Save server")
+# Saving alone must not grant consent.
+tap("Back")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Server save enabled search without consent"
+tap("Universal Search Settings","content-desc")
+settings_item("Web search",key="content-desc")
+tap("Back")
+result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 web_row=bounds(wait_for("Search SearXNG"))
 assert web_row[1]>=result[3],"Search SearXNG overlaps results"
 assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
@@ -760,6 +774,12 @@ assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter
 tap("Apps ▾")
 tap("All results")
 wait_for("Search SearXNG")
+# Never activate the browser action against a real server in the fixture.
+tap("Universal Search Settings","content-desc")
+settings_item("Clear server")
+tap("Back")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
 tap("Clear search","content-desc")
 print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
