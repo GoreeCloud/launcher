@@ -538,7 +538,7 @@ class HomeActivity : ComponentActivity() {
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
         val pinned=manual.filter{it.startsWith("folder:")||ProfileHomePins.valid(it)}
-        if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalogRevision>=0))return pinned
+        if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned
         return (rankedHome(columns)+pinned).distinct().take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
