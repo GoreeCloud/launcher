@@ -211,6 +211,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("relatedCatalogRevision==profileRevision",activity)
         self.assertIn("if(user!=android.os.Process.myUserHandle())profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
+        self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
+        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(0)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
+            self.assertIn(guard,activity)
 
     def test_profile_search_grid_and_local_history(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
