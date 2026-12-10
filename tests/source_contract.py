@@ -193,11 +193,24 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("drawerSort,localUsageRecords()",activity)
         self.assertIn("val now=System.currentTimeMillis()",launch)
         self.assertIn("val saved=editor.commit();revision++",launch)
-        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision)",activity)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision)",activity)
         self.assertIn("val cells=workspaceCells[index]",activity)
         self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
         self.assertIn("DrawerOrganization.effectiveSort",activity)
         self.assertIn("onLaunch={appKey->searchOverlay=null;launchApp(appKey)}",activity)
+
+    def test_automatic_home_does_not_flash_manual_or_invalidate_stable_profiles(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        display=activity[activity.index("private fun displayedTiles"):activity.index("private fun pageTiles")]
+        self.assertIn('if(page!=0||homeMode()=="manual")return manual',display)
+        self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalogRevision>=0))return pinned",display)
+        self.assertNotIn("pendingCatalog(appsLoading,appsLoadFailed))return manual",display)
+        resume=activity[activity.index("override fun onResume()"):activity.index("override fun onDestroy()")]
+        self.assertIn("invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope)",resume)
+        self.assertNotIn("revision++;profileRevision++",resume)
+        self.assertIn("relatedCatalogRevision==profileRevision",activity)
+        self.assertIn("if(user!=android.os.Process.myUserHandle())profileRevision++",activity)
+        self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
 
     def test_profile_search_grid_and_local_history(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
