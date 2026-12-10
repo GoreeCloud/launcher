@@ -1836,7 +1836,7 @@ class HomeActivity : ComponentActivity() {
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
                 "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->SetupOptions.gestureLabel(v) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
-                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search opens your chosen query in SearXNG in a browser. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search is off until you configure your own HTTPS SearXNG origin and enable it. Only an explicit search opens your chosen query in a browser. The browser may have its own network and privacy behavior. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (personal app identifiers; excludes work pins)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -2103,7 +2103,9 @@ class HomeActivity : ComponentActivity() {
         var filterMenu by remember{mutableStateOf(false)}
         var contactsEnabled by remember{mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
         var shortcutsEnabled by remember{mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
-        var webEnabled by remember{mutableStateOf(prefs.getBoolean("search_web_enabled",true))}
+        var webOrigin by remember{mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))}
+        var webRequested by remember{mutableStateOf(prefs.getBoolean(WebSearchEngine.ENABLED_KEY,false))}
+        val webEnabled = webOrigin != null && webRequested
         val contactsGranted=remember(revision){NativeSearchSources.contactsGranted(this)}
         val shortcutGranted=remember(revision){NativeSearchSources.shortcutsGranted(this)}
         val blockedPackages=remember(hidden,revision){hidden.mapNotNull{packageOf(it)}.toSet()}
@@ -2313,7 +2315,7 @@ class HomeActivity : ComponentActivity() {
                             "web"->{
                                 if(query.isNotBlank()&&(webEnabled||aiEnabled))item{
                                     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search SearXNG")}
+                                        if(webEnabled)TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)));dismiss()}.onFailure{toast("Browser unavailable")}}){Text("Search SearXNG")}
                                         if(aiEnabled){
                                             FilledTonalButton(enabled=!aiBusy,onClick={openAi(false)}){Text(if(aiBusy)"Working…" else "Ask OpenRouter")}
                                             OutlinedButton(enabled=!aiBusy,onClick={openAi(true)}){Text("OpenRouter + web")}
@@ -2358,7 +2360,15 @@ class HomeActivity : ComponentActivity() {
                     onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
                     onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},
                     onShortcuts={v->saveSource("search_shortcuts_enabled",v){shortcutsEnabled=v}},
-                    onWeb={v->saveSource("search_web_enabled",v){webEnabled=v}},
+                    webOrigin=webOrigin.orEmpty(),
+                    onWebOrigin={raw->
+                        val next=WebSearchEngine.origin(raw)
+                        if(raw.isNotBlank()&&next==null)toast("Enter a valid HTTPS server origin")
+                        else if(prefs.edit().putString(WebSearchEngine.ORIGIN_KEY,next).putBoolean(WebSearchEngine.ENABLED_KEY,false).commit()){
+                            webOrigin=next;webRequested=false;revision++
+                        }else toast("Could not save search server")
+                    },
+                    onWeb={v->if(!v||webOrigin!=null)saveSource(WebSearchEngine.ENABLED_KEY,v){webRequested=v}},
                     onContactPermission={contactPermission.launch(android.Manifest.permission.READ_CONTACTS)},
                     onConfigure={aiCredentialSettings=true},
                     onBack={keyboard?.hide();searchSettings=false},
