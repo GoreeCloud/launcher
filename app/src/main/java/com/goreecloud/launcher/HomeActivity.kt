@@ -72,6 +72,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
@@ -2542,9 +2543,11 @@ class HomeActivity : ComponentActivity() {
                             val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
                             if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
-                            GlyphButton("Close app shortcuts","close",close)
+                            IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription="Close app shortcuts"}){Glyph("close",scheme.onSurface)}
                         }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                        // Keep the accessible close target outside the clipped scrolling viewport.
+                        Spacer(Modifier.height(8.dp))
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                     val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
                     if(visibleNativeActions.isNotEmpty()){
                         item{Text("App actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=10.dp))}
