@@ -283,8 +283,37 @@ def exercise_profiles(required=False):
                 tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
                 tap("Sort","content-desc");tap("A–Z")
                 leave_drawer()
-                select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
-                select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
+                def saved_manual_home():
+                    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                    return next((n.text or "" for n in root if n.get("name")=="home"),"")
+                def rank_positions(nodes):
+                    names=(profile_app,"AAA Launcher QA")
+                    return {n.get("content-desc"):center(n) for n in nodes if n.get("content-desc") in names}
+                def verify_stable_rank(first,second):
+                    # Capture settled workspace geometry and then assert each sampled warm return.
+                    # Start the fixture directly, so this exercise does not change usage records.
+                    assert_rank(first,second)
+                    expected=rank_positions(tree())
+                    assert len(expected)==2,"Missing ranked apps in baseline"
+                    manual=saved_manual_home()
+                    for _ in range(3):
+                        run("shell","am","start","-W","--user","0","-n","com.goreecloud.launcher.qa/.FixtureActivity")
+                        wait_for("Disposable launcher test application",all_packages=True)
+                        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                        for _sample in range(2):
+                            assert rank_positions(tree())==expected,"Ranked Home shifted or lost an app on ordinary resume"
+                    # Cold start can load asynchronously; measure first observed correct rank,
+                    # not frame-level startup latency. Never require stale shortcuts as fallback.
+                    run("shell","am","force-stop",PKG)
+                    started=time.monotonic()
+                    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                    assert_rank(first,second)
+                    observed_ms=round((time.monotonic()-started)*1000)
+                    assert rank_positions(tree())==expected,"Cold start produced different ranked geometry"
+                    assert saved_manual_home()==manual,"Automatic Home changed saved manual shortcuts"
+                    print("PASS stable sampled warm returns and cold rank restoration; first correct observation ms="+str(observed_ms),flush=True)
+                select_home_rank("Most used");verify_stable_rank(profile_app,"AAA Launcher QA")
+                select_home_rank("Recently used");verify_stable_rank("AAA Launcher QA",profile_app)
                 select_home_rank("Manual shortcuts")
                 print("PASS combined personal/work drawer and Home frequency/recency with distinct local identities",flush=True)
                 run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
