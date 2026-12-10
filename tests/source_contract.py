@@ -203,7 +203,7 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         display=activity[activity.index("private fun displayedTiles"):activity.index("private fun pageTiles")]
         self.assertIn('if(page!=0||homeMode()=="manual")return manual',display)
-        self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalogRevision>=0))return pinned",display)
+        self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned",display)
         self.assertNotIn("pendingCatalog(appsLoading,appsLoadFailed))return manual",display)
         resume=activity[activity.index("override fun onResume()"):activity.index("override fun onDestroy()")]
         self.assertIn("invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope)",resume)
