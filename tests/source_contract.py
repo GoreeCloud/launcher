@@ -193,7 +193,12 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('contentDescription="App shortcut actions"',activity)
         self.assertIn('val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)',activity)
         self.assertIn('.width(304.dp).height(menuHeight)',activity)
-        self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="App shortcut actions"}',activity)
+        self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}',activity)
+        menu=activity[activity.index("private fun AppContextMenu"):activity.index("private fun PinDialog")]
+        self.assertIn('IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription="Close app shortcuts"})',menu)
+        self.assertIn('Spacer(Modifier.height(8.dp))',menu)
+        self.assertLess(menu.index('contentDescription="Close app shortcuts"'),menu.index('Spacer(Modifier.height(8.dp))'))
+        self.assertLess(menu.index('Spacer(Modifier.height(8.dp))'),menu.index('LazyColumn('))
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
         self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
     def test_all_app_launches_share_recording_and_consent(self):
