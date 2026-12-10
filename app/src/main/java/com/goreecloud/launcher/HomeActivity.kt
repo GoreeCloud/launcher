@@ -543,6 +543,11 @@ class HomeActivity : ComponentActivity() {
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
     private fun autoPage(page:Int)=page==0&&homeMode()!="manual"
+    private fun allowAutomaticPageEdit(vararg pages:Int?):Boolean{
+        if(pages.none{it!=null&&autoPage(it)}||AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,currentRelated()!=null))return true
+        toast("Home recommendations are loading. Try again or choose Manual in Launcher Settings.")
+        return false
+    }
     private fun pageCells(page:Int):List<String?>{
         val tiles=pageTiles(page)
         val raw=if(autoPage(page))"" else prefs.getString(WorkspaceSlots.key(page),"").orEmpty()
@@ -574,7 +579,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
     private fun editPage(page:Int,tiles:List<String>){
-        if(!allowLayoutEdit())return
+        if(!allowLayoutEdit()||!allowAutomaticPageEdit(page))return
         val automatic=autoPage(page)
         val editor=prefs.edit();finishManualEdit(editor,page,tiles);editor.apply();revision++
         if(automatic)toast("Home app selection is now Manual")
@@ -587,6 +592,7 @@ class HomeActivity : ComponentActivity() {
         if(!allowLayoutEdit())return false
         if(prefs.getInt("pending_widget",-1)>=0){toast("Finish or cancel the pending widget first");return false}
         val automatic=autoPage(0)&&order.firstOrNull()!=0
+        if(automatic&&!allowAutomaticPageEdit(0))return false
         val source=if(automatic)prefs.all.toMutableMap().apply{put("home",pageTiles(0).joinToString("\n"))}else prefs.all
         val mapped=PageOrder.remap(source,order)
         val editor=prefs.edit()
@@ -869,7 +875,7 @@ class HomeActivity : ComponentActivity() {
         if (next == old) toast("No more slots available") else put(key,next)
     }
     private fun newFolder(page: Int, name: String, members: List<String>) {
-        if(!allowLayoutEdit())return
+        if(!allowLayoutEdit()||!allowAutomaticPageEdit(page))return
         val old=pageTiles(page)
         if (old.size >= homeCapacity()) { toast("Page is full"); return }
         val id="folder:"+UUID.randomUUID()
@@ -879,14 +885,14 @@ class HomeActivity : ComponentActivity() {
         if(automatic)toast("Home app selection is now Manual")
     }
     private fun removeFolder(page: Int, id: String) {
-        if(!allowLayoutEdit())return
+        if(!allowLayoutEdit()||!allowAutomaticPageEdit(page))return
         val automatic=autoPage(page)
         val editor=prefs.edit().remove("name_$id").remove("members_$id")
         finishManualEdit(editor,page,pageTiles(page)-id);editor.apply();revision++
         if(automatic)toast("Home app selection is now Manual")
     }
     private fun movePage(source:Int,target:Int,item:String):Boolean {
-        if(!allowLayoutEdit())return false
+        if(!allowLayoutEdit()||!allowAutomaticPageEdit(source,target))return false
         if(source==target||target !in 0 until pages())return false
         val before=pageTiles(source);val targetTiles=pageTiles(target)
         if(item !in targetTiles&&targetTiles.size>=homeCapacity()){toast("Target page is full");return false}
@@ -1024,6 +1030,7 @@ class HomeActivity : ComponentActivity() {
                 val cells=pageCells(t.page)
                 if(cells.getOrNull(t.slot)!=t.key||t.key==key)return false
                 val from=source.removePrefix("page:").toIntOrNull()
+                if(!allowAutomaticPageEdit(from,t.page))return false
                 if(source!="drawer"&&source!="dock"&&from==null)return false
                 if(from!=null&&(from !in 0 until pages()||key !in pageCells(from)))return false
                 if(source=="dock"&&key !in list("dock"))return false
@@ -1050,6 +1057,7 @@ class HomeActivity : ComponentActivity() {
                 if(app(key)==null)return false
                 val from=source.removePrefix("page:").toIntOrNull()
                 val to=destination.removePrefix("page:").toIntOrNull()
+                if(!allowAutomaticPageEdit(from,to))return false
                 if(destination!="dock"&&to==null)return false
                 if(from!=null&&from !in 0 until pages()||to!=null&&to !in 0 until pages())return false
                 val editor=prefs.edit()
