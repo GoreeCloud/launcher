@@ -262,6 +262,7 @@ class HomeActivity : ComponentActivity() {
     private var revision by mutableIntStateOf(0)
     private var appLoad:Job?=null
     private var lastAppsLoadedAt=0L
+    private var hasPersonalCatalog by mutableStateOf(false)
     private var appsLoading by mutableStateOf(true)
     private var appsLoadFailed by mutableStateOf(false)
     private val recoveryFile by lazy { AtomicFile(java.io.File(filesDir,"layout-recovery.properties")) }
@@ -380,6 +381,17 @@ class HomeActivity : ComponentActivity() {
     private var relatedCatalogRevision by mutableIntStateOf(-1)
     private fun currentRelated()=relatedCatalog.takeIf{relatedCatalogRevision==profileRevision}
     private var profileCallbackRegistered=false
+    private var lastResumeProfileScope:Set<Triple<Long,String,Boolean>>?=null
+    private fun resumeProfileScope():Set<Triple<Long,String,Boolean>>?=runCatching{
+        val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
+        val users=getSystemService(android.os.UserManager::class.java)
+        launcher.profiles.filter{it!=android.os.Process.myUserHandle()}.mapNotNull{user->
+            val kind=profileLabel(launcher,user)?:return@mapNotNull null
+            val serial=users.getSerialNumberForUser(user)
+            check(serial>=0)
+            Triple(serial,kind,profileAvailable(launcher,user))
+        }.toSet()
+    }.getOrNull()
     private val profileCallback=object:android.content.pm.LauncherApps.Callback(){
         private fun changed(user:android.os.UserHandle){if(user!=android.os.Process.myUserHandle())profileRevision++}
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle)=changed(user)
@@ -424,14 +436,18 @@ class HomeActivity : ComponentActivity() {
             getSystemService(android.content.pm.LauncherApps::class.java).registerCallback(profileCallback,android.os.Handler(android.os.Looper.getMainLooper()))
         }.isSuccess
         recoveryAvailable=recoveryFile.baseFile.exists()
+        loadApps()
         setContent { Launcher() }
     }
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
         super.onResume()
-        if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,apps.isNotEmpty(),appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps()
-        revision++;profileRevision++
+        if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,hasPersonalCatalog,appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps()
+        revision++
+        val scope=resumeProfileScope()
+        if(AppRefreshPolicy.invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope))profileRevision++
+        lastResumeProfileScope=scope
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
@@ -478,7 +494,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }.distinctBy{it.key}.sortedWith{a,b->collator.compare(a.label,b.label).takeIf{it!=0}?:a.key.compareTo(b.key)}
                 }
-                ensureActive();apps=loaded;lastAppsLoadedAt=android.os.SystemClock.elapsedRealtime();seed();appsLoading=false;revision++
+                ensureActive();apps=loaded;hasPersonalCatalog=true;lastAppsLoadedAt=android.os.SystemClock.elapsedRealtime();seed();appsLoading=false;revision++
             }catch(e:CancellationException){throw e}catch(e:Exception){appsLoading=false;appsLoadFailed=true;revision++}
         }
     }
@@ -519,10 +535,11 @@ class HomeActivity : ComponentActivity() {
     private fun displayedTiles(page:Int,columns:Int):List<String> {
         val manual=list(Workspace.pageKey(page))
         if(page!=0||homeMode()=="manual")return manual
-        // The saved manual layout remains available until explicitly editing the displayed recommendations.
-        // During a refresh do not turn a temporarily empty catalog into lost shortcuts.
-        if(apps.isEmpty()&&AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))return manual
-        return (rankedHome(columns)+manual.filter{it.startsWith("folder:")||ProfileHomePins.valid(it)}).distinct().take(Workspace.MAX_TILES)
+        // Keep explicit folders/profile pins, but never substitute manual app shortcuts
+        // while the automatic catalog is still being admitted. Leave the saved manual list intact.
+        val pinned=manual.filter{it.startsWith("folder:")||ProfileHomePins.valid(it)}
+        if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalogRevision>=0))return pinned
+        return (rankedHome(columns)+pinned).distinct().take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
     private fun autoPage(page:Int)=page==0&&homeMode()!="manual"
@@ -1106,7 +1123,7 @@ class HomeActivity : ComponentActivity() {
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
-            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision){(0 until count).map(::pageCells)}
+            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){(0 until count).map(::pageCells)}
             val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=temporarySearch
