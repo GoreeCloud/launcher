@@ -777,6 +777,13 @@ touch("text","AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
+# On the standard fixture viewport, both typed-search actions share one row.
+category_bounds=bounds(wait_for("All results ▾"))
+files_bounds=bounds(wait_for("Search local files"))
+assert category_bounds[2]<=files_bounds[0] or files_bounds[2]<=category_bounds[0],"Search toolbar actions overlap horizontally"
+assert max(category_bounds[1],files_bounds[1])<min(category_bounds[3],files_bounds[3]),"Search toolbar should share a row at fixture width"
+assert result[1]>=max(category_bounds[3],files_bounds[3]),"Search result overlaps toolbar"
+print("PASS consolidated typed search toolbar",flush=True)
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"

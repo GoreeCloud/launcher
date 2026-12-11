@@ -96,6 +96,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -2255,27 +2256,38 @@ class HomeActivity : ComponentActivity() {
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
                     }
-                    if(LocalFileScan.validQuery(query))TextButton(onClick={keyboard?.hide();fileSearch=true}){Text("Search local files")}
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
-                                Column(Modifier.weight(1f).heightIn(min=44.dp).clickable{tab=section}
+                                Column(Modifier.weight(1f).heightIn(min=48.dp).clickable{tab=section}
                                     .semantics{selected=tab==section;role=Role.Tab},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                    Text(section,style=MaterialTheme.typography.labelMedium,maxLines=1,overflow=TextOverflow.Ellipsis,
+                                    Text(section,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,
                                         color=if(tab==section)scheme.primary else scheme.onSurfaceVariant)
-                                    Spacer(Modifier.height(7.dp))
+                                    Spacer(Modifier.height(4.dp))
                                     Box(Modifier.fillMaxWidth(.86f).height(3.dp).clip(RoundedCornerShape(3.dp)).background(if(tab==section)scheme.primary else Color.Transparent))
                                 }
                             }
                         }
                     }
-                    if(resultFilters&&query.isNotBlank()&&filterOptions.size>2){
-                        Box{
-                            TextButton(onClick={filterMenu=true}){Text((filterOptions[effectiveFilter]?:"All results")+" ▾")}
-                            DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
-                                filterOptions.forEach{(id,label)->
-                                    DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
+                    val showFilters=resultFilters&&query.isNotBlank()&&filterOptions.size>2
+                    val showFiles=LocalFileScan.validQuery(query)
+                    if(showFilters||showFiles){
+                        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),
+                            verticalArrangement=Arrangement.spacedBy(0.dp)){
+                            if(showFilters)Box{
+                                TextButton(onClick={filterMenu=true},modifier=Modifier.heightIn(min=48.dp),
+                                    contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
+                                    Text((filterOptions[effectiveFilter]?:"All results")+" ▾",style=MaterialTheme.typography.labelLarge)
                                 }
+                                DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                    filterOptions.forEach{(id,label)->
+                                        DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
+                                    }
+                                }
+                            }
+                            if(showFiles)TextButton(onClick={keyboard?.hide();fileSearch=true},
+                                modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
+                                Text("Search local files",style=MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
