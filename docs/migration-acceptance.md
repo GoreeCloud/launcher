@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T04:50:23+00:00 |
+| Last edited | 2026-12-11T04:57:57+00:00 |
 | Status | Read-only preflight and manual acceptance procedure; not release approval |
 
 Before touching the physical device, obtain owner-approved device scope, exact installed package/version and signer, independently recorded artifact hashes, verified recovery evidence and the approved production public certificate. Keep the current launcher and its data intact. An observed certificate does not establish approval or key custody. Never expose a private key or personal layout, credential, app list or notification content in public evidence.
@@ -34,3 +34,16 @@ The preflight checks exact APK hashes before and after inspection, package metad
 ## Current verification
 
 Published Build50 checksum and signature-boundary inspection passed with its observed public certificate. Build58 unsigned packaging artifact was correctly rejected by apksigner; same-version Build50-to-Build50 check returned blocked_version_not_increasing. Neither test constitutes actual production update acceptance. Existing Build58 hosted synthetic upgrade test passed, but does not use production keys or a physical device. Keep candidate and main unchanged during this separate tooling qualification.
+
+
+## Disposable cryptographic metadata probe
+
+For separately verified unsigned release-shaped APKs only, run:
+```sh
+python3 tests/migration_synthetic_probe.py --confirm-disposable-signers \
+  --old-unsigned VERIFIED_UNSIGNED_OLD --new-unsigned VERIFIED_UNSIGNED_NEW \
+  --old-sha256 EXACT_OLD_SHA256 --new-sha256 EXACT_NEW_SHA256 \
+  --build-tools VERIFIED_ANDROID_BUILD_TOOLS
+```
+
+Requires existing JDK keytool and Android SDK. Generates short-lived synthetic certificates in a private temporary directory; no production signing material is accessed. It probes API 26, 28, 33, 35 and 36, requires a positive same-signer metadata classification, rejects unapproved/different signers and a non-increasing version, checks original input hashes before and after, and emits a sanitized JSON report. Temporary synthetic keys and signed copies are automatically removed at normal or exceptional exit; abrupt process termination may require scoped owner-local cleanup. Never install or publish these synthetic copies. This is not an actual device upgrade or proof of production signing/recovery.
