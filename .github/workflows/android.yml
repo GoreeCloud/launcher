@@ -32,6 +32,29 @@ jobs:
           gradle :app:assembleRelease :app:lintRelease
           python3 -m unittest discover -s tests -p test_release_gate.py
           python3 tests/release_gate.py app/build/outputs/apk/release/app-release-unsigned.apk --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version-code "$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)" --version-name "$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)"
+      - name: Verify resolved runtime dependency inventory
+        run: |
+          set -euo pipefail
+          umask 077
+          stage="$RUNNER_TEMP/launcher-runtime-inventory"
+          mkdir -m 700 "$stage"
+          python3 -m unittest discover -s tests -p test_runtime_inventory.py
+          version_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)"
+          version_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)"
+          python3 tests/release_gate.py app/build/outputs/apk/release/app-release-unsigned.apk --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version-code "$version_code" --version-name "$version_name" > "$stage/apk-preflight.json"
+          gradle --offline --no-daemon -I tests/export_runtime_graph.gradle -Dgc.graph="$stage/runtime-graph.json" :app:gcExportRuntimeGraph
+          python3 tests/runtime_inventory.py "$stage/runtime-graph.json" --source "$(git rev-parse HEAD)" --version "$version_name" --markers "$stage/apk-preflight.json" --output "$stage/runtime-inventory.cdx.json" > "$stage/reconciliation.json"
+          git rev-parse HEAD > "$stage/checked-out-commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$stage/checked-out-tree.txt"
+          printf '%s\n' "$GITHUB_RUN_ID" > "$stage/workflow-run.txt"
+          printf '%s\n' 'Source classpath inventory and APK marker comparison only. Not complete APK SBOM or vulnerability clearance.' > "$stage/STATUS.txt"
+          (cd "$stage"; sha256sum apk-preflight.json runtime-graph.json runtime-inventory.cdx.json reconciliation.json checked-out-commit.txt checked-out-tree.txt workflow-run.txt STATUS.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: goreecloud-launcher-runtime-inventory
+          path: ${{ runner.temp }}/launcher-runtime-inventory/
+          retention-days: 1
+          if-no-files-found: error
       - name: Record unsigned packaging evidence (not an installer or release approval)
         run: |
           set -euo pipefail
