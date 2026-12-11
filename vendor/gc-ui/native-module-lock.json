@@ -1,0 +1,13 @@
+{
+  "repository": "GoreeCloud/gc-ui",
+  "commit": "3e7b713f0dd8d0308dfaaae91b724f976db319d3",
+  "path": "android/material3-expressive/gc-ui-compose",
+  "files": {
+    "build.gradle.kts": "671a61656c0aa0ad263880d6455c3fe1a50e016f2b9f3d913c84b54161adeb31",
+    "src/main/AndroidManifest.xml": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066",
+    "src/main/java/com/goreecloud/ui/material3/GeneratedGoreePalettes.kt": "597796d5d63c2ec423bafe68a1dc7a2e9c6fdc2e139b327be8f57ee136be4a86",
+    "src/main/java/com/goreecloud/ui/material3/GoreeCloudExpressiveTheme.kt": "37296da1d7e5a5ae44ced25bf26c1fec006fe1d39db30729f8b0e39063053d9a",
+    "src/main/java/com/goreecloud/ui/material3/GoreeFloatingNavigationBar.kt": "65f0bea5bf0be300f82534577a2893858ec3aac3c54ffd8e57cc55ce77b082b5",
+    "src/test/java/com/goreecloud/ui/material3/GeneratedGoreePalettesTest.kt": "e2644ea0f870aecac7a68b32d141ead89ea43297dd1f76003d3dab8affe0dc6f"
+  }
+}

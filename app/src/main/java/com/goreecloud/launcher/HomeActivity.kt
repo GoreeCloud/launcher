@@ -1,6 +1,8 @@
 package com.goreecloud.launcher
 
 import android.app.Activity
+import com.goreecloud.ui.material3.GoreeAccent
+import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import android.app.WallpaperManager
 import androidx.compose.ui.layout.ContentScale
 import android.app.role.RoleManager
@@ -954,8 +956,10 @@ class HomeActivity : ComponentActivity() {
     @Composable private fun Launcher() {
         val rev=revision
         val light=prefs.getBoolean("light_drawer",true)
-        val scheme=launcherColorScheme(this,light)
-        MaterialTheme(colorScheme=scheme) {
+        val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+        GoreeCloudExpressiveTheme(darkTheme=!light,accent=GoreeAccent.Lagoon,
+            dynamicWallpaperColors=false,reduceMotion=reducedMotion) {
+          val scheme=MaterialTheme.colorScheme
           CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             val count=pages()
             val layoutLocked=layoutLocked()
@@ -1170,7 +1174,6 @@ class HomeActivity : ComponentActivity() {
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(defaultHomePage) } }
             }
-            val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
             val drawerProgress by drawerTransition.animateFloat(transitionSpec={
                 tween(LauncherPresentation.drawerDuration(targetState,reducedMotion),easing=FastOutSlowInEasing)

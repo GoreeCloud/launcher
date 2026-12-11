@@ -41,6 +41,31 @@ def render(source, lock):
                 lines.append(f'  <color name="gc_{mode}_{alias}">{color.upper()}</color>')
     return "\n".join(lines + ["</resources>", ""])
 
+def verify_native_module():
+    lock = json.loads((VENDOR / "native-module-lock.json").read_text())
+    source = json.loads((VENDOR / "source.json").read_text())
+    if (lock["repository"], lock["commit"], lock["path"]) != (
+        source["repository"], source["commit"], "android/material3-expressive/gc-ui-compose"
+    ):
+        raise ValueError("Native UI module source mismatch")
+    root = VENDOR / "gc-ui-compose"
+    prefix = "src/main/java/com/goreecloud/ui/material3/"
+    expected = {"build.gradle.kts", "src/main/AndroidManifest.xml",
+                prefix + "GeneratedGoreePalettes.kt",
+                prefix + "GoreeCloudExpressiveTheme.kt",
+                prefix + "GoreeFloatingNavigationBar.kt",
+                "src/test/java/com/goreecloud/ui/material3/GeneratedGoreePalettesTest.kt"}
+    if set(lock["files"]) != expected:
+        raise ValueError("Unexpected native module manifest")
+    actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
+    if actual | {"build.gradle.kts"} != expected:
+        raise ValueError("Unexpected native source file")
+    for path, digest in lock["files"].items():
+        p = root / path
+        if p.is_symlink() or hashlib.sha256(p.read_bytes()).hexdigest() != digest:
+            raise ValueError("Native UI module source drift: " + path)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     mode = p.add_mutually_exclusive_group(required=True)
@@ -52,7 +77,8 @@ def main():
         OUT.write_text(expected, encoding="utf-8")
     elif OUT.read_text(encoding="utf-8") != expected:
         raise SystemExit("GC UI resource drift; review pin and regenerate")
-    print("GC UI source and generated resource bridge verified")
+    verify_native_module()
+    print("GC UI source, generated resource bridge and native module verified")
 
 if __name__ == "__main__":
     main()

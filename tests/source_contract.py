@@ -299,7 +299,12 @@ class ManifestTests(unittest.TestCase):
         palette=(base/"LauncherPalette.kt").read_text()
         wizard=(base/"SetupWizard.kt").read_text()
         activity=(base/"HomeActivity.kt").read_text()
-        self.assertIn("launcherColorScheme(this,light)",activity)
+        self.assertIn("GoreeCloudExpressiveTheme(darkTheme=!light,accent=GoreeAccent.Lagoon",activity)
+        self.assertIn("dynamicWallpaperColors=false,reduceMotion=reducedMotion",activity)
+        self.assertIn("val scheme=MaterialTheme.colorScheme",activity)
+        self.assertNotIn("MaterialTheme(colorScheme=scheme)",activity)
+        self.assertIn('implementation(project(":gc-ui-compose"))',(ROOT/"app/build.gradle.kts").read_text())
+        self.assertIn('file("vendor/gc-ui/gc-ui-compose")',(ROOT/"settings.gradle.kts").read_text())
         self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
         self.assertIn("trackColor=scheme.primaryContainer",wizard)
         for role in ("primaryContainer","secondaryContainer","tertiaryContainer"):
@@ -314,6 +319,7 @@ class ManifestTests(unittest.TestCase):
         source=(t.VENDOR/"gc.tokens.json").read_bytes()
         lock=json.loads((t.VENDOR/"source.json").read_text())
         self.assertEqual(t.render(source,lock),t.OUT.read_text())
+        t.verify_native_module()
         for data,invalid in ((source+b" ",lock),(source,lock|{"commit":"main"}),(source,lock|{"repository":"wrong"})):
             with self.assertRaises(ValueError):
                 t.render(data,invalid)
