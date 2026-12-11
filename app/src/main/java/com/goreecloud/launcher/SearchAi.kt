@@ -23,7 +23,7 @@ internal object SearchAi {
     data class Budget(val used:Double?,val remaining:Double?,val limit:Double?)
     fun safeSource(raw:String):Boolean=runCatching{
         val u=URI(raw)
-        raw.length<=2048&&u.scheme=="https"&&!u.host.isNullOrBlank()&&u.userInfo==null&&raw.none{it.isISOControl()}
+        raw.length<=2048&&u.scheme=="https"&&!u.host.isNullOrBlank()&&u.userInfo==null&&raw.none{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()}
     }.getOrDefault(false)
     fun requestBody(config:Config,query:String,web:Boolean):JSONObject{
         val body=JSONObject().put("model",config.model).put("messages",JSONArray()
@@ -38,31 +38,35 @@ internal object SearchAi {
         }
         return body
     }
+    private fun label(value:Any?,limit:Int=128):String?=(value as? String)?.takeIf{it.isNotBlank()&&it.length<=limit&&it.none{c->c.isISOControl()||Character.getType(c)==Character.FORMAT.toInt()}}
+    private fun nonnegative(value:Any?):Double?=(value as? Number)?.toDouble()?.takeIf{it.isFinite()&&it>=0}
     fun parseAnswer(result:JSONObject):Answer{
+        check(!result.has("error")||result.isNull("error")){"Provider response error"}
         val choice=result.getJSONArray("choices").getJSONObject(0)
         val msg=choice.getJSONObject("message")
-        val answer=msg.getString("content").trim().take(12000).ifBlank{error("Empty AI answer")}
+        val raw=msg.opt("content") as? String ?: error("Invalid AI answer")
+        val answer=raw.trim().take(12000).ifBlank{error("Empty AI answer")}
         val annotations=msg.optJSONArray("annotations")
         val sources=mutableListOf<Source>()
         if(annotations!=null)for(i in 0 until minOf(annotations.length(),32)){
             val item=annotations.optJSONObject(i)?:continue
             if(item.optString("type")!="url_citation")continue
             val citation=item.optJSONObject("url_citation")?:item
-            val url=citation.optString("url")
+            val url=citation.opt("url") as? String ?: continue
             if(safeSource(url)&&sources.none{it.url==url}&&sources.size<6){
-                sources+=Source(citation.optString("title").take(160).ifBlank{URI(url).host},url)
+                sources+=Source(label(citation.opt("title"),160)?:URI(url).host,url)
             }
         }
-        fun label(value:String)=value.takeIf{it.isNotBlank()&&it.length<=128&&it.none{c->c.isISOControl()||Character.getType(c)==Character.FORMAT.toInt()}}
         val usage=result.optJSONObject("usage")
-        val tokens=usage?.optLong("total_tokens",-1)?.takeIf{it>=0}
-        val cost=usage?.optDouble("cost")?.takeIf{it.isFinite()&&it>=0}
-        return Answer(answer,sources,label(result.optString("model")),label(result.optString("provider")),tokens,cost,choice.optString("finish_reason")=="length")
+        val tokens=nonnegative(usage?.opt("total_tokens"))?.takeIf{it<=1_000_000_000&&it%1.0==0.0}?.toLong()
+        val cost=nonnegative(usage?.opt("cost"))
+        val incomplete=raw.trim().length>12000||choice.optString("finish_reason") in setOf("length","content_filter","error")
+        return Answer(answer,sources,label(result.opt("model")),label(result.opt("provider")),tokens,cost,incomplete)
     }
     fun budget(config:Config):Budget{
         require(valid(config))
         val data=exchange("https://openrouter.ai/api/v1/key",config.token,null).getJSONObject("data")
-        fun number(name:String)=if(data.isNull(name))null else data.optDouble(name).takeIf{it.isFinite()&&it>=0}
+        fun number(name:String)=nonnegative(data.opt(name))
         return Budget(number("usage"),number("limit_remaining"),number("limit"))
     }
     fun ask(config:Config,query:String,approved:Boolean,web:Boolean=false):Answer{

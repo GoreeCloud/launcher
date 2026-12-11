@@ -3,6 +3,8 @@ Run with --serial emulator-5554 --confirm-disposable-emulator after a fresh inst
 Only the disposable emulator may change its default home during the final role test; it restores the original home. Only synthetic built-in wallpaper may be applied on the disposable emulator; no personal device access.
 """
 import argparse
+import json
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -16,6 +18,8 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
 parser.add_argument("--focused",choices=("setup","profiles","interactions"))
+parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
+                    help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
@@ -23,12 +27,33 @@ def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
-def tree(all_packages=False):
+def hierarchy():
     try:
         run("shell","uiautomator","dump",remote)
-        return [n for n in ET.fromstring(run("exec-out","cat",remote)).iter("node") if all_packages or n.get("package")==PKG]
+        return run("exec-out","cat",remote)
     finally:
         run("shell","rm","-f",remote)
+def tree(all_packages=False):
+    return [n for n in ET.fromstring(hierarchy()).iter("node") if all_packages or n.get("package")==PKG]
+def shortcut_evidence(stage):
+    if args.shortcut_evidence is None:
+        return
+    try:
+        data=hierarchy()
+        nodes=list(ET.fromstring(data).iter("node"))
+        fields={label:[n.get("bounds") for n in nodes if n.get("package")==PKG and n.get(key)==label]
+                for key,label in (("content-desc","Close app shortcuts"),("content-desc","App shortcut actions"),
+                                  ("text","App shortcuts"),("text","App info"),("text","Remove from page"))}
+        (args.shortcut_evidence/(stage+".json")).write_text(json.dumps(fields,indent=2)+"\n",encoding="utf-8")
+        (args.shortcut_evidence/(stage+".xml")).write_text(data,encoding="utf-8")
+    except (OSError,subprocess.SubprocessError,ET.ParseError) as exc:
+        print(f"Shortcut hierarchy diagnostic {stage}: {type(exc).__name__}",flush=True)
+    try:
+        png=subprocess.check_output(adb+["exec-out","screencap","-p"],timeout=15)
+        if png.startswith(b"\x89PNG\r\n\x1a\n"):
+            (args.shortcut_evidence/(stage+".png")).write_bytes(png)
+    except (OSError,subprocess.SubprocessError) as exc:
+        print(f"Shortcut screenshot diagnostic {stage}: {type(exc).__name__}",flush=True)
 def wait_for(label,key="text",timeout=25,all_packages=False):
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
@@ -258,8 +283,37 @@ def exercise_profiles(required=False):
                 tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
                 tap("Sort","content-desc");tap("A–Z")
                 leave_drawer()
-                select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
-                select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
+                def saved_manual_home():
+                    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                    return next((n.text or "" for n in root if n.get("name")=="home"),"")
+                def rank_positions(nodes):
+                    names=(profile_app,"AAA Launcher QA")
+                    return {n.get("content-desc"):center(n) for n in nodes if n.get("content-desc") in names}
+                def verify_stable_rank(first,second):
+                    # Capture settled workspace geometry and then assert each sampled warm return.
+                    # Start the fixture directly, so this exercise does not change usage records.
+                    assert_rank(first,second)
+                    expected=rank_positions(tree())
+                    assert len(expected)==2,"Missing ranked apps in baseline"
+                    manual=saved_manual_home()
+                    for _ in range(3):
+                        run("shell","am","start","-W","--user","0","-n","com.goreecloud.launcher.qa/.FixtureActivity")
+                        wait_for("Disposable launcher test application",all_packages=True)
+                        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                        for _sample in range(2):
+                            assert rank_positions(tree())==expected,"Ranked Home shifted or lost an app on ordinary resume"
+                    # Cold start can load asynchronously; measure first observed correct rank,
+                    # not frame-level startup latency. Never require stale shortcuts as fallback.
+                    run("shell","am","force-stop",PKG)
+                    started=time.monotonic()
+                    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                    assert_rank(first,second)
+                    observed_ms=round((time.monotonic()-started)*1000)
+                    assert rank_positions(tree())==expected,"Cold start produced different ranked geometry"
+                    assert saved_manual_home()==manual,"Automatic Home changed saved manual shortcuts"
+                    print("PASS stable sampled warm returns and cold rank restoration; first correct observation ms="+str(observed_ms),flush=True)
+                select_home_rank("Most used");verify_stable_rank(profile_app,"AAA Launcher QA")
+                select_home_rank("Recently used");verify_stable_rank("AAA Launcher QA",profile_app)
                 select_home_rank("Manual shortcuts")
                 print("PASS combined personal/work drawer and Home frequency/recency with distinct local identities",flush=True)
                 run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
@@ -359,6 +413,113 @@ def exercise_profiles(required=False):
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
 
+def exercise_local_file_search():
+    # The global guard above requires a disposable emulator. Never use real files.
+    suffix=uuid.uuid4().hex[:8]
+    name="GCQA-"+suffix
+    root="/sdcard/Documents/"+name
+    query="gc-qa-"+suffix
+    match=query+".txt"
+    nested=query+"-nested.txt"
+    other="unrelated-fixture.txt"
+    def picker_nodes():
+        return [n for n in tree(True) if n.get("package") in ("com.android.documentsui","com.google.android.documentsui")]
+    def picker_node(labels,key="text",timeout=25):
+        wanted={label.casefold() for label in labels if label}
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            try:
+                found=next((n for n in picker_nodes() if (n.get(key) or "").casefold() in wanted),None)
+                if found is not None:return found
+            except (subprocess.SubprocessError,ET.ParseError):pass
+            time.sleep(.4)
+        print("Disposable picker controls:",[(n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in picker_nodes() if n.get("text") or n.get("content-desc")][:60],flush=True)
+        raise AssertionError("Document picker missing expected control: "+str(labels))
+    def picker_tap(labels,key="text",timeout=25):
+        touch("tap",*center(picker_node(labels,key,timeout)))
+    def select_folder():
+        # The initial-location hint is not a grant. Select the exact synthetic
+        # directory and confirm access in the real system picker.
+        try:
+            folder=picker_node((name,),timeout=12)
+        except AssertionError:
+            nodes=picker_nodes()
+            # Some Android variants start in storage root rather than Documents.
+            doc=next((n for n in nodes if n.get("text")=="Documents"),None)
+            if doc is not None:
+                touch("tap",*center(doc))
+            else:
+                drawer=next((n for n in nodes if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
+                if drawer is not None:
+                    touch("tap",*center(drawer))
+                model=run("shell","getprop","ro.product.model").strip()
+                device=run("shell","settings","get","global","device_name").strip()
+                picker_tap(("Internal storage","Phone",model,device))
+                picker_tap(("Documents",))
+            folder=picker_node((name,),timeout=25)
+        touch("tap",*center(folder))
+        picker_tap(("Use this folder",))
+        picker_tap(("Allow",))
+    run("shell","mkdir","-p",root+"/nested")
+    try:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):
+            run("shell","touch",f)
+        run("shell","echo",query,">",root+"/nested/"+nested)
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text",query);tap("Search local files")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
+        # Cancellation must leave the app with no selected root.
+        tap("Choose folder");picker_node(("Use this folder",))
+        # Back may move up within DocumentsUI before dismissing the picker.
+        # Send another Back only while the actual system picker still owns the UI.
+        deadline=time.monotonic()+35
+        attempts=0
+        while time.monotonic()<deadline:
+            nodes=tree(True)
+            if any(n.get("package")==PKG and n.get("text")=="Choose folder" for n in nodes):break
+            if attempts<5 and any(n.get("package") in ("com.android.documentsui","com.google.android.documentsui") for n in nodes):
+                touch("keyevent","KEYCODE_BACK");attempts+=1
+                time.sleep(.8)
+            else:time.sleep(.4)
+        else:
+            print("Disposable cancellation controls:",[(n.get("package"),n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in tree(True) if n.get("text") or n.get("content-desc")][:60],flush=True)
+            raise AssertionError("System picker did not return to unselected Launcher file-search panel")
+        wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Choose folder")
+        select_folder()
+        wait_for("Change folder",timeout=35)
+        wait_for(match,timeout=35);wait_for(nested,timeout=35)
+        assert not any(n.get("text")==other for n in tree()),"Unmatched file appeared"
+        tap("Forget folder");wait_for("Select a folder to begin.")
+        assert not any(n.get("text") in (match,nested) for n in tree()),"Forgotten folder retained results"
+        tap("Back to Universal Search");wait_for("Universal Search query","content-desc")
+        tap("Search local files");wait_for("Choose folder");wait_for("Select a folder to begin.")
+        tap("Choose folder");select_folder()
+        wait_for(nested,timeout=35);tap(nested)
+        # Real ACTION_VIEW; the QA receiver validates URI identity, read-only grant
+        # and exact generated marker. Do not grant the receiver access via adb.
+        deadline=time.monotonic()+35
+        verified=False
+        while time.monotonic()<deadline:
+            nodes=tree(True)
+            if any(n.get("package")=="com.goreecloud.launcher.qa" and n.get("text")=="QA document read-only marker verified" for n in nodes):
+                verified=True;break
+            assert not any(n.get("package")=="com.goreecloud.launcher.qa" and n.get("text")=="QA document rejected" for n in nodes),"QA document receiver rejected URI or grant"
+            chooser=next((n for n in nodes if n.get("text")=="Launcher QA document" and n.get("package") in ("android","com.android.intentresolver","com.google.android.intentresolver")),None)
+            if chooser is not None:touch("tap",*center(chooser));time.sleep(.5)
+            once=next((n for n in tree(True) if (n.get("text") or "").casefold()=="just once" and n.get("package") in ("android","com.android.intentresolver","com.google.android.intentresolver")),None)
+            if once is not None:touch("tap",*center(once))
+            time.sleep(.4)
+        assert verified,"Synthetic document did not open with verified read-only access"
+        touch("keyevent","KEYCODE_BACK");wait_for("Universal Search query","content-desc",timeout=35)
+        tap("Close Universal Search","content-desc")
+        print("PASS actual nested document ACTION_VIEW with read-only grant and exact marker",flush=True)
+        wait_for("Page 1 of 2","content-desc")
+        print("PASS explicit local folder picker, cancellation, nested filename matches, forget and fresh session",flush=True)
+    finally:
+        for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
+        run("shell","rmdir",root+"/nested",root)
+
 def exercise_interactions():
     fixture="AAA Launcher QA"
     def open_settings_local():
@@ -449,8 +610,7 @@ def exercise_interactions():
     swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
     open_settings_local()
     settings_item("Home app selection");tap("Most used");tap("Save")
-    settings_item("Search suggestions")
-    wait_for("Frequent and Recent enabled · on-device")
+    settings_item("Frequent and Recent enabled · on-device",click=False)
     leave_settings_local()
     assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
     swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
@@ -566,6 +726,7 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     wait_for("Page 1 of 2","content-desc")
+    exercise_local_file_search()
     exercise_interactions()
     print("PASS focused interaction acceptance",flush=True)
     raise SystemExit(0)
@@ -601,9 +762,9 @@ wait_for("Recent")
 wait_for("New/Updated")
 assert not any(n.get("text") in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only") for n in tree()),"Retired search labels remain"
 tap("Frequent")
-wait_for("Private suggestions are off")
+wait_for("Apps appear here after you launch them")
 tap("Recent")
-wait_for("Enable local suggestions")
+wait_for("Apps appear here after you launch them")
 tap("New/Updated")
 # The header settings affordance remains reachable; AI configuration is never
 # a persistent row in the app-first result panel, including with the IME open.
@@ -618,6 +779,20 @@ query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
+tap("Universal Search Settings","content-desc")
+wait_for("Universal Search Settings")
+settings_item("Your SearXNG HTTPS origin")
+touch("text","https://search.example")
+settings_item("Save server")
+# Saving alone must not grant consent.
+tap("Back")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Server save enabled search without consent"
+tap("Universal Search Settings","content-desc")
+settings_item("Web search",key="content-desc")
+tap("Back")
+result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 web_row=bounds(wait_for("Search SearXNG"))
 assert web_row[1]>=result[3],"Search SearXNG overlaps results"
 assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
@@ -628,8 +803,14 @@ assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter
 tap("Apps ▾")
 tap("All results")
 wait_for("Search SearXNG")
+# Never activate the browser action against a real server in the fixture.
+tap("Universal Search Settings","content-desc")
+settings_item("Clear server")
+tap("Back")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
 tap("Clear search","content-desc")
-print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
+print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
@@ -650,6 +831,8 @@ def open_editor():
     plus=bounds(wait_for("Add page","content-desc"))
     footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
+    wait_for("Tap preview to open")
+    for action in ("Move page left","Move page right","Delete page"):wait_for(action,"content-desc")
     assert max(b[1] for b in footer)-min(b[1] for b in footer)<=8,"Editor footer labels not aligned"
 def assert_clean_home():
     wait_for("Page 1 of 2","content-desc")
@@ -710,7 +893,7 @@ fixture_key="content-desc" if fixture.get("content-desc")=="AAA Launcher QA" els
 assert not any(n.get("class")=="android.widget.EditText" for n in tree()),"Drawer search visible on opening"
 before=fixture_icon_pixels(wait_for("AAA Launcher QA",fixture_key))
 tap("Search apps","content-desc")
-wait_for("Search apps")
+wait_for("Drawer search query","content-desc")
 touch("text","AAA")
 fixture_after=wait_for("AAA Launcher QA",fixture_key)
 keyboard=run("shell","dumpsys","input_method")
@@ -892,10 +1075,36 @@ wait_for("AAA Launcher QA",fixture_key)
 assert fixture_positions()[key]!=old_position,"Home shortcut did not move to a different cell"
 assert len(fixture_positions())==1,"Shortcut duplicated during move"
 print("PASS continuous drawer-to-home drag, sparse cell movement and clean drag exit",flush=True)
-# Remove only the disposable fixture from page 2 before remaining tests.
+# Verify the real home context menu retains its anchor through release and scrolling.
 n=wait_for("AAA Launcher QA",fixture_key);x,y=center(n)
-touch("swipe",x,y,x,y,800)
-wait_for("App shortcuts")
+hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"10000"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+try:
+    before_header=bounds(wait_for("Close app shortcuts","content-desc",timeout=8))
+    assert hold.poll() is None,"Home menu did not appear during hold"
+finally:
+    hold.wait(timeout=15)
+header=bounds(wait_for("Close app shortcuts","content-desc"))
+if args.shortcut_evidence is not None:
+    args.shortcut_evidence.mkdir(mode=0o700)
+shortcut_evidence("released")
+assert all(abs(a-b)<=3 for a,b in zip(before_header,header)),f"Home menu jumped on release {before_header} -> {header}"
+actions=wait_for("App shortcut actions","content-desc")
+x1,y1,x2,y2=bounds(actions)
+for index in range(4):
+    if any(n.get("text")=="App info" for n in tree()):break
+    touch("swipe",(x1+x2)//2,y2-15,(x1+x2)//2,y1+15,400)
+    shortcut_evidence(f"up-{index+1}")
+wait_for("App info")
+after_up=bounds(wait_for("Close app shortcuts","content-desc"))
+assert after_up==header,f"Home menu header moved while scrolling {header} -> {after_up}"
+for index in range(4):
+    if any(n.get("text")=="Remove from page" for n in tree()):break
+    touch("swipe",(x1+x2)//2,y1+15,(x1+x2)//2,y2-15,400)
+    shortcut_evidence(f"down-{index+1}")
+after_down=bounds(wait_for("Close app shortcuts","content-desc"))
+assert after_down==header,f"Home menu header moved returning to first actions {header} -> {after_down}"
+print("PASS home stationary hold, release and scroll-stable header",flush=True)
+# Remove only the disposable fixture from page 2 before remaining tests.
 tap("Remove from page")
 wait_for("Page 2 of 2","content-desc")
 assert not layout_state().get("home_page_1")
@@ -1050,11 +1259,15 @@ tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
 
-# Verify actual suggestion consent and deletion with the disposable fixture.
-assert "search_launch_history" not in layout_state(), "History recorded before consent"
+# Verify default-enabled suggestions can be explicitly disabled in dedicated search settings.
 swipe_workspace("down")
-wait_for("Frequent")
+tap("Universal Search Settings","content-desc")
+settings_item("Local suggestions",key="content-desc")
+search_option("search_history_enabled","false")
+tap("Back")
 tap("Frequent")
+wait_for("Private suggestions are off")
+assert "search_launch_history" not in layout_state(),"Disabled suggestion history retained"
 tap("Enable local suggestions")
 wait_for("Apps appear here after you launch them")
 touch("text","AAA")

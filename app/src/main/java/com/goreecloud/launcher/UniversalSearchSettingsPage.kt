@@ -34,6 +34,7 @@ internal fun UniversalSearchSettingsPage(
     resultFilters:Boolean,onResultFilters:(Boolean)->Unit,
     directAi:Boolean,onDirectAi:(Boolean)->Unit,
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
+    webOrigin:String,onWebOrigin:(String)->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
 ){
@@ -47,7 +48,16 @@ internal fun UniversalSearchSettingsPage(
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
             HorizontalDivider(color=scheme.outlineVariant)
-            SearchSettingToggle("Web search","SearXNG · private GoreeCloud access",web,onWeb)
+            var serverDraft by remember(webOrigin){mutableStateOf(webOrigin)}
+            SearchSettingToggle("Web search",if(webOrigin.isBlank())"Configure your own HTTPS SearXNG server first" else "Explicit browser search only",web){enabled->if(!enabled||webOrigin.isNotBlank())onWeb(enabled)}
+            OutlinedTextField(serverDraft,{serverDraft=it.take(253)},Modifier.fillMaxWidth().padding(horizontal=14.dp),
+                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
+            Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",Modifier.padding(horizontal=14.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                OutlinedButton(onClick={onWebOrigin(serverDraft)},enabled=WebSearchEngine.origin(serverDraft)!=null&&WebSearchEngine.origin(serverDraft)!=webOrigin){Text("Save server")}
+                if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
+            }
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
             HorizontalDivider(color=scheme.outlineVariant)
@@ -63,7 +73,7 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent and Recent search suggestions",history,onHistory)
+            SearchSettingToggle("Local suggestions","Frequent and Recent · on-device",history,onHistory)
             Text("Turning off clears search-suggestion history only. Home and drawer use separate local launch counts. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
         SearchSettingsGroup("AI Support"){

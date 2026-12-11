@@ -26,10 +26,24 @@ class NativeCustomizationTest {
         assertFalse(multi.move(0f,-70f,120L,true))
         assertFalse(multi.release())
     }
-    @Test fun searxngOnlyAndEncodedQueries(){
+    @Test fun explicitSearxngOriginAndEncodedQueries(){
         val q="a & b#c?☃"
-        assertEquals("https://searxng.goreecloud.com/search?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(q))
-        assertFalse(WebSearchEngine.url("https://bad.test/?q=x").contains("https://bad.test"))
+        assertEquals("https://search.example/search?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url("https://search.example",q))
+        assertEquals("https://other.example:8443/search?q=hello",WebSearchEngine.url("https://other.example:8443/","hello"))
+        assertEquals("https://search.example",WebSearchEngine.origin("HTTPS://SEARCH.EXAMPLE:443/"))
+        for(raw in listOf(null,"","http://search.example","https://user:secret@search.example","https://search.example/path","https://search.example?x=1","https://search.example#fragment","https://search.example:99999","https://search.example:","https://search.example.evil/path")){
+            assertNull(raw,WebSearchEngine.origin(raw))
+            assertThrows(IllegalArgumentException::class.java){WebSearchEngine.url(raw,q)}
+        }
+        assertFalse(WebSearchEngine.url("https://search.example","https://evil.example").contains("https://evil.example"))
+    }
+    @Test fun configuredSearchOriginAndConsentAreDeviceLocal(){
+        val base=mapOf("page_count" to 1,"home" to "","dock" to "","hidden" to "")
+        val encoded=LayoutBackup.encode(base+(WebSearchEngine.ORIGIN_KEY to "https://search.example")+(WebSearchEngine.ENABLED_KEY to true))
+        assertEquals(base,LayoutBackup.decode(encoded))
+        assertFalse(String(encoded).contains("search.example"))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(encoded+"search_web_origin=https://search.example\n".toByteArray())}
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(encoded+"search_web_origin_enabled=true\n".toByteArray())}
     }
     @Test fun legacyEnginesAreIgnoredOnRestoreAndExport(){
         val base=mapOf("page_count" to 1,"home" to "","dock" to "","hidden" to "")

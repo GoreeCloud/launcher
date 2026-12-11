@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.11 (58) — qualification candidate
+
+- Integrate Build 57 interface and search refinements, operator-selected SearXNG origin and device-local consent, automatic Home startup and profile-refresh stability, and shortcut-menu viewport isolation.
+- Exact unversioned integrated tree `f40bf566d68d6de3981d2b55a40d855ff8facbe0` passed 191 JVM, 37 source-contract and six packaging-gate tests locally. Build 58 changes version metadata and requires its own exact-source qualification.
+- The published stable remains v0.20.3 (50). The integrated candidate is not a signed release; full runtime, upgrade, production signer and physical acceptance remain required. Individual candidate test results do not qualify the integrated release.
+
+### Historical December 7 baseline
+
 Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 ## Unreleased — 0.20.5 (52)

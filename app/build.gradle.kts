@@ -9,8 +9,8 @@ android {
         applicationId = "com.goreecloud.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 55
-        versionName = "0.20.8"
+        versionCode = 58
+        versionName = "0.20.11"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true }
@@ -22,4 +22,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.13.0")
     implementation("androidx.compose.material3:material3:1.5.0")
     testImplementation("junit:junit:4.13.2")
+    // Real JSON semantics for offline JVM fixtures; not packaged in the Android application.
+    testImplementation("org.json:json:20250517")
 }
