@@ -16,7 +16,7 @@ Authority: GoreeCloud UI Material 3 Expressive Android adoption contract (androi
 | Area | Required modernization | State |
 | --- | --- | --- |
 | Widget picker | Adaptive browse surface, larger static previews, no duplicate app label, persistent search/close, explicit add and binding, accurate empty/preview states | First implementation |
-| Universal Search | Full readable action labels; compact result hierarchy; consolidate controls; preserve keyboard, profile/consent and local ranking behavior | Iterative |
+| Universal Search | Full-width wrapping action rows instead of clipped horizontal strip; preserve existing action routing. Compact result hierarchy and consolidated controls remain planned | First implementation |
 | Context menu | Content-aware size, readable groups, fixed nonoverlapping header and 48dp hit areas; anchored stationary hold and drag regression checks | Planned |
 | Home/dock | Better balance and configurable density, wallpaper contrast, readable labels, lighter existing glass; never rearrange sparse user grid automatically | Planned |
 | Drawer | Responsive density, text scale, accessible toolbar and profile selection, improve labels without hiding identities | Planned |

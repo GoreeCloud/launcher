@@ -2091,8 +2091,16 @@ class HomeActivity : ComponentActivity() {
         }
         if(quickActions.isNotEmpty()){
             Text("Device actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                quickActions.forEach{action->AssistChip(onClick={onAction(action)},label={Text(action.title)},leadingIcon={Glyph("settings",scheme.onSurfaceVariant)})}
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                quickActions.forEach{action->
+                    TextButton(onClick={onAction(action)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            Glyph("settings",scheme.onSurfaceVariant)
+                            Text(action.title,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
         }
     }
