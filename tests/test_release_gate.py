@@ -1,4 +1,7 @@
 import unittest
+import tempfile
+import warnings
+import zipfile
 from unittest.mock import patch
 from pathlib import Path
 import release_gate as gate
@@ -34,6 +37,50 @@ class SignerRangeTests(unittest.TestCase):
         with patch.object(gate,"run",return_value=signed(EXPECTED)+"Signer #1 certificate DN: CN=Android Debug"):
             with self.assertRaises(SystemExit):
                 gate.verify_production_signer(Path("tools"),Path("candidate.apk"),EXPECTED,26)
+
+class DependencyMarkerTests(unittest.TestCase):
+    def inventory(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "fixture.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                for name, data in files:
+                    archive.writestr(name, data)
+            return gate.inspect_dependency_markers(apk)
+
+    def test_candidates_and_unresolved_are_separate(self):
+        report = self.inventory([
+            ("META-INF/androidx.activity_activity.version", "1.12.3"),
+            ("META-INF/kotlinx_coroutines_core.version", "1.9.0"),
+            ("META-INF/androidx.arch.core_core-runtime.version", "unresolved task"),
+            ("META-INF/other_unknown.version", "1.0.0"),
+            ("lib/arm64-v8a/libtest.so", b"synthetic"),
+            ("classes.dex", b"synthetic"),
+        ])
+        self.assertEqual(report["marker_count"], 4)
+        self.assertEqual([x["candidate_maven_coordinate"] for x in report["candidate_coordinates"]],
+                         ["androidx.activity:activity", "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm"])
+        self.assertEqual(len(report["unresolved_markers"]), 2)
+        self.assertEqual((report["native_library_count"], report["dex_count"]), (1, 1))
+        self.assertIn("not vulnerability assessment", report["status"])
+
+    def test_no_markers_is_not_a_security_pass(self):
+        report = self.inventory([("classes.dex", b"fixture")])
+        self.assertEqual(report["marker_count"], 0)
+        self.assertIn("incomplete inventory", report["status"])
+
+    def test_oversize_and_non_ascii_markers_are_unresolved(self):
+        report = self.inventory([("META-INF/androidx.core_core.version", b"x"*257),
+                                 ("META-INF/androidx.core_core-ktx.version", b"\xff")])
+        self.assertEqual(len(report["unresolved_markers"]), 2)
+        self.assertEqual(report["candidate_coordinates"], [])
+
+    def test_duplicate_entries_are_rejected(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with self.assertRaisesRegex(SystemExit, "Duplicate APK entry"):
+                self.inventory([("META-INF/androidx.core_core.version", "1.0.0"),
+                                ("META-INF/androidx.core_core.version", "2.0.0")])
+
 
 if __name__=="__main__":
     unittest.main()
