@@ -1,4 +1,5 @@
 import tempfile
+import hashlib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -31,6 +32,21 @@ class MigrationPreflightTests(unittest.TestCase):
                 result = pre.inspect(apk, Path("tools"), api)
                 self.assertEqual(run.call_args.args[4:8], ("--min-sdk-version", api, "--max-sdk-version", api))
                 return result
+    def test_digest_requires_exact_approved_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "fixture.apk"
+            f.write_bytes(b"fixture")
+            expected = hashlib.sha256(b"fixture").hexdigest()
+            self.assertEqual(pre.checked_digest(f, expected), expected)
+            for bad in ("0"*64, "not-a-hash"):
+                with self.assertRaises(SystemExit):
+                    pre.checked_digest(f, bad)
+            f.write_bytes(b"changed")
+            with self.assertRaises(SystemExit):
+                pre.checked_digest(f, expected)
+    def test_split_rejected(self):
+        with self.assertRaises(SystemExit):
+            self.inspect(badging="package: name='com.goreecloud.launcher' versionCode='50' versionName='0.20.3' split='config.arm64_v8a'\nsdkVersion:'26'\n")
     def test_target_api_probe(self):
         self.assertEqual(self.inspect()["signer_sha256"], "a"*64)
     def test_missing_and_multiple_signers(self):
