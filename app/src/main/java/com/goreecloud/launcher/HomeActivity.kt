@@ -1390,12 +1390,12 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={requestedPage=current;overview=false},modifier=Modifier.semantics{contentDescription="Close Home Editor"}){Glyph("close",Color.White)}
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-                            val previewWidth=maxWidth*.82f
+                            val previewWidth=LauncherPresentation.editorPreviewWidth(maxWidth.value).dp
                             HorizontalPager(editorPager,modifier=Modifier.fillMaxSize(),pageSize=PageSize.Fixed(previewWidth),
                                 contentPadding=PaddingValues(horizontal=(maxWidth-previewWidth)/2),pageSpacing=12.dp,beyondViewportPageCount=1) { index ->
                                 val active=index==current
                                 val previewTiles=workspaceCells.getOrNull(index).orEmpty()
-                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.94f).scale(if(active)1f else .94f)
+                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.88f).scale(if(active||reducedMotion)1f else .96f)
                                     .border(if(active)2.dp else 1.dp,if(active)scheme.primary else Color.White.copy(alpha=.3f),RoundedCornerShape(26.dp))
                                     .clip(RoundedCornerShape(26.dp)).pointerInput(index,count,active){
                                         if(active){
@@ -1410,7 +1410,7 @@ class HomeActivity : ComponentActivity() {
                                     .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
                                         if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
-                                    color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).55f else .40f),shape=RoundedCornerShape(26.dp)){
+                                    color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).88f else .72f),shape=RoundedCornerShape(26.dp)){
                                     Column(Modifier.padding(12.dp).fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                             Column(Modifier.weight(1f)){
@@ -1453,7 +1453,7 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().frostedGlass(18.dp).padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
                             IconButton(enabled=current>0,onClick={if(changePageOrder(PageOrder.move(count,current,current-1)))destination=current-1},modifier=Modifier.semantics{contentDescription="Move page left"}){Glyph("back",Color.White.copy(alpha=if(current>0)1f else .35f))}
                             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                                 Text("Page ${current+1} of $count",color=Color.White,style=MaterialTheme.typography.labelLarge)
@@ -1463,11 +1463,22 @@ class HomeActivity : ComponentActivity() {
                             IconButton(enabled=count>1&&widgetIds(current).all{it<0},onClick={deleteTarget=current;dialog="deletePage"},modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(count>1&&widgetIds(current).all{it<0})1f else .35f))}
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().frostedGlass(24.dp).height(IntrinsicSize.Min).padding(vertical=3.dp,horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
-                            EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
-                            EditorAction("Settings","settings",Modifier.weight(1f)){dialog="settings"}
-                            EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
-                            EditorAction("Edit shortcuts","edit",Modifier.weight(1f)){requestedPage=current;overview=false;editing=true}
+                        HorizontalDivider(color=Color.White.copy(alpha=.22f))
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=3.dp,horizontal=4.dp)){
+                            val actionColumns=LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)
+                            val actions=listOf<Triple<String,String,()->Unit>>(
+                                Triple("Wallpapers","wallpaper"){wallpaperChoice=-1;wallpapersOpen=true},
+                                Triple("Settings","settings"){dialog="settings"},
+                                Triple("Widgets","category"){selectedPage=current;dialog="widgets"},
+                                Triple("Edit shortcuts","edit"){requestedPage=current;overview=false;editing=true}
+                            )
+                            Column {
+                                actions.chunked(actionColumns).forEach{line->
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
+                                        line.forEach{(label,kind,action)->EditorAction(label,kind,Modifier.weight(1f),action)}
+                                    }
+                                }
+                            }
                         }
                     } else {
                         drawerTransition.AnimatedContent(modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
@@ -2552,9 +2563,9 @@ class HomeActivity : ComponentActivity() {
             .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.28f),Color.White.copy(alpha=.10f))),shape)
     }
     @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
-        Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Box(Modifier.size(LauncherPresentation.EDITOR_DOCK_ICON_DP.dp).frostedGlass(12.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
-            Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,minLines=2,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
+        Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
+            Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,minLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
     @Composable private fun GlyphButton(label:String,kind:String,action:()->Unit){

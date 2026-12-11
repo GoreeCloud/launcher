@@ -66,7 +66,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('Text("Delete empty")',activity)
         self.assertNotIn('Editing recommendations switches to Manual',activity)
         self.assertIn('overview=false;editing=false}else scope.launch',activity)
-        self.assertIn('EditorAction("Edit shortcuts"',activity)
+        self.assertIn('Triple("Edit shortcuts","edit"',activity)
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.plan(',activity)
@@ -83,7 +83,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("height(IntrinsicSize.Min)",activity)
         self.assertIn("minLines=2,maxLines=2",activity)
         self.assertEqual(activity.count('contentDescription="Add page"'),1)
-        self.assertLess(activity.index('contentDescription="Add page"'),activity.index('EditorAction("Wallpapers"'))
+        self.assertLess(activity.index('contentDescription="Add page"'),activity.index('Triple("Wallpapers","wallpaper"'))
     def test_drawer_labels_use_two_lines_without_changing_home_or_dock(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -177,6 +177,12 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val previewTiles=workspaceCells.getOrNull(index).orEmpty()",activity)
         self.assertIn('Text("Tap preview to open"',activity)
+        self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value).dp",activity)
+        self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
+        self.assertIn("actions.chunked(actionColumns)",activity)
+        self.assertIn("if(active||reducedMotion)1f",activity)
+        self.assertIn('dialog="deletePage"',activity)
+
         self.assertIn('contentDescription="Drawer search query"',activity)
         self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
         self.assertIn('GlyphButton("Close drawer search","close")',activity)
