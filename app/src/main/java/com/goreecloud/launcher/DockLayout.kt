@@ -15,12 +15,7 @@ internal object DockLayout {
         if(key in eligible&&key !in items&&items.size<MAX_APPS&&key.isNotBlank()&&!key.startsWith("folder:"))items+key else items
     val iconSizes=listOf(40,48,56)
     fun preferredIcon(override:Int,home:Int)=override.takeIf{it in iconSizes}?:home.coerceIn(40,56)
-    // Reserve actual icon geometry and two readable label lines, independent of pin count.
-    fun tileHeight(labels:Boolean,iconDp:Int=48,fontScale:Float=1f):Int {
-        val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)
-        val icon=iconDp.coerceIn(40,56)
-        return if(labels)maxOf(64,icon+kotlin.math.ceil(32*scale).toInt()+8) else 64
-    }
+    fun tileHeight(labels:Boolean)=if(labels)84 else 68
     val slotRange=4..6
     fun slots(value:Int)=value.takeIf{it in slotRange}?:DEFAULT_SLOTS
     fun visibleSlots(widthDp:Int,requested:Int)=minOf(slots(requested),maxOf(1,widthDp/48))

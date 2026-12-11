@@ -1140,7 +1140,7 @@ class HomeActivity : ComponentActivity() {
             val dockIconOverride=prefs.getInt("dock_icon_size",0)
             val dockPreferredIconSize=DockLayout.preferredIcon(dockIconOverride,iconSize)
             val dockLabels=prefs.getBoolean("dock_labels",false)
-            val dockTileHeight=DockLayout.tileHeight(dockLabels,dockPreferredIconSize,LocalDensity.current.fontScale).dp
+            val dockTileHeight=DockLayout.tileHeight(dockLabels).dp
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
             val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
@@ -1502,8 +1502,12 @@ class HomeActivity : ComponentActivity() {
                                 if(released&&dragSource==null&&gate.release()==1){keyboard?.hide();closeDrawer()}
                             }
                         }else Modifier
-                        Row(Modifier.fillMaxWidth().height(56.dp).then(dismissSwipe),verticalAlignment=Alignment.CenterVertically) {
-                            Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        BoxWithConstraints(Modifier.fillMaxWidth().then(dismissSwipe)){
+                            val stacked=HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)
+                            val title:@Composable (Modifier)->Unit={m->
+                                Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=m)
+                            }
+                            val actions:@Composable ()->Unit={
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
@@ -1512,6 +1516,18 @@ class HomeActivity : ComponentActivity() {
                                 if(!temporarySearch){query="";focusSearch=false;keyboard?.hide()}else focusSearch=true
                             }
                             GlyphButton("Settings","settings"){dialog="settings"}
+                            }
+                            if(stacked){
+                                Column(Modifier.fillMaxWidth()){
+                                    title(Modifier.padding(horizontal=4.dp,vertical=4.dp))
+                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
+                                }
+                            }else{
+                                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
+                                    title(Modifier.weight(1f))
+                                    actions()
+                                }
+                            }
                         }
                         if(showSearch){
                             OutlinedTextField(value=query,onValueChange={query=it.take(DrawerOrganization.MAX_QUERY)},
@@ -1531,7 +1547,8 @@ class HomeActivity : ComponentActivity() {
                         val profiles=snapshot?.profiles.orEmpty()
                         if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
                         if(!favoritesOnly){
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                                verticalArrangement=Arrangement.spacedBy(0.dp)){
                                 FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
                                 FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
                                 listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
@@ -1669,7 +1686,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=3.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
@@ -2710,18 +2727,20 @@ class HomeActivity : ComponentActivity() {
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
         }.then(iconHoldModifier(click,long)).semantics{onClick{click();true};onLongClick{long();true}}
             else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
-        Column(modifier.height(tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+        Column(modifier.height(if(dock)DockLayout.tileHeight(labels).dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
             if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null||prefs.getBoolean("search_standard_badges",false))Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
                 Glyph(when(profile){SearchDiscovery.WORK->"briefcase";null->"person";else->"profiles"},MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
             };NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(if(profile==null)Alignment.BottomEnd else Alignment.TopStart),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
             if(labels){
-                if(fixedDrawerIcon||stableHome||dock)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
+                if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis,
                     style=LocalTextStyle.current.copy(shadow=if(dock||stableHome&&!fixedDrawerIcon)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
-                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+                    style=LocalTextStyle.current.copy(shadow=if(stableHome)
+                        androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
             }
         }
     }

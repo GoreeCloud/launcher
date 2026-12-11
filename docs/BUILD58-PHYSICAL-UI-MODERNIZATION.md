@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T07:56:43+00:00 |
+| Last edited | 2026-12-11T08:43:35+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -18,8 +18,8 @@ Authority: GoreeCloud UI Material 3 Expressive Android adoption contract (androi
 | Widget picker | Adaptive browse surface, larger static previews, no duplicate app label, persistent search/close, explicit add and binding, accurate empty/preview states | First implementation |
 | Universal Search | Full-width wrapping action rows instead of clipped horizontal strip; preserve existing action routing. Consolidated wrapping typed-search controls and 48dp discovery tabs; broader result hierarchy remains planned | First implementation |
 | Context menu | Content-aware size, readable groups, fixed nonoverlapping header and 48dp hit areas; anchored stationary hold and drag regression checks | Implemented first pass; acceptance pending |
-| Home/dock | Two-line Home and dock labels, font-scale-aware height, lighter dock glass and opaque solid option; preserve sparse grid and user icon preferences | First implementation; visual acceptance pending |
-| Drawer | Responsive density, text scale, accessible toolbar and profile selection, improve labels without hiding identities | Planned |
+| Home/dock | Lighter dock glass, opaque Solid, Home text shadow; preserve legacy geometry. Two-line Home labels and compact dock height deferred pending explicit compatible design | Visual-only refinement; qualification pending |
+| Drawer | Adaptive toolbar and wrapping profile navigation; retain existing user density and icon constraints | First implementation; acceptance pending |
 | Home Editor | Reduce redundant controls, readable preview and pages, accessible non-drag operations, explicit destructive confirmation | Planned |
 | Settings | Continuous sections, clear concise labels, scalable typography, no hidden consent or unsafe defaults | Planned |
 | About | Concise version and privacy disclosure, approved identity and accessible links | Planned |
@@ -42,3 +42,12 @@ Combine the explicit local-file action and result-category filter into one respo
 ## Phase four: Home and dock presentation
 
 Keep intentionally empty cells, page order, icon sizes, dock capacity and pin ordering. Home labels now support two centered lines with reserved height and subtle wallpaper text shadow; HomeLayout allocates 32 scaled dp instead of 24 for labeled rows, keeping the original unlabeled/folder allowance and scroll behavior. DockLayout uses a compact 64dp unlabeled tile and a labeled tile sized to the selected icon plus two scaled lines and padding. The pager and AppTile share the same computed height. Main dock has 26dp corners, 3dp vertical padding, restrained dark translucent tint and a lighter outline; existing Solid style becomes an opaque fallback, Transparent remains unchanged. No preference migration, automatic grid rearrangement, icon resizing or new network permission. The existing drawer two-line labels and fixed icon behavior are retained. JVM tests cover size and font-scale geometry; source contract is explicitly revised to require two lines on Home/dock as well as drawer, with existing icon and layout guarantees preserved. Existing motion tests still require centered and equal dock slots, retained pins and continuous drag. Visual contrast, large fonts, landscape and TalkBack require further physical acceptance.
+
+
+## Phase five: upgrade regression correction and drawer controls
+
+Phase two (0a1c725) and phase three (492966b) finished all eight hosted checks successfully. Phase four b0dfe22 passed seven of eight jobs; upgrade run 48740671664 job 149831880437 failed at upgrade_smoke.py line 223, "Final update changed shortcut geometry". Earlier rotated upgrade, recovery restoration, and encrypted synthetic configuration assertions passed. The exact final shortcut-bounds assertion stays intact. Private log SHA256 c79d8c70650df26d9fd05fd08358c6435926550ab6f5e7c62de956ac8ae24017.
+
+Restore phase-three HomeLayout row formula and DockLayout heights (68/84dp), vertical dock padding 5dp and legacy one-line Home label behavior. Retain visual-only dock tint, 26dp corners, opaque Solid, Home and dock label shadows. The geometry changes described in phase four above are superseded, not released. Do not change upgrade_smoke.py. New JVM compatibility test checks row/blank geometry across label, icon and font-scale combinations and legacy dock heights. Defer multi-line Home label layout and dock height changes until a deliberate, compatible customization design is independently qualified.
+
+Drawer uses width/font-scale-aware toolbar; reserve five 48dp action targets and 120 scaled dp for title, stack title above wrapping actions when constrained. Profile filters wrap instead of horizontally clipping. Preserve exact action callbacks, category behavior, work/other/standard identity, sorting, search, density and icon sizing. No storage/schema, permission, network or version change. Source contract retains prior one-line Home/two-line drawer semantics and fixed icons, adds legacy geometry and adaptive toolbar checks. Hosted and physical acceptance remain separate. No generated imagery or private screenshot transfers.

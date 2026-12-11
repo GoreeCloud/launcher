@@ -23,6 +23,23 @@ class HomeLayoutTest {
         assertEquals(96,HomeLayout.drawerRowHeight(120,7,48,true,Float.NaN))
         assertEquals(100,HomeLayout.drawerRowHeight(600,6,48,true,1f))
     }
+    @Test fun toolbarReservesActionTargetsAndTitle(){
+        assertTrue(HomeLayout.drawerStackedToolbar(320,1f))
+        assertFalse(HomeLayout.drawerStackedToolbar(360,1f))
+        assertTrue(HomeLayout.drawerStackedToolbar(480,2.5f))
+        assertFalse(HomeLayout.drawerStackedToolbar(480,2f))
+        assertFalse(HomeLayout.drawerStackedToolbar(360,Float.NaN))
+    }
+    @Test fun workspaceUpgradeGeometryRemainsCompatible(){
+        for(labels in listOf(false,true))for(icon in listOf(40,48,56))for(scale in listOf(1f,2f)){
+            val p=HomeLayout.plan(600,5,10,icon,labels,scale,emptyList())
+            assertEquals(maxOf(icon,48)+(24*scale).toInt()+8,p.rowHeight)
+            assertEquals(600-2*p.rowHeight,p.blankHeight)
+            assertFalse(p.scroll)
+        }
+        assertEquals(68,DockLayout.tileHeight(false))
+        assertEquals(84,DockLayout.tileHeight(true))
+    }
     @Test fun widgetsNeverShrinkRows(){
         for(size in listOf(40,48,56)){
             val empty=HomeLayout.plan(650,5,10,size,true,1f,emptyList())
@@ -41,15 +58,6 @@ class HomeLayoutTest {
     @Test fun sparsePageKeepsBottomAlignment(){
         val p=HomeLayout.plan(600,5,10,48,true,1f,listOf(120))
         assertFalse(p.scroll);assertEquals(600,p.appRows*p.rowHeight+p.blankHeight+120)
-    }
-    @Test fun twoLineHomeLabelsReserveSpaceWithoutChangingGrid(){
-        val labeled=HomeLayout.plan(600,5,10,48,true,1f,emptyList())
-        val hidden=HomeLayout.plan(600,5,10,48,false,1f,emptyList())
-        assertEquals(88,labeled.rowHeight)
-        assertEquals(80,hidden.rowHeight)
-        assertEquals(hidden.appRows,labeled.appRows)
-        assertEquals(600,labeled.appRows*labeled.rowHeight+labeled.blankHeight)
-        assertTrue(HomeLayout.plan(300,5,10,56,true,2f,emptyList()).rowHeight>=128)
     }
     @Test fun emptyPageAndLargeText(){
         assertEquals(600,HomeLayout.plan(600,5,0,48,true,1f,emptyList()).blankHeight)
