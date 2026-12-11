@@ -1921,12 +1921,13 @@ class HomeActivity : ComponentActivity() {
                         val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}
                         Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
                         HorizontalDivider()
-                        Text("Local by default",style=MaterialTheme.typography.titleSmall)
-                        Text("Preferences, device search and launch history stay on your device.")
-                        Text("Online services",style=MaterialTheme.typography.titleSmall)
-                        Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.")
-                        Text("Privacy and security",style=MaterialTheme.typography.titleSmall)
-                        Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
+                        Text("Make home your own",style=MaterialTheme.typography.titleMedium)
+                        Text("Local by default",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Preferences, device search and launch history stay on your device.",style=MaterialTheme.typography.bodyMedium)
+                        Text("Optional online services",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.",style=MaterialTheme.typography.bodyMedium)
+                        Text("Privacy and security",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.",style=MaterialTheme.typography.bodyMedium)
                     }
                 },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> Unit // The in-window context menu owns this state.

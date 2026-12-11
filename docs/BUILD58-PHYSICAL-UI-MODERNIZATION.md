@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T08:43:35+00:00 |
+| Last edited | 2026-12-11T11:06:31+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -51,3 +51,10 @@ Phase two (0a1c725) and phase three (492966b) finished all eight hosted checks s
 Restore phase-three HomeLayout row formula and DockLayout heights (68/84dp), vertical dock padding 5dp and legacy one-line Home label behavior. Retain visual-only dock tint, 26dp corners, opaque Solid, Home and dock label shadows. The geometry changes described in phase four above are superseded, not released. Do not change upgrade_smoke.py. New JVM compatibility test checks row/blank geometry across label, icon and font-scale combinations and legacy dock heights. Defer multi-line Home label layout and dock height changes until a deliberate, compatible customization design is independently qualified.
 
 Drawer uses width/font-scale-aware toolbar; reserve five 48dp action targets and 120 scaled dp for title, stack title above wrapping actions when constrained. Profile filters wrap instead of horizontally clipping. Preserve exact action callbacks, category behavior, work/other/standard identity, sorting, search, density and icon sizing. No storage/schema, permission, network or version change. Source contract retains prior one-line Home/two-line drawer semantics and fixed icons, adds legacy geometry and adaptive toolbar checks. Hosted and physical acceptance remain separate. No generated imagery or private screenshot transfers.
+
+
+## Shared native theme qualification and continuous settings
+
+Exact PR63 9ecf388ab00c9ce97525e7cef4d1f2ff836be3b9 and PR64 137d5aae3bf494d5c3b8c4aa3c88e9eff7394008 completed all eight hosted jobs successfully. Native theme local 197 JVM tests, 38 contracts and lint passed. Offline release graph comparison with signed Build58 source: exact same 99 external Maven coordinates, zero added/removed; project modules app and gc-ui-compose, edges 553 versus 545. Graph SHA256 716aad78d1221c98b09f0a61393faa279e5e987f5107f78d720f2b6acad7167c. This is source graph continuity, not new artifact or vulnerability clearance.
+
+Continuous Launcher Settings and Universal Search Settings remove repetitive high-container cards. Shared accessible section headings, individually lazy-rendered settings rows, explicit button roles, safe empty-search scroll, wrapping SearXNG server controls and credential editor model choices. About retains installed version and all disclosures, adds existing tagline and clearer type hierarchy. Preserve secure credential editor, callbacks, profile identities, opt-in behavior, local data and all strict upgrade geometry tests. Source contract verifies section/accessibility and toggle behavior. Physical visual/TalkBack and hosted acceptance required. Home Editor redesign remains planned. No new dependency, version, signing, generated imagery or installed changes.

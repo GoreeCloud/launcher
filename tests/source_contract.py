@@ -180,6 +180,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('contentDescription="Drawer search query"',activity)
         self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
         self.assertIn('GlyphButton("Close drawer search","close")',activity)
+    def test_continuous_settings_sections_preserve_accessibility(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        settings=(base/"LauncherSettings.kt").read_text()
+        search=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn("items(group.entries.size)",settings)
+        self.assertIn("SettingsSectionHeading(group.title)",settings)
+        self.assertIn("semantics{heading()}",settings)
+        self.assertIn("clickable(role=Role.Button)",settings)
+        self.assertIn("if(visible.isNotEmpty())listState.scrollToItem(0)",settings)
+        self.assertIn("SettingsSectionHeading(title)",search)
+        self.assertIn("toggleable(value=checked,role=Role.Switch",search)
+        self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
+        self.assertNotIn("surfaceContainerHigh",search)
     def test_about_uses_installed_version(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
