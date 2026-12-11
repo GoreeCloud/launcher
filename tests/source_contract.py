@@ -302,10 +302,21 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("launcherColorScheme(this,light)",activity)
         self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
         self.assertIn("trackColor=scheme.primaryContainer",wizard)
-        for role in ("primaryContainer","secondaryContainer","tertiaryContainer","surfaceVariant"):
+        for role in ("primaryContainer","secondaryContainer","tertiaryContainer"):
             self.assertIn(role+"=selected",palette)
+        self.assertIn("surfaceVariant=raised,onSurfaceVariant=muted",palette)
+        self.assertIn("primaryContainer=selected,onPrimaryContainer=onSelected",palette)
         self.assertNotIn("No account, network access",wizard)
         self.assertIn("optional AI sends only a question you explicitly approve",wizard)
+    def test_gc_ui_pinned_source_and_generated_resources(self):
+        import gc_ui_tokens as t
+        import json
+        source=(t.VENDOR/"gc.tokens.json").read_bytes()
+        lock=json.loads((t.VENDOR/"source.json").read_text())
+        self.assertEqual(t.render(source,lock),t.OUT.read_text())
+        for data,invalid in ((source+b" ",lock),(source,lock|{"commit":"main"}),(source,lock|{"repository":"wrong"})):
+            with self.assertRaises(ValueError):
+                t.render(data,invalid)
     def test_selection_palette_text_contrast(self):
         colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
         def rgb(hex):
@@ -314,10 +325,13 @@ class ManifestTests(unittest.TestCase):
             return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for w,x in zip((.2126,.7152,.0722),values))
         for theme in ("light","dark"):
             c=lambda role:rgb(colors["gc_"+theme+"_"+role])
-            selected=tuple(.14*a+.86*b for a,b in zip(c("info"),c("surface")))
+            selected=c("infoContainer")
             for role in ("onSurface","onSurfaceMuted","info"):
                 dark,light=sorted((luminance(selected),luminance(c(role))))
                 self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
+            for fg,bg in (("onInfo","info"),("onInfoContainer","infoContainer"),("onError","error"),("onSurfaceMuted","surfaceRaised"),("onSurface","surface"),("onSurface","canvas")):
+                dark,light=sorted((luminance(c(fg)),luminance(c(bg))))
+                self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,fg,bg))
     def test_search_glyphs_and_app_first_results(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         tile=activity[activity.index("private fun SearchResultTile"):activity.index("/** Translucent tint")]

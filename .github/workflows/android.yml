@@ -25,6 +25,7 @@ jobs:
           packages: platform-tools
       - run: sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0"
       - run: python3 tests/source_contract.py
+      - run: python3 tests/gc_ui_tokens.py --check
       - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
       - name: Non-debuggable release packaging preflight (unsigned; not distributable)
         run: |
