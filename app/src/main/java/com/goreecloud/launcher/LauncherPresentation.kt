@@ -13,6 +13,15 @@ internal object LauncherPresentation {
     fun pageAlpha(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.18f*distance(offset)
     fun drawerDuration(open:Boolean,reducedMotion:Boolean)=if(reducedMotion)0 else if(open)DRAWER_ENTER_MS else DRAWER_EXIT_MS
     fun darkStatusIcons(light:Boolean,opaqueOverlay:Boolean,drawerProgress:Float)=light&&(opaqueOverlay||drawerProgress>=.72f)
+    // Stable for the lifetime of a menu: reserve the maximum native shortcut count,
+    // not the asynchronously loaded count or the current scroll contents.
+    fun menuViewportDp(availableHeight:Float,actionCount:Int,sectionCount:Int,nativeAllowed:Boolean,fontScale:Float):Float{
+        val scale=fontScale.takeIf{it.isFinite()}?.coerceIn(1f,3f)?:1f
+        val rows=actionCount.coerceIn(0,32)+(if(nativeAllowed)4 else 0)
+        val sections=sectionCount.coerceIn(0,8)+(if(nativeAllowed)1 else 0)
+        val desired=76f*scale+rows*maxOf(48f,40f*scale)+sections*24f*scale
+        return minOf(availableHeight.takeIf{it.isFinite()}?.minus(16f)?.coerceAtLeast(0f)?:0f,440f,desired)
+    }
     fun menuPosition(width:Int,height:Int,menuWidth:Int,menuHeight:Int,gap:Int,anchorX:Int?,anchorTop:Int?,anchorBottom:Int?):Pair<Int,Int>{
         val maxX=(width-menuWidth).coerceAtLeast(0)
         val maxY=(height-menuHeight).coerceAtLeast(0)

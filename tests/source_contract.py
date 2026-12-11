@@ -191,7 +191,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("PopupPositionProvider",activity)
         self.assertIn('BackHandler(enabled=!holding,onBack=close)',activity)
         self.assertIn('contentDescription="App shortcut actions"',activity)
-        self.assertIn('val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)',activity)
+        self.assertIn('val menuHeight=LauncherPresentation.menuViewportDp(maxHeight.value,options.size,groups.size,allowed.isNotEmpty(),LocalDensity.current.fontScale).dp',activity)
         self.assertIn('.width(304.dp).height(menuHeight)',activity)
         self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}',activity)
         menu=activity[activity.index("private fun AppContextMenu"):activity.index("private fun PinDialog")]

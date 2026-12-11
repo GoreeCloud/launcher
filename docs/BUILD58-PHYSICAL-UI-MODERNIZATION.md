@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T05:37:28+00:00 |
+| Last edited | 2026-12-11T07:35:52+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -17,7 +17,7 @@ Authority: GoreeCloud UI Material 3 Expressive Android adoption contract (androi
 | --- | --- | --- |
 | Widget picker | Adaptive browse surface, larger static previews, no duplicate app label, persistent search/close, explicit add and binding, accurate empty/preview states | First implementation |
 | Universal Search | Full-width wrapping action rows instead of clipped horizontal strip; preserve existing action routing. Compact result hierarchy and consolidated controls remain planned | First implementation |
-| Context menu | Content-aware size, readable groups, fixed nonoverlapping header and 48dp hit areas; anchored stationary hold and drag regression checks | Planned |
+| Context menu | Content-aware size, readable groups, fixed nonoverlapping header and 48dp hit areas; anchored stationary hold and drag regression checks | Implemented first pass; acceptance pending |
 | Home/dock | Better balance and configurable density, wallpaper contrast, readable labels, lighter existing glass; never rearrange sparse user grid automatically | Planned |
 | Drawer | Responsive density, text scale, accessible toolbar and profile selection, improve labels without hiding identities | Planned |
 | Home Editor | Reduce redundant controls, readable preview and pages, accessible non-drag operations, explicit destructive confirmation | Planned |
@@ -25,3 +25,10 @@ Authority: GoreeCloud UI Material 3 Expressive Android adoption contract (androi
 | About | Concise version and privacy disclosure, approved identity and accessible links | Planned |
 
 Acceptance: preserve Android widget consent and provider profile handling, static bounded preview loading, local search and no-match recovery; no binding on browse. Validate narrow/landscape and IME viewport, large fonts, TalkBack, light/dark, scroll and focus return. Run existing source contracts, JVM tests, lint, hosted motion and focused acceptance, actual device visual feedback. Do not weaken existing tests or sign/publish a new build until all independent qualification gates pass. No generated images or new artwork.
+
+
+## Qualification and compact context menu
+
+Exact phase-one PR63 head bca3dbd8fa0cad8804c9dc7ca23d139f1cf6b0c4 completed all eight hosted jobs successfully (verification 48722465647, motion 48722465571, focused 48722465644, upgrade 48722465624). Direct motion log confirms explicit widget add and no-results recovery, stationary hold/release/scroll-stable header, and vertically arranged device action results. Local combined lint passed. Physical visual acceptance remains separate.
+
+Phase two introduces a bounded content-estimated menu viewport: up to 440dp, safe-window height, action/group count and font scale; reserve up to four authorized native shortcuts without sizing on asynchronous results. Keep the fixed header and clipped scrolling viewport, unchanged native shortcut and privacy checks, and 48dp targets. Reduce header padding, artwork size, decorative icon backgrounds and shadow; allow native shortcut labels to wrap. Tests cover small windows, larger type, invalid geometry and bounded sizing. This is a compact first pass, not proof of all font/landscape behavior. Existing motion header/scroll/drag acceptance is retained without relaxation. No user preferences, app layout or release metadata modified.

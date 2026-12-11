@@ -2563,23 +2563,24 @@ class HomeActivity : ComponentActivity() {
         BackHandler(enabled=!holding,onBack=close)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             // A fixed viewport prevents LazyColumn remeasurement at either scroll edge from moving the anchored header.
-            val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)
+            val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
+            val menuHeight=LauncherPresentation.menuViewportDp(maxHeight.value,options.size,groups.size,allowed.isNotEmpty(),LocalDensity.current.fontScale).dp
             val content:@Composable ()->Unit={
                 val scheme=MaterialTheme.colorScheme
-                val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
-                Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
+                Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=8.dp,
                     modifier=Modifier.widthIn(max=304.dp).width(304.dp).height(menuHeight)
                         .semantics{paneTitle="App shortcuts";isTraversalGroup=true}
                         .border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
                     Column(Modifier.padding(8.dp)){
                         // Keep fixed header semantics above the scrolling action items.
-                        Row(Modifier.fillMaxWidth().zIndex(1f).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Row(Modifier.fillMaxWidth().zIndex(1f).padding(horizontal=8.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
-                            if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+                            if(bitmap!=null)Image(bitmap,null,Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
                             IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription="Close app shortcuts"}){Glyph("close",scheme.onSurface)}
                         }
                         // Keep the accessible close target outside the clipped scrolling viewport.
+                        HorizontalDivider(color=scheme.outlineVariant)
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                     val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
@@ -2591,15 +2592,15 @@ class HomeActivity : ComponentActivity() {
                                 if(a!=null&&shortcut.pkg==packageOf(a.key)&&!appLocked(a.key)&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
                                     runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());recordSuccessfulLaunch(a.key);close()}.onFailure{toast("Shortcut unavailable")}
                                 }else toast("Shortcut unavailable")
-                            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodyMedium)}
                         }
                     }
                     groups.forEach{(section,actions)->
                         item{Text(section,style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(start=10.dp,top=6.dp,bottom=2.dp))}
                         items(actions.size){i->
                             val (name,action)=actions[i]
-                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick=action).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(scheme.primary.copy(alpha=.10f)),contentAlignment=Alignment.Center){Glyph(LauncherPresentation.menuGlyph(name),scheme.primary)}
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick=action).padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Glyph(LauncherPresentation.menuGlyph(name),scheme.primary,size=22.dp)
                                 Text(name,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
                             }
                         }
