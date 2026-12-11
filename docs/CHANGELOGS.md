@@ -1,0 +1,18 @@
+# Changelogs
+
+Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+
+## Unreleased — 0.20.5 (52)
+
+- Dec 7: allocate a strictly newer corrective version code (52) rather than reuse Build 51; existing application behavior unchanged. Exact new build checks pending.
+
+- Dec 6: removed the persistent AI Support configuration footer and its divider from Universal Search; retained dedicated settings and query-specific results. Updated source and motion regressions.
+- Dec 5–6: explicit 4/5/6 dock capacity, occupied-slot spacing, independent dock icon size/labels, draft dock management and appearance; home page names/default page and workspace edit protection.
+- Dec 5–6: explicit onboarding wallpaper application with outcome validation, profile-aware drawer and local home shortcuts, conservative older-Android profile labels, profile lifecycle handling and portable backup exclusion of related-profile identities.
+- Dec 5–6: local discovery improvements, startup qualification and APK packaging provenance. No production signing or publication implied.
+
+Evidence: [Android verification](https://github.com/GoreeCloud/launcher/actions/runs/47653593229), [focused acceptance](https://github.com/GoreeCloud/launcher/actions/runs/47653593135), [synthetic upgrade](https://github.com/GoreeCloud/launcher/actions/runs/47653593209), [full motion](https://github.com/GoreeCloud/launcher/actions/runs/47653593152). All eight jobs passed.
+
+## Published — 0.20.3 (50)
+
+[Release](https://github.com/GoreeCloud/launcher/releases/tag/v0.20.3). Existing stable home, dock, drawer, widget, layout recovery, notification badge and Universal Search capabilities. Retain existing release history and signing identity. Earlier development notes remain in [README](../README.md).

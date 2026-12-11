@@ -16,7 +16,10 @@ internal object UsageRank {
     fun next(records:Map<String,Record>,key:String,now:Long):Map<String,Record>{
         val copy=records.toMutableMap()
         val old=copy[key]
-        copy[key]=Record(((old?.count?:0).coerceIn(0,999999)+1),now.coerceAtLeast(0))
+        // Recency follows launch order even when the wall clock repeats or moves backward.
+        val latest=records.values.maxOfOrNull{it.last}?:0L
+        val stamp=maxOf(now.coerceAtLeast(1),latest.coerceAtMost(Long.MAX_VALUE-1)+1)
+        copy[key]=Record(((old?.count?:0).coerceIn(0,999999)+1),stamp)
         return copy.entries.sortedByDescending{it.value.last}.take(MAX_RECORDS).associate{it.key to it.value}
     }
     fun encode(records:Map<String,Record>)=records.entries.joinToString("\n"){(key,value)->"$key\t${value.count}\t${value.last}"}

@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+import zipfile
 from pathlib import Path
 
 PACKAGE = "com.goreecloud.launcher"
@@ -42,6 +43,54 @@ def verify_production_signer(build_tools, apk, expected, min_sdk):
         check("API "+str(level),"--min-sdk-version",str(level),"--max-sdk-version",str(level))
     return levels
 
+def inspect_dependency_markers(apk):
+    """Bounded static inventory only. Marker names are hints, not a resolved SBOM."""
+    with zipfile.ZipFile(apk) as archive:
+        entries = archive.infolist()
+        require(len(entries) <= 20000, "APK entry limit exceeded")
+        require(sum(item.file_size for item in entries) <= 256 * 1024**2,
+                "APK uncompressed size limit exceeded")
+        names = [item.filename for item in entries]
+        require(len(names) == len(set(names)), "Duplicate APK entry")
+        candidates, unresolved = [], []
+        for item in sorted(entries, key=lambda entry: entry.filename):
+            name = item.filename
+            if not (name.startswith("META-INF/") and name.endswith(".version")):
+                continue
+            require(len(candidates) + len(unresolved) < 1000, "APK marker limit exceeded")
+            if not re.fullmatch(r"META-INF/[A-Za-z0-9_.-]{1,180}\.version", name):
+                unresolved.append({"reason": "unsupported marker path"})
+                continue
+            if not 0 < item.file_size <= 256:
+                unresolved.append({"marker": name, "reason": "invalid marker size"})
+                continue
+            try:
+                version = archive.read(item).decode("ascii").strip()
+            except UnicodeError:
+                unresolved.append({"marker": name, "reason": "invalid encoding"})
+                continue
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.]+)?", version):
+                unresolved.append({"marker": name, "reason": "unresolved version"})
+                continue
+            match = re.fullmatch(r"META-INF/(androidx\.[a-z0-9.]+)_([a-z0-9.-]+)\.version", name)
+            if match:
+                group, artifact = match.groups()
+            elif name == "META-INF/kotlinx_coroutines_android.version":
+                group, artifact = "org.jetbrains.kotlinx", "kotlinx-coroutines-android"
+            elif name == "META-INF/kotlinx_coroutines_core.version":
+                group, artifact = "org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm"
+            else:
+                unresolved.append({"marker": name, "reason": "unmapped coordinate"})
+                continue
+            candidates.append({"marker": name, "candidate_maven_coordinate": group + ":" + artifact,
+                               "version": version})
+        return {"status": "incomplete inventory; not vulnerability assessment or release approval",
+                "marker_count": len(candidates) + len(unresolved),
+                "candidate_coordinates": candidates, "unresolved_markers": unresolved,
+                "native_library_count": sum(name.startswith("lib/") and name.endswith(".so") for name in names),
+                "dex_count": sum(name.endswith(".dex") for name in names)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -71,6 +120,7 @@ def main():
             "sha256":hashlib.file_digest(args.apk.open("rb"),"sha256").hexdigest(),
             "bytes":args.apk.stat().st_size,"permissions":sorted(permissions),
             "status":"packaging-preflight-only; not release approval"}
+    output["dependency_marker_inventory"] = inspect_dependency_markers(args.apk)
     if args.production_cert:
         expected=args.production_cert.lower().replace(":","")
         require(re.fullmatch(r"[0-9a-f]{64}",expected) is not None and expected!=DEVELOPMENT_CERT,

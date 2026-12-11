@@ -43,11 +43,11 @@ internal fun UniversalSearchSettingsPage(
             SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
-            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp)){Text("Allow contacts access")}
+            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp).heightIn(min=48.dp)){Text("Allow contacts access")}
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
             HorizontalDivider(color=scheme.outlineVariant)
-            SearchSettingToggle("Web search","Brave Search · opens in browser",web,onWeb)
+            SearchSettingToggle("Web search","SearXNG · private GoreeCloud access",web,onWeb)
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
             HorizontalDivider(color=scheme.outlineVariant)
@@ -60,11 +60,11 @@ internal fun UniversalSearchSettingsPage(
             HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
             HorizontalDivider(color=scheme.outlineVariant)
-            SearchSettingToggle("Standard profile badges","Work and duplicate apps always remain identified",standardBadges,onStandardBadges)
+            SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent and Recent launch history",history,onHistory)
-            Text("Turning off clears history. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            SearchSettingToggle("Local suggestions","Frequent and Recent search suggestions",history,onHistory)
+            Text("Turning off clears search-suggestion history only. Home and drawer use separate local launch counts. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
         SearchSettingsGroup("AI Support"){
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!busy,onClick=onConfigure).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
@@ -74,7 +74,7 @@ internal fun UniversalSearchSettingsPage(
                 }
                 Text("›",style=MaterialTheme.typography.titleLarge,color=scheme.primary)
             }
-            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask AI. Web AI still asks.",directAi,onDirectAi)
+            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask OpenRouter. Web AI still asks.",directAi,onDirectAi)
             Text("Credential entry is protected from screenshots. AI uses only the question you choose to send.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
     }
@@ -121,13 +121,13 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
         Text("OpenRouter",style=MaterialTheme.typography.titleMedium,color=scheme.primary)
         Text(if(config!=null)"Configured" else "Disabled",style=MaterialTheme.typography.labelLarge)
         Text("Only explicitly approved questions are sent. Save your key encrypted on this device or use it for one search session.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        OutlinedTextField(model,{model=it.take(128);budget=null;checkError=false},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true,enabled=!busy&&!checking)
+        OutlinedTextField(model,{model=it.take(128);budget=null;checkError=false},Modifier.fillMaxWidth(),label={Text("Model ID")},shape=RoundedCornerShape(18.dp),singleLine=true,enabled=!busy&&!checking)
         OutlinedTextField(token,{token=it.take(4096);budget=null;checkError=false},Modifier.fillMaxWidth(),
-            label={Text("OpenRouter API key")},
+            label={Text("OpenRouter API key")},shape=RoundedCornerShape(18.dp),
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
             singleLine=true,enabled=!busy&&!checking)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            listOf("Auto" to SearchAi.DEFAULT_MODEL,"Custom" to "").forEach{(label,id)->
+            listOf("Auto" to SearchAi.DEFAULT_MODEL,"Free models" to SearchAi.FREE_MODEL,"Custom" to "").forEach{(label,id)->
                 AssistChip(onClick={model=id},label={Text(label)},enabled=!busy&&!checking)
             }
         }
@@ -145,12 +145,12 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
             fun dollars(value:Double?)=value?.let{String.format(Locale.US,"$%.2f",it)}?:"Not set"
             Text("Key usage: "+dollars(b.used)+" · remaining: "+dollars(b.remaining)+" · limit: "+dollars(b.limit),style=MaterialTheme.typography.bodyMedium)
         }
-        Text("Set hard spending limits in OpenRouter. Requests may incur charges. Data-collection-denied routing is requested.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Text("Set hard spending limits in OpenRouter. Requests may incur charges. Free routing has limits and may be unavailable. Knowledge-only requests require ZDR routing; web tools have separate privacy terms. No relaxed retry.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         Button(onClick={onEnable(SearchAi.Config(model.trim(),token.trim()),rememberKey)},enabled=valid&&!busy&&!checking,modifier=Modifier.fillMaxWidth()){
             Text(if(rememberKey)"Save and enable AI" else "Enable for this session")
         }
         if(config!=null)OutlinedButton(onClick={token="";model=SearchAi.DEFAULT_MODEL;onDisable()},enabled=!busy&&!checking,modifier=Modifier.fillMaxWidth()){Text("Disable AI and clear credentials")}
-        Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask AI is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+        Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask OpenRouter is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
 @Composable

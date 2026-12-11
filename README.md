@@ -2,16 +2,23 @@
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## v0.20.4 — Build 51 (release qualification)
+## v0.20.5 — Build 52 (release qualification)
 The numeric version is a candidate until the official signed GitHub release is published. Current stable is v0.20.3 Build 50. This incremental update includes:
 - Configurable 4/5/6-app dock capacity, centered occupied slots, preserved pins, draft dock management, appearance and settings search.
 - Optional explicit wallpaper selection and application during onboarding, retained layout and Android Home role consent.
-- Personal and accessible related-profile drawer tabs, correct-profile launch and profile lifecycle refresh. Work shortcuts are launch-only in this release; no private-space permission.
+- Personal and accessible related-profile drawer tabs, correct-profile launch, explicit device-local home pins, and profile lifecycle refresh. Android 15+ identifies managed Work profiles; older accessible related profiles are labeled Other. Portable layout backups exclude related-profile identities; no private-space permission.
 - Immediate context menu and drag-ready notice on long press; movement dismisses the menu, stationary release retains normal menu actions.
 - Successful home, dock, drawer and Universal Search launches use shared local event recording, with independent existing history consent.
 - Startup refresh deduplication and loading/error states; measured physical cold-start and screenshot acceptance still required.
 
-Historical development notes below describe earlier revisions and do not supersede this candidate's scope. Focused acceptance at 2089d09 passed actual dock geometry, pre-release menu, continuous drag, exact four-location counts, onboarding and managed-profile routing. Final numeric source, full motion/upgrade, production signing and physical acceptance remain required.
+- App-first Universal Search: no persistent AI configuration footer; AI controls reside in Universal Search Settings. Query-specific results and existing consent controls remain available.
+- Device-local workspace edit lock, home-page names and default page, independent dock icon size/labels, and enhanced local app matching.
+
+Automated qualification passed for the prior Build 51 runtime candidate c2183d4017cf6b17eec2ae3f85ddec056b029d9e. Build 52 assigns a strictly newer version to the corrective update; exact Build 52 qualification is pending. No runtime behavior changes in the version increment. Production signing, protected release provenance and physical acceptance remain required. Historical notes below describe earlier revisions, not the current release state.
+
+**Make home your own.**
+
+Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented features](docs/IMPLEMENTED%20FEATURES.md), [planned features](docs/PLANNED%20FEATURES.md), [roadmap](docs/ROADMAP.md), [competitive objectives](docs/COMPETITIVE-OBJECTIVES.md), [integrations](docs/INTEGRATIONS.md).
 
 ## Development preview 0.15.0
 - Kotlin and Jetpack Compose primary UI with GoreeCloud UI token-derived surfaces and non-purple blue info accent.
@@ -134,3 +141,7 @@ Universal Search v0.18.1 preview: optional Android Keystore AES-GCM credential p
 0.20.2 stabilization: observe listener connection and count state before permission gating so Compose can redraw after re-grant, reject obsolete listener refreshes. Retain exact emulator revoke/regrant assertion; root cause hypothesis requires hosted runtime verification. No signing or layout changes.
 
 0.20.3 final-version qualification (code 50; unpublished): test the pinned Build 48 preview, protected Build 49 migration bridge and strictly newer production-only-shaped Build 50 with disposable keys. The numeric version is not an official stable designation until production signing, recovery and migration gates pass.
+
+
+## Current owner directive — December 7, 2026
+SearXNG at `https://searxng.goreecloud.com/` is the sole conventional web-search provider until qualified stable GoreeCloud Search replaces it. Earlier Brave-only guidance is superseded. No alternate search engine, custom URL or automatic fallback. Authorized private DNS/Mesh access required. OpenRouter is the sole alternative AI knowledge and explicitly confirmed AI-web tool until stable GoreeCloud AI permanently replaces it. Knowledge-only requests require data-collection-denied/ZDR routing and required parameters; no weaker retry. Web-tool processing has separate terms. Free routing is optional; availability and costs vary. Returned model/provider/token/cost metadata displayed only when supplied. No automatic transmission of local catalog, contacts, files or history. No new credential access or live AI calls. Local and connected-provider search remain unaffected. Historical migration identifiers are not selectable providers.

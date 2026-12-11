@@ -2,6 +2,7 @@ package com.goreecloud.launcher
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,20 +34,35 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
         }
         OutlinedTextField(value=query,onValueChange={query=it.take(120)},modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),
             label={Text("Search settings")},singleLine=true,leadingIcon=searchGlyph,
+            shape=RoundedCornerShape(18.dp),
+            colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh,focusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh),
             trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search))
-        if(visible.isEmpty())Text("No matching settings",style=MaterialTheme.typography.bodyMedium,modifier=Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(query.isNotBlank()){
+            val count=visible.sumOf{it.entries.size}
+            Text(if(count==1)"1 matching setting" else "$count matching settings",
+                style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(start=12.dp,bottom=8.dp),
+                color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if(visible.isEmpty()){
+            Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text("No matching settings",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Try dock, dark mode, notification dots or backup.",style=MaterialTheme.typography.bodySmall,
+                    modifier=Modifier.padding(top=4.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick={query=""}){Text("Show all settings")}
+            }
+        }
         LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
             items(visible.size){i->
                 val group=visible[i]
                 Column{
                     Text(group.title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(start=12.dp,bottom=8.dp))
-                    Surface(color=MaterialTheme.colorScheme.background){
+                    Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
                         Column(Modifier.fillMaxWidth()){
                             group.entries.forEachIndexed{j,entry->
-                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=4.dp),color=MaterialTheme.colorScheme.onSurface.copy(alpha=.08f))
-                                Row(Modifier.fillMaxWidth().clickable{keyboard?.hide();entry.action()}.padding(horizontal=6.dp,vertical=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f)){Text(entry.title,style=MaterialTheme.typography.titleSmall);Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=14.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                                Row(Modifier.fillMaxWidth().clickable{keyboard?.hide();entry.action()}.heightIn(min=56.dp).padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f).padding(end=12.dp)){Text(entry.title,style=MaterialTheme.typography.titleSmall);Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
                                     Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

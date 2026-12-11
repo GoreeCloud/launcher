@@ -151,12 +151,29 @@ def exercise_setup(expected_pins=None):
         assert home()==original,"Disposable emulator original home not restored"
 
 def exercise_profiles(required=False):
+    api=int(run("shell","getprop","ro.build.version.sdk").strip())
+    legacy=api<35
+    profile_tab="Other profiles" if legacy else "Work"
+    profile_app="AAA Launcher QA, Other profile profile" if legacy else "AAA Launcher QA, Work profile"
+    unavailable_label="Profile app unavailable" if legacy else "Work app unavailable"
     if "android.software.managed_users" in run("shell","pm","list","features"):
         created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work")
         match=re.search(r"(?:user id|user)\s+(\d+)",created)
         assert match, "Could not create disposable managed profile"
         profile=int(match.group(1))
         assert profile>0
+        work_pin=None
+        def saved_page_two():
+            # Read only the disposable debug fixture preferences; never real handset data.
+            root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+            return next((n.text or "" for n in root if n.get("name")=="home_page_1"),"").splitlines()
+        def assert_work_launch():
+            deadline=time.monotonic()+20
+            while time.monotonic()<deadline:
+                active=run("shell","dumpsys","activity","activities")
+                if re.search(r"(?:topResumedActivity|mResumedActivity).*u"+str(profile)+r"\s+com\.goreecloud\.launcher\.qa/",active):return
+                time.sleep(.5)
+            raise AssertionError("Pinned shortcut did not launch the managed-profile fixture")
         try:
             run("shell","am","start-user","-w",str(profile))
             run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
@@ -165,10 +182,10 @@ def exercise_profiles(required=False):
             swipe_workspace("up")
             wait_for("All apps")
             wait_for("Personal")
-            tap("Work")
-            wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            tap(profile_tab)
+            wait_for(profile_app,"content-desc",timeout=35)
             assert not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()),"Personal app leaked into work tab"
-            tap("AAA Launcher QA, Work profile","content-desc")
+            tap(profile_app,"content-desc")
             deadline=time.monotonic()+20
             while time.monotonic()<deadline:
                 active=run("shell","dumpsys","activity","activities")
@@ -182,7 +199,7 @@ def exercise_profiles(required=False):
             swipe_workspace("down")
             touch("text","AAA")
             wait_for("AAA Launcher QA, Standard profile","content-desc")
-            work=wait_for("AAA Launcher QA, Work profile","content-desc",timeout=35)
+            work=wait_for(profile_app,"content-desc",timeout=35)
             touch("tap",*center(work))
             deadline=time.monotonic()+20
             while time.monotonic()<deadline:
@@ -191,24 +208,153 @@ def exercise_profiles(required=False):
                 time.sleep(.5)
             else:raise AssertionError("Work result did not open fixture in the managed profile")
             print("PASS distinct Standard and Work results; selected work app launched in correct profile",flush=True)
+            if required:
+                # Work has two launches; personal will have one newer launch.
+                # Compare rendered cells, not only the stored preference or presence.
+                def leave_drawer():
+                    # Compose dialog dismissal and drawer animations are asynchronous.
+                    # Never send Back while the sort dialog still owns the window.
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        nodes=tree()
+                        if any(n.get("content-desc")=="Page 1 of 2" for n in nodes):
+                            return
+                        if any(n.get("text")=="All apps" for n in nodes) and not any(n.get("text")=="Drawer sort" for n in nodes):
+                            touch("keyevent","KEYCODE_BACK")
+                            # Wait for the actual workspace instead of rapidly injecting Back.
+                            for _ in range(4):
+                                time.sleep(.5)
+                                if any(n.get("content-desc")=="Page 1 of 2" for n in tree()):return
+                        time.sleep(.4)
+                    wait_for("Page 1 of 2","content-desc",timeout=5)
+                def reopen_home():
+                    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                    leave_drawer()
+                def assert_rank(first,second):
+                    deadline=time.monotonic()+25
+                    while time.monotonic()<deadline:
+                        found={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+                        if len(found)==2:
+                            x,y=found[first];xx,yy=found[second]
+                            if y<yy-12 or (abs(y-yy)<=12 and x<xx):return
+                        time.sleep(.4)
+                    raise AssertionError("Expected mixed profile rank "+first+" before "+second)
+                def select_home_rank(label):
+                    swipe_workspace("up");wait_for("All apps");tap("Settings","content-desc");wait_for("Launcher Settings")
+                    settings_item("Home app selection");tap(label);tap("Save")
+                    tap("Back from settings","content-desc");wait_for("All apps");leave_drawer()
+                reopen_home()
+                swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
+                wait_for("Disposable launcher test application",all_packages=True)
+                root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                history=next((n.text or "" for n in root if n.get("name")=="local_launch_history"),"")
+                records=[row.split("\t") for row in history.splitlines()]
+                work=[row for row in records if len(row)==3 and row[0].startswith("profile:") and ":com.goreecloud.launcher.qa/" in row[0]]
+                personal=[row for row in records if len(row)==3 and row[0].startswith("com.goreecloud.launcher.qa/")]
+                assert len(work)==len(personal)==1 and int(work[0][1])==2 and int(personal[0][1])==1 and int(personal[0][2])>int(work[0][2]),"Profile identities or counts were not independent"
+                reopen_home();swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                tap("Sort","content-desc");tap("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
+                tap("Sort","content-desc");tap("A–Z")
+                leave_drawer()
+                select_home_rank("Most used");assert_rank(profile_app,"AAA Launcher QA")
+                select_home_rank("Recently used");assert_rank("AAA Launcher QA",profile_app)
+                select_home_rank("Manual shortcuts")
+                print("PASS combined personal/work drawer and Home frequency/recency with distinct local identities",flush=True)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                before=saved_page_two()
+                swipe_workspace("up")
+                wait_for("All apps")
+                tap(profile_tab)
+                work=wait_for(profile_app,"content-desc",timeout=35)
+                x,y=center(work)
+                touch("swipe",x,y,x,y,900)
+                tap("Pin to Home 2")
+                wait_for("Page 2 of 2","content-desc")
+                work=wait_for(profile_app,"content-desc",timeout=35)
+                deadline=time.monotonic()+10
+                while time.monotonic()<deadline:
+                    pins=saved_page_two()
+                    added=[k for k in pins if k not in before]
+                    if len(added)==1 and re.fullmatch(r"profile:\d+:com\.goreecloud\.launcher\.qa/[^\s]+",added[0]):break
+                    time.sleep(.25)
+                else:raise AssertionError("Work pin missing or not serial-qualified")
+                work_pin=added[0]
+                assert len(pins)==len(before)+1 and set(before)<=set(pins),"Existing home pins changed"
+                touch("tap",*center(work))
+                assert_work_launch()
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                tap(profile_app,"content-desc")
+                assert_work_launch()
+                assert saved_page_two()==pins,"Work pin changed after restart"
+                print("PASS explicit Work home pin preserves personal layout, correct-profile launch and restart persistence",flush=True)
+                # Stop only the disposable managed user, not Android quiet mode.
+                # This exercises an unavailable/locked profile and subsequent reactivation.
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                run("shell","am","stop-user","-w","-f",str(profile))
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                wait_for(unavailable_label)
+                assert not any(n.get("content-desc")==profile_app for n in tree()),"Stopped profile identity exposed"
+                assert saved_page_two()==pins,"Stopped profile lost its pin"
+                run("shell","am","start-user","-w",str(profile))
+                run("shell","am","force-stop",PKG)
+                run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+                wait_for("Page 1 of 2","content-desc")
+                swipe_workspace("left")
+                wait_for("Page 2 of 2","content-desc")
+                tap(profile_app,"content-desc")
+                assert_work_launch()
+                assert saved_page_two()==pins,"Reactivated profile pin changed"
+                print("PASS stopped synthetic profile conceals app identity and reactivation restores correct-profile launch",flush=True)
         finally:
             run("shell","pm","remove-user",str(profile))
         run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
         wait_for("Page 1 of 2","content-desc")
         swipe_workspace("up")
         wait_for("All apps")
+        # Work remains discoverable even when the older Other profiles tab disappears.
+        tap("Work")
         deadline=time.monotonic()+25
         clear_samples=0
         while time.monotonic()<deadline:
             user_present=re.search(r"UserInfo\{"+str(profile)+r":",run("shell","pm","list","users"))
-            work_visible=any(n.get("text")=="Work" or n.get("content-desc")=="AAA Launcher QA, Work profile" for n in tree())
-            clear_samples=clear_samples+1 if not user_present and not work_visible else 0
+            nodes=tree()
+            work_visible=any(n.get("content-desc")==profile_app for n in nodes)
+            if legacy:work_visible=work_visible or any(n.get("text")=="Other profiles" for n in nodes)
+            absent_guidance=any(n.get("text","").startswith("No Android-visible work profile.") for n in nodes)
+            clear_samples=clear_samples+1 if not user_present and absent_guidance and not work_visible else 0
             if clear_samples>=3:break
             time.sleep(.5)
         else:raise AssertionError("Removed profile remains visible")
         touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
-        print("PASS removed synthetic profile no longer appears in drawer",flush=True)
+        print("PASS removed synthetic profile apps absent; Work tab explains unavailable profile",flush=True)
+        if work_pin is not None:
+            swipe_workspace("left")
+            wait_for("Page 2 of 2","content-desc")
+            unavailable=wait_for(unavailable_label)
+            assert not any(n.get("content-desc")==profile_app for n in tree()),"Removed profile label/icon still exposed on home"
+            assert work_pin in saved_page_two(),"Unavailable shortcut cannot be explicitly removed"
+            touch("tap",*center(unavailable))
+            tap("Remove from Home 2")
+            deadline=time.monotonic()+10
+            while time.monotonic()<deadline:
+                if saved_page_two()==before and not any(n.get("text")==unavailable_label for n in tree()):break
+                time.sleep(.25)
+            else:raise AssertionError("Removing unavailable work pin did not preserve original personal layout")
+            swipe_workspace("right")
+            wait_for("Page 1 of 2","content-desc")
+            print("PASS removed profile exposes no app identity; unavailable home pin removable without changing personal shortcuts",flush=True)
     else:
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
@@ -306,7 +452,7 @@ def exercise_interactions():
     settings_item("Search suggestions")
     wait_for("Frequent and Recent enabled · on-device")
     leave_settings_local()
-    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Usage before consent"
+    assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
     swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
@@ -326,12 +472,92 @@ def exercise_interactions():
     touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
-    print("PASS exact usage count and matching timestamps for drawer, dock, home and Universal Search",flush=True)
+    # Existing synthetic aliases let us distinguish true ranking from A-Z or mere visibility.
+    # This focused test is restricted to the guarded disposable emulator above.
+    alias="ZZZ Folder B QA"
+    qa="com.goreecloud.launcher.qa"
+    def folder_aliases(enabled):
+        run("shell","am","start","-W","-n",qa+"/.FixtureActivity","--es","folder_fixture","enable" if enabled else "disable")
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            available=run("shell","cmd","package","query-activities","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",qa)
+            found=[bool(re.search(r"com\.goreecloud\.launcher\.qa/(?:com\.goreecloud\.launcher\.qa)?\.Folder"+letter+r"\b",available)) for letter in ("B","C")]
+            if all(value==enabled for value in found):return
+            time.sleep(.4)
+        raise AssertionError("Synthetic alias state did not change")
+    def assert_order(first,second):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            positions={n.get("content-desc"):center(n) for n in tree() if n.get("content-desc") in (first,second)}
+            if len(positions)==2:
+                x,y=positions[first]; x2,y2=positions[second]
+                if y<y2-12 or (abs(y-y2)<=12 and x<x2):return
+            time.sleep(.4)
+        raise AssertionError("Expected rendered order: "+first+" before "+second)
+    try:
+        folder_aliases(True)
+        reopen();wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("down");wait_for("Universal Search query","content-desc")
+        touch("text","ZZZ");tap(alias+", Standard profile","content-desc")
+        wait_for("Disposable launcher test application",all_packages=True)
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            records=[{row[0]:(int(row[1]),int(row[2])) for line in prefs().get(name,"").splitlines() if len(row:=line.split("\t"))==3} for name in ("search_launch_history","local_launch_history")]
+            aliases=[[(k,v) for k,v in record.items() if k.startswith(qa+"/") and k.endswith(".FolderB")] for record in records]
+            if all(len(rows)==1 and rows[0][1][0]==1 for rows in aliases):
+                assert aliases[0]==aliases[1],"Alias launch histories disagree"
+                break
+            time.sleep(.25)
+        else:raise AssertionError("Alias launch not recorded exactly once")
+        reopen();wait_for("Page 1 of 2","content-desc")
+        # The first fixture is dock-pinned; the alias is eligible for automatic Home.
+        wait_for(alias,"content-desc")
+        swipe_workspace("down");wait_for("Recent");tap("Recent")
+        assert_order(alias+", Standard profile",fixture+", Standard profile")
+        tap("Frequent");assert_order(fixture+", Standard profile",alias+", Standard profile")
+        tap("Close Universal Search","content-desc")
+        swipe_workspace("up");wait_for("All apps")
+        tap("Sort","content-desc");tap("Most recent")
+        assert_order(alias,fixture)
+        assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
+        tap("Sort","content-desc");tap("Most used")
+        assert_order(fixture,alias)
+        assert prefs().get("drawer_sort")=="frequent","Frequent drawer sort was not persisted"
+        tap("Settings","content-desc");wait_for("Launcher Settings")
+        settings_item("Search suggestions")
+        settings_item("Frequent and Recent history off",click=False)
+        assert "search_launch_history" not in prefs(),"Revoked search history retained"
+        assert prefs().get("drawer_sort")=="frequent","Required drawer sort lost after optional suggestion revocation"
+        assert "local_launch_history" in prefs(),"Independent Home history lost"
+        print("PASS exact launch counts, automatic Home refresh, distinct Recent/Frequent rendered order, drawer sort and revocation",flush=True)
+    finally:
+        folder_aliases(False)
 
 original=home()
 assert "/" in original and PKG not in original
-run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
-wait_for("Setup Wizard")
+# First launch is a distinct gate: a completed install or boot is not a
+# foreground, unlocked and rendered application. Keep the same UI assertion.
+try:
+    started=run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    print("Initial activity start:",started.strip()[:1000],flush=True)
+    assert re.search(r"(?m)^Status:\s*ok\s*$",started),"Initial activity launch failed"
+    wait_for("Setup Wizard",timeout=60)
+except (AssertionError,subprocess.SubprocessError,ET.ParseError):
+    # This script rejects non-emulators before any access. Logs are from the
+    # synthetic CI fixture, bounded and emitted only on startup failure.
+    for label,parts in (
+        ("window focus",("shell","dumpsys","window","windows")),
+        ("resumed activity",("shell","dumpsys","activity","activities")),
+        ("crash buffer",("logcat","-d","-b","crash","-t","80")),
+    ):
+        try:
+            lines=run(*parts).splitlines()
+            if label!="crash buffer":
+                lines=[line for line in lines if any(k in line for k in ("mCurrentFocus","mFocusedApp","topResumedActivity","mResumedActivity"))]
+            print("Startup diagnostic "+label+":\n"+"\n".join(lines[-80:])[:12000],flush=True)
+        except (subprocess.SubprocessError,OSError):
+            print("Startup diagnostic unavailable: "+label,flush=True)
+    raise
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
@@ -379,30 +605,29 @@ wait_for("Private suggestions are off")
 tap("Recent")
 wait_for("Enable local suggestions")
 tap("New/Updated")
-# The AI configuration control must remain reachable even with suggestions and IME.
-wait_for("AI Support")
-enable=wait_for("Enable")
-footer=bounds(enable)
-query_box=bounds(wait_for("Universal Search query","content-desc"))
-assert footer[1]>query_box[3],"Search footer overlaps the query"
+# The header settings affordance remains reachable; AI configuration is never
+# a persistent row in the app-first result panel, including with the IME open.
+def assert_search_has_no_ai_footer():
+    nodes=tree()
+    assert not any(n.get("text") in ("AI Support","Enable","Configure","Configure AI Support") for n in nodes),"AI configuration leaked into search results"
+    wait_for("Universal Search Settings","content-desc")
+assert_search_has_no_ai_footer()
 touch("text","AAA")
-wait_for("AAA Launcher QA, Standard profile","content-desc")
-# One result should not leave a full-height empty panel. Compare the
-# footer's gap from the result, not the absolute screen position.
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
-footer=bounds(wait_for("AI Support"))
-assert footer[1]>=result[3],"Search footer overlaps result"
+query_box=bounds(wait_for("Universal Search query","content-desc"))
+assert result[1]>=query_box[3],"Search result overlaps query"
+assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
-web_row=bounds(wait_for("Search Brave"))
-assert web_row[1]>=result[3] and footer[1]>=web_row[3],"Search Brave overlaps results or footer"
-assert web_row[1]-result[3]<=int(40*density) and footer[1]-web_row[3]<=int(40*density),"Unnecessary blank space around web action"
+web_row=bounds(wait_for("Search SearXNG"))
+assert web_row[1]>=result[3],"Search SearXNG overlaps results"
+assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("All results ▾")
 tap("Apps")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search Brave" for n in tree()),"App-only filter exposed browser action"
+assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter exposed browser action"
 tap("Apps ▾")
 tap("All results")
-wait_for("Search Brave")
+wait_for("Search SearXNG")
 tap("Clear search","content-desc")
 print("PASS compact search tabs, category filtering, private-history default and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
@@ -515,8 +740,20 @@ wait_for("Page 1 of 2","content-desc")
 run("shell","appwidget","grantbind","--package",PKG,"--user","0")
 open_editor()
 tap("Widgets")
-tap("AAA Launcher QA Widget")
+wait_for("Add or manage widgets")
+tap("Find widgets")
+touch("text","zzznomatchingwidget")
+touch("keyevent","KEYCODE_BACK")
+wait_for("No matching widgets")
+tap("Clear")
+wait_for("AAA Launcher QA Widget")
+tap("Find widgets")
+touch("text","AAA")
+touch("keyevent","KEYCODE_BACK")
+wait_for("1 available widget")
+tap("Add AAA Launcher QA Widget from AAA Launcher QA","content-desc")
 widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+print("PASS local widget search, no-results recovery and explicit fixture add",flush=True)
 def widget_ids():
     data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
     root=ET.fromstring(data)
@@ -765,12 +1002,8 @@ print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
 touch("text","zzqa-no-app-98765")
-wait_for("AI Support")
-tap("Enable")
-wait_for("Universal Search Settings")
-assert_secure_window(False)
-tap("Back")
 wait_for("No matching results")
+assert_search_has_no_ai_footer()
 tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
 wait_for("Search options")
@@ -812,7 +1045,7 @@ wait_for("Universal Search Settings")
 assert_secure_window(False)
 tap("Back")
 wait_for("Wi-Fi settings")
-wait_for("Enable")
+assert_search_has_no_ai_footer()
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
@@ -837,8 +1070,11 @@ wait_for("AAA Launcher QA, Standard profile","content-desc")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+# Scroll until the enabled subtitle is visible before tapping the row;
+# the title alone can be visible while the rest of the row is clipped.
+settings_item("Frequent and Recent enabled · on-device",click=False)
 settings_item("Search suggestions")
-wait_for("Frequent and Recent history off")
+settings_item("Frequent and Recent history off",click=False)
 def assert_search_history_erased():
     deadline=time.monotonic()+8
     while time.monotonic()<deadline:
@@ -859,8 +1095,11 @@ assert "search_launch_history" not in layout_state(),"Re-enabling suggestions re
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+# Scroll until the enabled subtitle is visible before tapping the row;
+# the title alone can be visible while the rest of the row is clipped.
+settings_item("Frequent and Recent enabled · on-device",click=False)
 settings_item("Search suggestions")
-wait_for("Frequent and Recent history off")
+settings_item("Frequent and Recent history off",click=False)
 assert_search_history_erased()
 back_to_home()
 print("PASS suggestion consent, frequent/recent launch records and revocation without resurrection",flush=True)

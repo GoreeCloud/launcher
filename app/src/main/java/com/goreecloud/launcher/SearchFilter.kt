@@ -11,5 +11,5 @@ internal object SearchFilter {
     fun options(apps:Boolean,contacts:Boolean,shortcuts:Boolean,extras:Boolean,online:Boolean)=
         labels.filterKeys{when(it){"apps"->apps;"contacts"->contacts;"shortcuts"->shortcuts;"extras"->extras;"online"->online;else->true}}
     fun showProfileBadge(profile:String,duplicate:Boolean,showStandard:Boolean)=
-        profile!=SearchDiscovery.STANDARD||duplicate||showStandard
+        profile!=SearchDiscovery.STANDARD||showStandard
 }

@@ -26,9 +26,9 @@ class NativeCustomizationTest {
         assertFalse(multi.move(0f,-70f,120L,true))
         assertFalse(multi.release())
     }
-    @Test fun braveOnlyAndEncodedQueries(){
+    @Test fun searxngOnlyAndEncodedQueries(){
         val q="a & b#c?☃"
-        assertEquals("https://search.brave.com/search?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(q))
+        assertEquals("https://searxng.goreecloud.com/search?q=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(q))
         assertFalse(WebSearchEngine.url("https://bad.test/?q=x").contains("https://bad.test"))
     }
     @Test fun legacyEnginesAreIgnoredOnRestoreAndExport(){

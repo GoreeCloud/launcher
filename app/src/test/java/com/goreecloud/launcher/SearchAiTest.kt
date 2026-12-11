@@ -18,4 +18,9 @@ class SearchAiTest{
     @Test fun refusesWithoutConsent(){
         assertThrows(IllegalArgumentException::class.java){SearchAi.ask(SearchAi.Config("model","dummy"),"test",false)}
     }
+    @Test fun responseDetailsDoNotInventMissingCost(){
+        assertEquals("",SearchAi.details(SearchAi.Answer("answer",emptyList())))
+        assertEquals("example/model · Example · 25 tokens · $0.000123 · Incomplete response",SearchAi.details(SearchAi.Answer("answer",emptyList(),"example/model","Example",25,0.000123,true)))
+        assertEquals("openrouter/free",SearchAi.FREE_MODEL)
+    }
 }
