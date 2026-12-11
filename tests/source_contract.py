@@ -90,9 +90,14 @@ class ManifestTests(unittest.TestCase):
         layout=(base/"HomeLayout.kt").read_text()
         tile=activity[activity.index("private fun AppTile("):activity.index("private fun FolderTile(")]
         self.assertIn("if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2",tile)
-        self.assertIn("else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)",tile)
+        self.assertIn("else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,",tile)
         self.assertIn("val labelHeight=if(labels)ceil(40*scale).toInt() else 0",layout)
         self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",tile)
+        self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)
+        self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
+        self.assertIn("val textHeight=ceil(24*",layout)
+        self.assertIn("HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)",activity)
+        self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
 
     def test_universal_search_local_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
@@ -191,7 +196,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("PopupPositionProvider",activity)
         self.assertIn('BackHandler(enabled=!holding,onBack=close)',activity)
         self.assertIn('contentDescription="App shortcut actions"',activity)
-        self.assertIn('val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)',activity)
+        self.assertIn('val menuHeight=LauncherPresentation.menuViewportDp(maxHeight.value,options.size,groups.size,allowed.isNotEmpty(),LocalDensity.current.fontScale).dp',activity)
         self.assertIn('.width(304.dp).height(menuHeight)',activity)
         self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}',activity)
         menu=activity[activity.index("private fun AppContextMenu"):activity.index("private fun PinDialog")]

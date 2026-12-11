@@ -777,6 +777,13 @@ touch("text","AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
+# On the standard fixture viewport, both typed-search actions share one row.
+category_bounds=bounds(wait_for("All results ▾"))
+files_bounds=bounds(wait_for("Search local files"))
+assert category_bounds[2]<=files_bounds[0] or files_bounds[2]<=category_bounds[0],"Search toolbar actions overlap horizontally"
+assert max(category_bounds[1],files_bounds[1])<min(category_bounds[3],files_bounds[3]),"Search toolbar should share a row at fixture width"
+assert result[1]>=max(category_bounds[3],files_bounds[3]),"Search result overlaps toolbar"
+print("PASS consolidated typed search toolbar",flush=True)
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
@@ -1255,6 +1262,16 @@ assert_secure_window(False)
 tap("Back")
 wait_for("Wi-Fi settings")
 assert_search_has_no_ai_footer()
+# The physical "acc" query previously clipped the second horizontal action.
+tap("Clear search","content-desc")
+tap("Universal Search query","content-desc")
+touch("text","acc")
+tap("All results ▾")
+tap("Calculator & actions")
+first=bounds(wait_for("Notification access settings"))
+second=bounds(wait_for("Accessibility settings"))
+assert first[3]<=second[1],"Device actions must be distinct vertically readable rows"
+print("PASS vertically arranged device action results",flush=True)
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
