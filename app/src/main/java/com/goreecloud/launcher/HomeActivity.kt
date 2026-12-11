@@ -1140,7 +1140,7 @@ class HomeActivity : ComponentActivity() {
             val dockIconOverride=prefs.getInt("dock_icon_size",0)
             val dockPreferredIconSize=DockLayout.preferredIcon(dockIconOverride,iconSize)
             val dockLabels=prefs.getBoolean("dock_labels",false)
-            val dockTileHeight=DockLayout.tileHeight(dockLabels).dp
+            val dockTileHeight=DockLayout.tileHeight(dockLabels,dockPreferredIconSize,LocalDensity.current.fontScale).dp
             val labels=prefs.getBoolean("labels",true)
             val showDock=prefs.getBoolean("show_dock",true)
             val dockSlots=DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS))
@@ -1669,7 +1669,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(30.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=3.dp)){
                                 val dockItems=list("dock")
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
@@ -2513,9 +2513,14 @@ class HomeActivity : ComponentActivity() {
         }
     }
     private fun Modifier.dockSurface(radius:Dp,style:String):Modifier=when(DockLayout.style(style)){
-        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.88f))
+        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)))
         "transparent"->this
-        else->frostedGlass(radius)
+        else->{
+            val shape=RoundedCornerShape(radius)
+            val tint=Color(getColor(R.color.gc_dark_surface))
+            clip(shape).background(Brush.verticalGradient(listOf(tint.copy(alpha=.30f),tint.copy(alpha=.40f))))
+                .border(1.dp,Color.White.copy(alpha=.14f),shape)
+        }
     }
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
@@ -2705,15 +2710,17 @@ class HomeActivity : ComponentActivity() {
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
         }.then(iconHoldModifier(click,long)).semantics{onClick{click();true};onLongClick{long();true}}
             else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
-        Column(modifier.height(if(dock)DockLayout.tileHeight(labels).dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+        Column(modifier.height(tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
             if(icon!=null)Box{Image(icon,null,(if(fixedDrawerIcon)Modifier.requiredSize(size.dp) else Modifier.size(if(stableHome)size.dp else size.dp.coerceAtMost((tileHeight-(if(labels)20.dp else 4.dp)).coerceAtLeast(28.dp)))).then(if(mask!=null)Modifier.clip(mask)else Modifier));if(profile!=null||prefs.getBoolean("search_standard_badges",false))Surface(modifier=Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=MaterialTheme.colorScheme.primary){
                 Glyph(when(profile){SearchDiscovery.WORK->"briefcase";null->"person";else->"profiles"},MaterialTheme.colorScheme.onPrimary,12.dp,Modifier.padding(3.dp))
             };NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd));if(appLocked(a.key))Text("🔒",Modifier.align(if(profile==null)Alignment.BottomEnd else Alignment.TopStart),fontSize=12.sp)} else Box{Text(a.label.take(1),color=fg,fontSize=24.sp);NotificationBadge(badgeCount(a.key),Modifier.align(Alignment.TopEnd))}
             if(labels){
-                if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
+                if(fixedDrawerIcon||stableHome||dock)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
-                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis,
+                    style=LocalTextStyle.current.copy(shadow=if(dock||stableHome&&!fixedDrawerIcon)
+                        androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
                 else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }

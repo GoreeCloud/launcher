@@ -55,9 +55,17 @@ class DockLayoutTest{
         assertEquals(48,DockLayout.preferredIcon(0,48))
         assertEquals(56,DockLayout.preferredIcon(56,40))
         assertEquals(40,DockLayout.preferredIcon(42,40))
-        assertEquals(68,DockLayout.tileHeight(false))
-        assertEquals(84,DockLayout.tileHeight(true))
+        assertEquals(64,DockLayout.tileHeight(false))
+        assertEquals(88,DockLayout.tileHeight(true))
         for(n in 4..6)assertTrue(DockLayout.fittedIcon(288,n,DockLayout.preferredIcon(56,40))<=288/n-8)
+    }
+    @Test fun dockLabelHeightReservesIconAndScalableText(){
+        assertEquals(64,DockLayout.tileHeight(false,56,3f))
+        assertEquals(80,DockLayout.tileHeight(true,40,1f))
+        assertEquals(96,DockLayout.tileHeight(true,56,1f))
+        assertEquals(128,DockLayout.tileHeight(true,56,2f))
+        assertEquals(88,DockLayout.tileHeight(true,48,Float.NaN))
+        assertTrue(DockLayout.tileHeight(true,56,3f)>=56+96+8)
     }
     @Test fun occupiedDockSpacingAdaptsToActualPins(){
         for(capacity in 4..6)for(pins in 0..capacity){

@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T07:48:06+00:00 |
+| Last edited | 2026-12-11T07:56:43+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -18,7 +18,7 @@ Authority: GoreeCloud UI Material 3 Expressive Android adoption contract (androi
 | Widget picker | Adaptive browse surface, larger static previews, no duplicate app label, persistent search/close, explicit add and binding, accurate empty/preview states | First implementation |
 | Universal Search | Full-width wrapping action rows instead of clipped horizontal strip; preserve existing action routing. Consolidated wrapping typed-search controls and 48dp discovery tabs; broader result hierarchy remains planned | First implementation |
 | Context menu | Content-aware size, readable groups, fixed nonoverlapping header and 48dp hit areas; anchored stationary hold and drag regression checks | Implemented first pass; acceptance pending |
-| Home/dock | Better balance and configurable density, wallpaper contrast, readable labels, lighter existing glass; never rearrange sparse user grid automatically | Planned |
+| Home/dock | Two-line Home and dock labels, font-scale-aware height, lighter dock glass and opaque solid option; preserve sparse grid and user icon preferences | First implementation; visual acceptance pending |
 | Drawer | Responsive density, text scale, accessible toolbar and profile selection, improve labels without hiding identities | Planned |
 | Home Editor | Reduce redundant controls, readable preview and pages, accessible non-drag operations, explicit destructive confirmation | Planned |
 | Settings | Continuous sections, clear concise labels, scalable typography, no hidden consent or unsafe defaults | Planned |
@@ -37,3 +37,8 @@ Phase two introduces a bounded content-estimated menu viewport: up to 440dp, saf
 ## Phase three: compact search control hierarchy
 
 Combine the explicit local-file action and result-category filter into one responsive FlowRow above the results. At standard fixture width, both controls occupy one horizontal row; at constrained widths or larger font sizes, controls can wrap rather than clip. Keep the existing query validation, result filtering, explicit folder selection, AI and web consent behavior, settings and close actions. Increase discovery tabs from 44dp to 48dp minimum and permit multiline labels. New hosted motion bounds assertion requires both typed-search actions on one nonoverlapping row at the standard emulator viewport, with results below. Existing application, browser-consent, device-action and profile assertions remain unchanged. No generated images, new dependencies or persistence changes.
+
+
+## Phase four: Home and dock presentation
+
+Keep intentionally empty cells, page order, icon sizes, dock capacity and pin ordering. Home labels now support two centered lines with reserved height and subtle wallpaper text shadow; HomeLayout allocates 32 scaled dp instead of 24 for labeled rows, keeping the original unlabeled/folder allowance and scroll behavior. DockLayout uses a compact 64dp unlabeled tile and a labeled tile sized to the selected icon plus two scaled lines and padding. The pager and AppTile share the same computed height. Main dock has 26dp corners, 3dp vertical padding, restrained dark translucent tint and a lighter outline; existing Solid style becomes an opaque fallback, Transparent remains unchanged. No preference migration, automatic grid rearrangement, icon resizing or new network permission. The existing drawer two-line labels and fixed icon behavior are retained. JVM tests cover size and font-scale geometry; source contract is explicitly revised to require two lines on Home/dock as well as drawer, with existing icon and layout guarantees preserved. Existing motion tests still require centered and equal dock slots, retained pins and continuous drag. Visual contrast, large fonts, landscape and TalkBack require further physical acceptance.

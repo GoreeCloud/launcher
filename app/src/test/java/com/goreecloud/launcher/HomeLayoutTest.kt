@@ -42,6 +42,15 @@ class HomeLayoutTest {
         val p=HomeLayout.plan(600,5,10,48,true,1f,listOf(120))
         assertFalse(p.scroll);assertEquals(600,p.appRows*p.rowHeight+p.blankHeight+120)
     }
+    @Test fun twoLineHomeLabelsReserveSpaceWithoutChangingGrid(){
+        val labeled=HomeLayout.plan(600,5,10,48,true,1f,emptyList())
+        val hidden=HomeLayout.plan(600,5,10,48,false,1f,emptyList())
+        assertEquals(88,labeled.rowHeight)
+        assertEquals(80,hidden.rowHeight)
+        assertEquals(hidden.appRows,labeled.appRows)
+        assertEquals(600,labeled.appRows*labeled.rowHeight+labeled.blankHeight)
+        assertTrue(HomeLayout.plan(300,5,10,56,true,2f,emptyList()).rowHeight>=128)
+    }
     @Test fun emptyPageAndLargeText(){
         assertEquals(600,HomeLayout.plan(600,5,0,48,true,1f,emptyList()).blankHeight)
         assertTrue(HomeLayout.plan(600,5,10,56,true,2f,listOf(120)).rowHeight>=104)

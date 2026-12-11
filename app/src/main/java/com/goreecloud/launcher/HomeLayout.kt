@@ -21,7 +21,7 @@ internal object HomeLayout {
         val cols=columns.coerceIn(HomeDefaults.columnRange)
         val appRows=(tiles.coerceIn(0,Workspace.MAX_TILES)+cols-1)/cols
         val icon=iconSize.coerceIn(40,56)
-        val textHeight=ceil(24*(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)).toInt()
+        val textHeight=ceil((if(labels)32 else 24)*(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)).toInt()
         // Folders also have a label and a 48dp icon.
         val rowHeight=maxOf(68,maxOf(icon,48)+textHeight+8)
         val occupied=appRows*rowHeight+widgetHeights.take(WidgetSlots.CAPACITY).sumOf{it.coerceIn(80,240)}
