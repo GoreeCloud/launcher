@@ -12,6 +12,7 @@ import struct
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from search_focus import focused_search_input
 
 PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
@@ -1064,8 +1065,9 @@ print("PASS compact search tabs, category filtering, default-enabled local sugge
 # Clear after settings must restore editable focus without an extra tap.
 deadline=time.monotonic()+10
 while time.monotonic()<deadline:
-    field=wait_for("Universal Search query","content-desc")
-    if field.get("focused")=="true":break
+    # Compose exposes a non-focusable description wrapper and a separate
+    # editable node with the same bounds. Require the actual editor's focus.
+    if focused_search_input(tree()):break
     time.sleep(.3)
 else:
     print("Search focus diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("focused"),n.get("focusable"),n.get("bounds")) for n in tree() if n.get("focusable")=="true" or n.get("content-desc")=="Universal Search query"][:25],flush=True)

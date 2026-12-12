@@ -1,8 +1,25 @@
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
+from search_focus import focused_search_input
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class SearchFocusTests(unittest.TestCase):
+    def test_actual_focused_editor_with_unfocused_wrapper(self):
+        wrapper={"class":"android.view.View","content-desc":"Universal Search query",
+                 "package":"com.goreecloud.launcher","bounds":"[60,72][1021,198]",
+                 "focused":"false","focusable":"false"}
+        editor={"class":"android.widget.EditText","package":wrapper["package"],
+                "bounds":wrapper["bounds"],"focusable":"true","focused":"true"}
+        self.assertTrue(focused_search_input([wrapper,editor]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,focused="false")]))
+        self.assertFalse(focused_search_input([dict(wrapper,focused="true")]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,bounds="[0,0][1,1]")]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,package="other")]))
+        self.assertFalse(focused_search_input([wrapper,editor,dict(editor)]))
+        self.assertFalse(focused_search_input([wrapper,dict(wrapper),editor]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,focusable="false")]))
+
 class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()

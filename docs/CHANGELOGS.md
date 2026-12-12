@@ -2,7 +2,7 @@
 
 ## Unreleased — 0.20.14 (61) — physical UI feedback
 
-- Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists. Explicit Clear restores input focus after returning from search settings, using the dialog-local keyboard controller. Defer the focus request until after the disappearing Clear button is recomposed; retain runtime focus assertion.
+- Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists. Explicit Clear restores input focus after returning from search settings, using the dialog-local keyboard controller. Defer the focus request until after the disappearing Clear button is recomposed; retain runtime focus assertion. Hosted hierarchy confirmed actual EditText focus; correct acceptance selector to distinguish its unfocused description wrapper. Keep calculator assertion.
 - Home Editor uses swipe navigation and compact indicators; delete is inside the active preview with existing confirmation/widget guard. Long-press reorder and accessibility actions remain.
 - Drawer toolbar/search/categories precede profile chips, directly above results. Keep downward dismissal available from the relocated profile strip.
 - Append ten original deterministic local wallpapers, preserving all prior indices and explicit apply behavior.
