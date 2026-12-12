@@ -1,8 +1,48 @@
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
+from search_focus import focused_search_input
+from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class SearchFocusTests(unittest.TestCase):
+    def test_actual_focused_editor_with_unfocused_wrapper(self):
+        wrapper={"class":"android.view.View","content-desc":"Universal Search query",
+                 "package":"com.goreecloud.launcher","bounds":"[60,72][1021,198]",
+                 "focused":"false","focusable":"false"}
+        editor={"class":"android.widget.EditText","package":wrapper["package"],
+                "bounds":wrapper["bounds"],"focusable":"true","focused":"true"}
+        self.assertTrue(focused_search_input([wrapper,editor]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,focused="false")]))
+        self.assertFalse(focused_search_input([dict(wrapper,focused="true")]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,bounds="[0,0][1,1]")]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,package="other")]))
+        self.assertFalse(focused_search_input([wrapper,editor,dict(editor)]))
+        self.assertFalse(focused_search_input([wrapper,dict(wrapper),editor]))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,focusable="false")]))
+        self.assertTrue(focused_search_input([wrapper,dict(editor,text="")],cleared=True))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,text="wifi")],cleared=True))
+        self.assertFalse(focused_search_input([wrapper,editor,{"content-desc":"Clear search"}],cleared=True))
+        self.assertTrue(focused_search_input([wrapper,dict(editor,text="wifi")],expected="wifi"))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,text="ifi")],expected="wifi"))
+
+class EditorPreviewTests(unittest.TestCase):
+    def test_exclusive_trash_identifies_active_preview(self):
+        page={"content-desc":"Home preview 1","package":"com.goreecloud.launcher",
+              "bounds":"[20,100][420,700]","selected":"false"}
+        other=dict(page,bounds="[430,100][700,700]",**{"content-desc":"Home preview 2"})
+        trash=dict(page,bounds="[340,110][400,170]",**{"content-desc":"Delete page"})
+        self.assertIs(active_editor_preview([page,other,trash],1),page)
+        self.assertIsNone(active_editor_preview([page,other,trash],2))
+        self.assertIsNone(active_editor_preview([page,other]))
+        self.assertIsNone(active_editor_preview([page,trash,trash]))
+        self.assertIsNone(active_editor_preview([page,dict(other,bounds=page["bounds"]),trash]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,bounds="[10,90][40,120]")]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,package="other")]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,bounds="invalid")]))
+        moved=dict(trash,bounds="[500,110][560,170]")
+        self.assertIs(active_editor_preview([page,other,moved],2),other)
+
 class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
@@ -99,9 +139,23 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("val textHeight=ceil(24*",layout)
         self.assertNotIn('else "All apps"',activity)
-        drawer=activity[activity.index('val dismissSwipe='):activity.index('val profileEntries=snapshot?')]
-        self.assertLess(drawer.index('Text("All profiles")'),drawer.index('GlyphButton("Sort"'))
-        self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
+        drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
+        self.assertLess(drawer.index('GlyphButton("Sort"'),drawer.index('Text("All profiles")'))
+        self.assertLess(drawer.index("categories.forEach"),drawer.index('Text("All profiles")'))
+        self.assertIn("FlowRow(Modifier.fillMaxWidth().then(dismissSwipe).padding(bottom=4.dp)",drawer)
+
+    def test_universal_search_inline_clear_restores_focus(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        overlay=activity[activity.index("private fun UniversalSearchOverlay("):]
+        clear=overlay[overlay.index('GlyphButton("Clear search","close")'):overlay.index('else Glyph("search",scheme.onSurfaceVariant,20.dp)')]
+        self.assertIn('query="";resultFilter="all";invalidateAi()',clear)
+        self.assertIn("clearFocusRequest++",clear)
+        self.assertNotIn("focus.requestFocus()",clear)
+        effect=overlay[overlay.index("LaunchedEffect(clearFocusRequest)"):overlay.index("LaunchedEffect(Unit)",overlay.index("LaunchedEffect(clearFocusRequest)"))]
+        self.assertLess(effect.index("withFrameNanos{}"),effect.index("focus.requestFocus()"))
+        self.assertIn("if(autoKeyboard)searchKeyboard?.show()",effect)
+        self.assertIn("val searchKeyboard=LocalSoftwareKeyboardController.current",overlay)
+        self.assertIn("alwaysShowTrailing=true",overlay)
 
     def test_universal_search_local_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
@@ -190,7 +244,9 @@ class ManifestTests(unittest.TestCase):
     def test_editor_sparse_preview_and_drawer_search_controls(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val previewTiles=workspaceCells.getOrNull(index).orEmpty()",activity)
-        self.assertIn('Text("Tap preview to open"',activity)
+        self.assertNotIn('Text("Tap preview to open"',activity)
+        self.assertIn('contentDescription="Home Editor page indicators"',activity)
+        self.assertIn('deleteTarget=index;dialog="deletePage"',activity)
         self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value).dp",activity)
         self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
         self.assertIn("actions.chunked(actionColumns)",activity)

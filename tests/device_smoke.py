@@ -11,6 +11,7 @@ import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from editor_preview import active_editor_preview
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial", required=True)
@@ -91,15 +92,30 @@ try:
     expect("Wallpapers");expect("Settings");expect("Widgets");expect("Edit shortcuts")
     assert not matching("Move right") and not matching("Add Page"),"Unexpected legacy editor text buttons"
     tap("Add page","content-desc")
-    expect(f"Page {count+1} of {count+1}")
-    tap("Move page left","content-desc")
-    expect(f"Page {count} of {count+1}")
-    tap("Move page right","content-desc")
-    expect(f"Page {count+1} of {count+1}")
+    def active_preview(index):
+        for _ in range(5):
+            preview=active_editor_preview(nodes(),index)
+            if preview is not None:return preview
+            time.sleep(.4)
+        raise AssertionError("Wrong selected editor preview")
+    def preview_swipe(index,direction,hold=False):
+        node=active_preview(index)
+        x1,y1,x2,y2=map(int,re.findall(r"\d+",node.get("bounds","")))
+        x,y=(x1+x2)//2,(y1+y2)//2
+        dest=x+direction*min(180,(x2-x1)//3)
+        if hold:
+            run("shell",f"input motionevent DOWN {x} {y}; sleep 0.8; input motionevent MOVE {dest} {y}; input motionevent UP {dest} {y}")
+        else:
+            run("shell","input","swipe",str(x),str(y),str(dest),str(y),"300")
+        time.sleep(.6)
+    expect("Home Editor page indicators","content-desc")
+    active_preview(count+1)
+    preview_swipe(count+1,-1,hold=True);active_preview(count)
+    preview_swipe(count,1,hold=True);active_preview(count+1)
     tap("Delete page","content-desc");expect("Delete home screen?");tap("Delete")
     expect(f"Page {count} of {count}","content-desc")
     gesture("Home workspace");expect("Home Editor")
-    tap("Wallpapers");expect("GoreeCloud collection · 10 originals")
+    tap("Wallpapers");expect("GoreeCloud collection · 20 originals")
     expect("Blue Hour");tap("Blue Hour");expect("Apply to home screen")
     # Preview only: never change the user's wallpaper.
     tap("Choose another")

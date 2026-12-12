@@ -12,6 +12,8 @@ import struct
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from search_focus import focused_search_input
+from editor_preview import active_editor_preview
 
 PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
@@ -1011,7 +1013,10 @@ tap("New/Updated")
 def assert_search_has_no_ai_footer():
     nodes=tree()
     assert not any(n.get("text") in ("AI Support","Enable","Configure","Configure AI Support") for n in nodes),"AI configuration leaked into search results"
-    wait_for("Universal Search Settings","content-desc")
+    query_bounds=bounds(wait_for("Universal Search query","content-desc"))
+    for label in ("Universal Search Settings","Close Universal Search"):
+        action=bounds(wait_for(label,"content-desc"))
+        assert query_bounds[0]<=action[0]<action[2]<=query_bounds[2] and query_bounds[1]<=action[1]<action[3]<=query_bounds[3],"Search action outside query bar: "+label
 assert_search_has_no_ai_footer()
 touch("text","AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
@@ -1056,12 +1061,30 @@ settings_item("Clear server")
 tap("Back")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
-tap("Clear search","content-desc")
+def wait_search_input(expected=None,cleared=False):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        # Observe the actual editor, not the separate description wrapper.
+        nodes=tree()
+        if focused_search_input(nodes,expected=expected,cleared=cleared):return
+        time.sleep(.3)
+    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
+    raise AssertionError("Universal Search input not ready or query incomplete")
+
+def clear_universal_search():
+    tap("Clear search","content-desc")
+    # Wait for the visible Clear action to disappear and actual input focus.
+    # No additional tap, retry of text injection, or arbitrary delay.
+    wait_search_input(cleared=True)
+
+clear_universal_search()
 print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
 touch("text",shlex.quote("2+3*4"))
+wait_search_input(expected="2+3*4")
 wait_for("14")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","1%skm%sto%sm")
+wait_search_input(expected="1 km to m")
 wait_for("1000 m")
 wait_for("Instant result · Conversion")
 wait_for("Copy")
@@ -1073,8 +1096,9 @@ tap("Universal Search Settings","content-desc")
 settings_item("Unit conversions",key="content-desc")
 tap("Back")
 wait_for("1000 m")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","wifi")
+wait_search_input(expected="wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1084,6 +1108,16 @@ wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 print("PASS horizontal home transitions",flush=True)
+def selected_editor_preview(index=None):
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        nodes=tree()
+        preview=active_editor_preview(nodes,index)
+        if preview is not None:return preview
+        time.sleep(.35)
+    print("Editor preview diagnostic:",[(n.get("content-desc"),n.get("text"),n.get("selected"),n.get("enabled"),n.get("bounds")) for n in nodes if "Home preview" in n.get("content-desc","") or n.get("content-desc") in ("Delete page","Home Editor page indicators")],flush=True)
+    raise AssertionError(f"Active editor preview not identified: {index}")
+
 def open_editor():
     x,y=center(wait_for("Home workspace","content-desc"))
     touch("swipe",x,y,x,y,800)
@@ -1091,14 +1125,26 @@ def open_editor():
     plus=bounds(wait_for("Add page","content-desc"))
     footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
-    wait_for("Tap preview to open")
-    for action in ("Move page left","Move page right","Delete page"):wait_for(action,"content-desc")
+    dots=bounds(wait_for("Home Editor page indicators","content-desc"))
+    preview=bounds(selected_editor_preview())
+    trash=bounds(wait_for("Delete page","content-desc"))
+    assert preview[0]<=trash[0]<trash[2]<=preview[2] and preview[1]<=trash[1]<trash[3]<=preview[3],"Delete action must be inside preview"
+    assert dots[1]>=preview[3],"Indicators must be below preview"
+    assert not any(n.get("text") in ("Page 1 of 2","Tap preview to open") or n.get("content-desc") in ("Move page left","Move page right") for n in tree()),"Retired editor footer remains"
     assert max(b[1] for b in footer)-min(b[1] for b in footer)<=8,"Editor footer labels not aligned"
 def assert_clean_home():
     wait_for("Page 1 of 2","content-desc")
     assert not any(n.get("text") in ("Done","Folder","Delete empty","Editing recommendations switches to Manual") for n in tree()), "Legacy editing toolbar visible on normal home"
     assert not any(n.get("content-desc")=="Editing actions" for n in tree())
 open_editor()
+def editor_swipe(index,direction):
+    x1,y1,x2,y2=bounds(wait_for(f"Home preview {index}","content-desc"))
+    y=(y1+y2)//2
+    a,b=(x2-16,x1+16) if direction=="left" else (x1+16,x2-16)
+    touch("swipe",a,y,b,y,350)
+selected_editor_preview(1)
+editor_swipe(1,"left");selected_editor_preview(2)
+editor_swipe(2,"right");selected_editor_preview(1)
 tap("Home preview 1","content-desc")
 assert_clean_home()
 open_editor()
@@ -1176,7 +1222,9 @@ wait_for("Page 1 of 2","content-desc")
 swipe_workspace("up")
 title=wait_for("All profiles")
 assert not any(n.get("text")=="All apps" for n in tree()),"Retired drawer title remains"
-assert bounds(title)[1]<bounds(wait_for("Sort","content-desc"))[1],"Profiles must precede drawer actions"
+assert bounds(wait_for("Sort","content-desc"))[3]<=bounds(title)[1],"Profiles must follow drawer actions"
+drawer_fixture=next(n for n in tree() if n.get("content-desc")=="AAA Launcher QA" or n.get("text")=="AAA Launcher QA")
+assert bounds(title)[3]<=bounds(drawer_fixture)[1],"Profiles must precede app tiles"
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")
@@ -1493,11 +1541,13 @@ search_option("search_calculator_enabled","false")
 search_option("search_actions_enabled","false")
 tap("Back")
 wait_for("No matching results")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text",shlex.quote("2+3*4"))
+wait_search_input(expected="2+3*4")
 wait_for("No matching results")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","wifi")
+wait_search_input(expected="wifi")
 assert not any(n.get("text")=="Wi-Fi settings" for n in tree()),"Disabled device action appeared"
 tap("Universal Search Settings","content-desc")
 settings_item("Calculator",key="content-desc")
@@ -1518,9 +1568,9 @@ tap("Back")
 wait_for("Wi-Fi settings")
 assert_search_has_no_ai_footer()
 # The physical "acc" query previously clipped the second horizontal action.
-tap("Clear search","content-desc")
-tap("Universal Search query","content-desc")
+clear_universal_search()
 touch("text","acc")
+wait_search_input(expected="acc")
 tap("All results ▾")
 tap("Calculator & actions")
 first=bounds(wait_for("Notification access settings"))

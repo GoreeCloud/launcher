@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.14 (61) — physical UI feedback
+
+- Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists. Explicit Clear restores input focus after returning from search settings, using the dialog-local keyboard controller. Defer the focus request until after the disappearing Clear button is recomposed; retain runtime focus assertion. Hosted hierarchy confirmed actual EditText focus; correct acceptance selector to distinguish its unfocused description wrapper. Keep calculator assertion. Motion passed calculator/conversion, then observed truncated Wi-Fi input; synchronize each Universal Search Clear with actual blank focused editor and assert exact injected query before checking results, without retries. Hosted search and home transitions passed; editor acceptance now identifies the exclusive in-preview delete action by unique containment rather than assuming the Android accessibility selected flag is exported.
+- Home Editor uses swipe navigation and compact indicators; delete is inside the active preview with existing confirmation/widget guard. Long-press reorder and accessibility actions remain.
+- Drawer toolbar/search/categories precede profile chips, directly above results. Keep downward dismissal available from the relocated profile strip.
+- Append ten original deterministic local wallpapers, preserving all prior indices and explicit apply behavior.
+- Local compilation initially caught a shadowed accessibility selected property; explicitly qualify the semantics receiver without changing the selected app key. New development revision; exact runtime and physical acceptance required. No signing or publication implied.
+
 ## Unreleased — 0.20.11 (58) — qualification candidate
 
 - Integrate Build 57 interface and search refinements, operator-selected SearXNG origin and device-local consent, automatic Home startup and profile-refresh stability, and shortcut-menu viewport isolation.

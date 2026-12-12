@@ -25,7 +25,17 @@ internal object WallpaperCollection {
         Design("Ocean Current",listOf("#061f39","#125d83","#55c5c3","#0a3454"),2),
         Design("Copper Fold",listOf("#261917","#925647","#f0ad80","#562b28"),4),
         Design("Desert Moon",listOf("#1b2032","#765f7c","#efd1a3","#453546"),3),
-        Design("Quiet Horizon",listOf("#28394c","#6f919d","#f1c9a6","#31475a"),1)
+        Design("Quiet Horizon",listOf("#28394c","#6f919d","#f1c9a6","#31475a"),1),
+        Design("Obsidian Glass",listOf("#080c13","#273240","#8197ac","#111921"),5),
+        Design("Emerald Canopy",listOf("#08231b","#235b48","#b4c990","#10382b"),0),
+        Design("Solar Bloom",listOf("#2a1726","#a24950","#ffd293","#4a253b"),6),
+        Design("Lavender Drift",listOf("#201a3c","#63538a","#d9c2e9","#38294e"),2),
+        Design("Monochrome Atlas",listOf("#11151b","#46515b","#c7d1d6","#232a30"),7),
+        Design("Coral Coast",listOf("#172b40","#497c88","#ffc2a1","#234e60"),1),
+        Design("Celestial Eclipse",listOf("#090b20","#403e72","#e9c7a2","#1f1a40"),8),
+        Design("Jade Silk",listOf("#112d30","#267a72","#9fe3bd","#183e42"),4),
+        Design("Rain on Slate",listOf("#111c2b","#344c65","#a2c3d9","#203040"),9),
+        Design("Rosewood",listOf("#301a27","#864858","#e9a9a0","#522c40"),5)
     )
     fun render(index:Int,width:Int,height:Int):Bitmap {
         require(index in designs.indices && width in 1..1440 && height in 1..3200)
@@ -73,6 +83,44 @@ internal object WallpaperCollection {
                 c.drawCircle(500f,900f,350f,p)
                 p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.5f;p.color=withAlpha(colors[2],110)
                 c.withSave{rotate(-23f,500f,900f);drawOval(-90f,700f,1090f,1100f,p)};p.style=Paint.Style.FILL
+            }
+            5 -> { // faceted glass planes
+                for(i in 0..6){
+                    val x=-260f+i*230f
+                    val path=Path().apply{moveTo(x,-60f);lineTo(x+600f,360f);lineTo(x+120f,2260f);lineTo(x-420f,1740f);close()}
+                    p.shader=LinearGradient(x,300f,x+480f,1800f,colors[3],mix(colors[1],colors[2],.22f),Shader.TileMode.CLAMP)
+                    c.drawPath(path,p)
+                }
+            }
+            6 -> { // offset radial petals
+                for(i in 0..8){
+                    val radius=790f-i*68f
+                    p.shader=RadialGradient(720f,820f,radius,intArrayOf(withAlpha(colors[2],92),withAlpha(colors[1],70),withAlpha(colors[3],0)),null,Shader.TileMode.CLAMP)
+                    c.withSave{rotate(i*24f,720f,820f);drawOval(720f-radius,820f-radius*.58f,720f+radius,820f+radius*.58f,p)}
+                }
+            }
+            7 -> { // topographic contour curves
+                p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f
+                for(i in 0..24){
+                    val y=430f+i*75f
+                    p.color=withAlpha(colors[2],(40+i*3).coerceAtMost(110))
+                    val path=Path().apply{moveTo(-100f,y);cubicTo(230f,y-410f,550f,y+330f,1100f,y-130f)}
+                    c.drawPath(path,p)
+                }
+                p.style=Paint.Style.FILL
+            }
+            8 -> { // eclipse with luminous corona
+                p.shader=RadialGradient(510f,850f,520f,intArrayOf(colors[2],colors[1],withAlpha(colors[0],0)),floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
+                c.drawCircle(510f,850f,520f,p)
+                p.shader=null;p.color=colors[0];c.drawCircle(500f,850f,320f,p)
+            }
+            9 -> { // fine diagonal rainfall over soft gradients
+                p.shader=null;val r=Random(713+index)
+                repeat(240){
+                    val x=r.nextFloat()*1100f;val y=r.nextFloat()*2200f;val length=22f+r.nextFloat()*145f
+                    p.color=withAlpha(colors[2],22+r.nextInt(52));p.strokeWidth=1f+r.nextFloat()*2f
+                    c.drawLine(x,y,x- length*.28f,y+length,p)
+                }
             }
             else -> { // polished diagonal layered folds
                 for(i in 0..6){
