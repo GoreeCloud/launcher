@@ -140,6 +140,8 @@ def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
     tap("Get started")
     wait_for("Design your home")
+    for mode in ("Search Only Mode","Apps Only Mode","Standard Mode"):
+        settings_item("Layout mode: "+mode,key="content-desc")
     for capacity in (4,5,6):
         settings_item("Dock apps per page: "+str(capacity),key="content-desc")
     tap("Continue")
@@ -266,7 +268,19 @@ def exercise_profiles(required=False):
                     raise AssertionError("Expected mixed profile rank "+first+" before "+second)
                 def select_home_rank(label):
                     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc");wait_for("Launcher Settings")
-                    settings_item("Home app selection");tap(label);tap("Save")
+                    # Use the actual settings search to avoid relying on scroll position
+                    # in the expanded settings list. Require the dialog before choosing.
+                    tap("Search settings")
+                    touch("text","Home%sapp%sselection")
+                    wait_for("1 matching setting")
+                    tap("Home app selection")
+                    wait_for("Choose home apps")
+                    tap(label);tap("Save")
+                    wait_for("Launcher Settings")
+                    # Read back the selection before returning to the actual ranked Home.
+                    expected={"Most used":"frequent","Recently used":"recent","Manual shortcuts":"manual"}[label]
+                    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+                    assert next((n.text for n in root if n.get("name")=="home_mode"),None)==expected,"Home rank selection not persisted"
                     tap("Back from settings","content-desc");wait_for("All profiles");leave_drawer()
                 reopen_home()
                 swipe_workspace("up");wait_for("All profiles");tap("All profiles")
@@ -519,6 +533,48 @@ def exercise_local_file_search():
     finally:
         for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
         run("shell","rmdir",root+"/nested",root)
+
+def exercise_launcher_layout_modes():
+    def stored_layout():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.text or n.get("value") or "" for n in root
+                if n.get("name") in ("home","dock","page_count","home_page_1","home_slots_0","home_slots_1")
+                or n.get("name","").startswith(("widget_","members_folder:","name_folder:","home_default_"))}
+    def choose(label):
+        wait_for("Launcher layout mode")
+        tap("Layout mode: "+label,"content-desc");tap("Save")
+    before=stored_layout()
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Launcher layout mode");choose("Search Only Mode")
+    wait_for("Search Only Home","content-desc")
+    nodes=tree()
+    assert not any(n.get("content-desc") in ("Home workspace","Dock workspace","Default folder GoreeCloud","Default folder Productivity","At a glance","AAA Launcher QA") for n in nodes)
+    tap("Search your device");wait_for("Universal Search query","content-desc")
+    assert not any("AAA Launcher QA" in (n.get("content-desc") or "") for n in tree()),"Idle search exposed app suggestions"
+    touch("text","AAA%sLauncher%sQA")
+    wait_for("AAA Launcher QA, Standard profile","content-desc")
+    tap("Close Universal Search","content-desc")
+    tap("Home Editor","content-desc")
+    tap("Launcher layout mode · Search Only Mode");choose("Apps Only Mode")
+    wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
+    assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
+    nodes=tree()
+    indicator=next((re.fullmatch(r"Page 1 of ([1-9][0-9]*)",n.get("text") or "") for n in nodes if re.fullmatch(r"Page 1 of ([1-9][0-9]*)",n.get("text") or "")),None)
+    assert indicator,"Apps Only pagination unavailable"
+    page_count=int(indicator.group(1))
+    if page_count>1:
+        tap("Next");wait_for(f"Page 2 of {page_count}")
+        tap("Launcher Settings","content-desc");wait_for("Launcher Settings")
+        tap("Back from settings","content-desc");wait_for(f"Page 2 of {page_count}")
+        tap("Previous");wait_for(f"Page 1 of {page_count}")
+    assert stored_layout()==before,"Alternative presentation rewrote saved layout"
+    run("shell","am","force-stop",PKG)
+    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    wait_for("Apps Only Home","content-desc")
+    tap("Launcher Settings","content-desc");settings_item("Launcher layout mode");choose("Standard Mode")
+    wait_for("Page 1 of 2","content-desc")
+    assert stored_layout()==before,"Mode switch rewrote Standard workspace"
+    print("PASS mode selectors, search-only idle privacy, apps-only pages, restart and Standard layout restoration",flush=True)
 
 def exercise_default_home_items():
     # Test the actual default Home before the independent legacy interaction fixture.
@@ -866,6 +922,7 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     wait_for("Page 1 of 2","content-desc")
+    exercise_launcher_layout_modes()
     exercise_default_home_items()
     exercise_local_file_search()
     exercise_interactions()
