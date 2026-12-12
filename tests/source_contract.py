@@ -102,7 +102,7 @@ class ManifestTests(unittest.TestCase):
         drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
         self.assertLess(drawer.index('GlyphButton("Sort"'),drawer.index('Text("All profiles")'))
         self.assertLess(drawer.index("categories.forEach"),drawer.index('Text("All profiles")'))
-        self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
+        self.assertIn("FlowRow(Modifier.fillMaxWidth().then(dismissSwipe).padding(bottom=4.dp)",drawer)
 
     def test_universal_search_local_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
