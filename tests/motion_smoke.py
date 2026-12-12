@@ -698,12 +698,35 @@ def exercise_interactions():
     reopen();wait_for("Page 1 of 2","content-desc")
     wait_for(alias,"content-desc")
     def ranked_home_tiles():
-        l,t,r,b=bounds(wait_for("Home workspace","content-desc"))
-        return {n.get("content-desc") for n in tree() if n.get("content-desc") and n.get("long-clickable")=="true"
-                and (lambda box: box[0]>=l and box[1]>=t and box[2]<=r and box[3]<=b)(bounds(n))}
+        # Home workspace semantics intentionally cover only the blank gesture region;
+        # app tiles are siblings below it. The page indicator separates Home from dock.
+        nodes=tree()
+        blank=next(n for n in nodes if n.get("content-desc")=="Home workspace")
+        indicator=next(n for n in nodes if n.get("content-desc")=="Page 1 of 2")
+        l,t,r,_=bounds(blank)
+        boundary=bounds(indicator)[1]
+        return {n.get("content-desc") for n in nodes if n.get("content-desc") and n.get("long-clickable")=="true"
+                and (lambda box: box[0]>=l and box[1]>=t and box[2]<=r and box[3]<=boundary)(bounds(n))}
+    def eligible_personal_keys(state):
+        # Independent Android shell catalog on the fresh, personal-only disposable emulator.
+        # Normalize abbreviated components to the launcher's flattened full keys.
+        catalog=run("shell","cmd","package","query-activities","--components","--user","0",
+                    "-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER")
+        keys=set()
+        for line in catalog.splitlines():
+            line=line.strip()
+            if not re.fullmatch(r"[A-Za-z0-9_.$]+/[A-Za-z0-9_.$]+",line):continue
+            pkg,component=line.split("/",1)
+            if pkg==PKG:continue
+            keys.add(pkg+"/"+(pkg+component if component.startswith(".") else component))
+        assert keys,"No Android launcher activities returned for independent expected capacity"
+        excluded=set(state.get("dock","").splitlines()+state.get("hidden","").splitlines())
+        return keys-excluded
     before=prefs()
     previous_tiles=ranked_home_tiles()
-    assert alias in previous_tiles and len(previous_tiles)>=2,"Missing ranked baseline"
+    capacity=2*int(before.get("columns") or "5")
+    prior_eligible=eligible_personal_keys(before)
+    assert alias in previous_tiles and len(previous_tiles)==min(capacity,len(prior_eligible)),"Missing ranked baseline"
     assert any(k.startswith(qa+"/") for k in before.get("dock","").splitlines())
     assert any(k.startswith(qa+"/") for k in before.get("home_page_1","").splitlines())
     assert any(k.startswith(qa+"/") for k in before.get("local_launch_history","").splitlines())
@@ -718,12 +741,23 @@ def exercise_interactions():
     else:raise AssertionError("Uninstalled app references remained in saved layout or history")
     assert after.get("home_mode")==before.get("home_mode")=="frequent","Uninstall reset automatic Home ranking"
     assert after.get("dock","").splitlines()==[k for k in before.get("dock","").splitlines() if not k.startswith(qa+"/")],"Uninstall removed unrelated dock pins"
+    remaining=eligible_personal_keys(after)
+    assert remaining=={k for k in prior_eligible if not k.startswith(qa+"/")},"Unexpected independent catalog change"
+    expected_count=min(capacity,len(remaining))
+    # Even on a small catalog, every eligible remaining slot must be filled.
+    # Where a surplus exists, verify that an actual previously unseen tile is promoted.
+    assert expected_count>0,"No surviving recommendation fixture"
+    removed_labels={alias,"ZZZ Folder C QA",fixture}
+    surviving_visible=previous_tiles-removed_labels
     deadline=time.monotonic()+25
     while time.monotonic()<deadline:
         visible=ranked_home_tiles()
-        if alias not in visible and len(visible)==len(previous_tiles) and visible-previous_tiles:break
+        if not visible&removed_labels and len(visible)==expected_count and surviving_visible<=visible:
+            if expected_count>len(surviving_visible):
+                assert visible-previous_tiles,"No next-ranked app promoted despite eligible surplus"
+            break
         time.sleep(.4)
-    else:raise AssertionError("Ranked Home failed to fill vacated recommendation")
+    else:raise AssertionError(f"Ranked Home did not fill eligible slots: expected {expected_count}, observed {visible}")
     swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
     assert not any(n.get("text")=="Unavailable" or n.get("content-desc")==fixture for n in tree()),"Uninstall left a rendered home remnant"
     swipe_workspace("right");wait_for("Page 1 of 2","content-desc")

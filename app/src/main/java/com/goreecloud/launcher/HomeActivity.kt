@@ -1161,9 +1161,9 @@ class HomeActivity : ComponentActivity() {
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
-            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){
+            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision,editing){
                 val available=apps.map{it.key}.toSet()
-                (0 until count).map{RemovedApps.visibleCells(pageCells(it),hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed),available)}
+                (0 until count).map{RemovedApps.visibleCells(pageCells(it),!editing&&hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed),available)}
             }
             val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
             val showCategories=prefs.getBoolean("drawer_categories",false)
@@ -2791,7 +2791,7 @@ class HomeActivity : ComponentActivity() {
         val name=prefs.getString("name_$id","Folder").orEmpty()
         Column(modifier.height(tileHeight).fillMaxWidth().then(if(editing)Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)).semantics{contentDescription="Folder $name"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(getColor(R.color.gc_dark_surface))),contentAlignment=Alignment.Center) {Column(Modifier.padding(5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    val members=list("members_$id").take(4).mapNotNull{app(it)}
+                    val members=list("members_$id").asSequence().mapNotNull{app(it)}.take(4).toList()
                     for(row in members.chunked(2))Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){
                         row.forEach{a->val icon=remember(a.icon){runCatching{a.icon.toBitmap(40,40).asImageBitmap()}.getOrNull()};if(icon!=null)Image(icon,null,Modifier.size(17.dp))}
                     }

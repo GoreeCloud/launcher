@@ -243,7 +243,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("drawerSort,localUsageRecords()",activity)
         self.assertIn("val now=System.currentTimeMillis()",launch)
         self.assertIn("val saved=editor.commit();revision++",launch)
-        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision)",activity)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision,editing)",activity)
         self.assertIn("val cells=workspaceCells[index]",activity)
         self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
         self.assertIn("DrawerOrganization.effectiveSort",activity)
