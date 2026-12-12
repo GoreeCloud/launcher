@@ -474,8 +474,32 @@ def exercise_local_file_search():
                 picker_tap(("Documents",))
             folder=picker_node((name,),timeout=25)
         touch("tap",*center(folder))
-        picker_tap(("Use this folder",))
-        picker_tap(("Allow",))
+        # The observed API36 picker occasionally leaves the original button
+        # visible after a tap. Retry only on the verified synthetic folder,
+        # never on a different root or after the confirmation dialog appears.
+        deadline=time.monotonic()+35
+        attempts=0
+        next_attempt=0.0
+        while time.monotonic()<deadline:
+            try:
+                nodes=picker_nodes()
+            except (subprocess.SubprocessError,ET.ParseError):
+                time.sleep(.4);continue
+            allow=next((n for n in nodes if (n.get("text") or "").casefold()=="allow" and n.get("enabled")=="true"),None)
+            if allow is not None:
+                assert attempts>0,"Unexpected permission dialog before explicit folder selection"
+                touch("tap",*center(allow))
+                return
+            breadcrumbs=[n.get("text") for n in nodes if (n.get("resource-id") or "").endswith(":id/breadcrumb_text")]
+            selected=bool(breadcrumbs and breadcrumbs[-1]==name) or any(n.get("text")=="Files in "+name for n in nodes)
+            button=next((n for n in nodes if (n.get("text") or "").casefold()=="use this folder" and n.get("enabled")=="true"),None)
+            if selected and button is not None and attempts<2 and time.monotonic()>=next_attempt:
+                touch("tap",*center(button));attempts+=1
+                next_attempt=time.monotonic()+5
+                print("Disposable exact-folder confirmation attempt "+str(attempts),flush=True)
+            time.sleep(.4)
+        print("Disposable picker controls:",[(n.get("text"),n.get("content-desc"),n.get("resource-id")) for n in picker_nodes() if n.get("text") or n.get("content-desc")][:60],flush=True)
+        raise AssertionError("Explicit synthetic folder confirmation did not reach Allow")
     run("shell","mkdir","-p",root+"/nested")
     try:
         for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):
@@ -899,7 +923,23 @@ try:
     started=run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
     print("Initial activity start:",started.strip()[:1000],flush=True)
     assert re.search(r"(?m)^Status:\s*ok\s*$",started),"Initial activity launch failed"
-    wait_for("Setup Wizard",timeout=60)
+    try:
+        wait_for("Setup Wizard",timeout=60)
+    except AssertionError:
+        # Only the confirmed disposable emulator may recover this exact
+        # stock-Home obstruction. Never suppress a GoreeCloud ANR or crash.
+        focus=run("shell","dumpsys","window","windows")
+        stock_anr=any(re.search(r"mCurrentFocus=Window\{[^\n]*Application Not Responding: com\.android\.launcher3\}",line)
+                      for line in focus.splitlines())
+        if not stock_anr or not original.startswith("com.android.launcher3/") or home()!=original:
+            raise
+        print("Disposable startup obstruction: stock Launcher3 ANR; one recovery attempt",flush=True)
+        run("shell","am","force-stop","--user","0","com.android.launcher3")
+        assert home()==original,"Stock Home identity changed during recovery"
+        restarted=run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        print("Recovery activity start:",restarted.strip()[:1000],flush=True)
+        assert re.search(r"(?m)^Status:\s*ok\s*$",restarted),"Recovery activity launch failed"
+        wait_for("Setup Wizard",timeout=60)
 except (AssertionError,subprocess.SubprocessError,ET.ParseError):
     # This script rejects non-emulators before any access. Logs are from the
     # synthetic CI fixture, bounded and emitted only on startup failure.
