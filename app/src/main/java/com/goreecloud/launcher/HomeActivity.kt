@@ -551,6 +551,12 @@ class HomeActivity : ComponentActivity() {
     private fun homeMode()=prefs.getString("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
+    private fun companionMembers(folder:String):List<String> =
+        HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
+    private fun setHomeCompanion(key:String,visible:Boolean){
+        if(key !in HomeCompanions.titles||!allowLayoutEdit())return
+        if(prefs.edit().putBoolean(key,visible).commit())revision++ else toast("Could not save Home preference")
+    }
     private fun rankedHome(columns:Int):List<String>{
         val excluded=(list("dock")+list("hidden")).toSet()
         val profileEntries=currentRelated()?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}
@@ -1138,6 +1144,7 @@ class HomeActivity : ComponentActivity() {
                 cancelIconDrag()
             }
 
+            var companionTarget by remember { mutableStateOf(HomeCompanions.GC) }
             var widgetTarget by remember { mutableStateOf<WidgetTarget?>(null) }
             var widgetReturn by remember { mutableStateOf("") }
             fun widgetOptions(page:Int,slot:Int,id:Int){
@@ -1369,6 +1376,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
                             SettingGroup("Home screen",listOf(
                                 item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
+                                item("Default Home items","GoreeCloud, Productivity and At a glance"){dialog="homeCompanions"},
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
@@ -1663,13 +1671,27 @@ class HomeActivity : ComponentActivity() {
                                 val topSlot=if(widgetBottom)1 else 0
                                 val bottomSlot=1-topSlot
                                 val widgetHeights=(0 until WidgetSlots.CAPACITY).filter{widgetId(index,it)>=0}.map{prefs.getInt(WidgetSlots.heightKey(index,it),120).coerceIn(80,240)}
-                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size,iconSize,labels,LocalDensity.current.fontScale,widgetHeights)
+                                val companions=if(index==0)HomeCompanions.folders(prefs.all)else emptyList()
+                                val glance=index==0&&HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)
+                                val fontScale=LocalDensity.current.fontScale.coerceIn(.8f,3f)
+                                val glanceHeight=HomeCompanions.glanceHeight(fontScale)
+                                val companionHeight=HomeCompanions.folderHeight(fontScale)
+                                val extra=HomeCompanions.height(glance,companions.isNotEmpty(),fontScale)
+                                val allRows=cells.chunked(columns)
+                                val leading=allRows.indexOfFirst{line->line.any{it!=null}}.let{if(it<0)allRows.size else it}
+                                val baseline=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size,iconSize,labels,fontScale,widgetHeights)
+                                val reservedRows=HomeLayout.companionRows(leading,extra,baseline.rowHeight,editing)
+                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size-reservedRows*columns,iconSize,labels,fontScale,widgetHeights,extra)
                                 val tileHeight=plan.rowHeight.dp
+                                SideEffect{
+                                    if(index==page)for(slot in 0 until reservedRows*columns)dropBounds.remove("slot:page:$index:$slot")
+                                }
                                 val workspaceScroll=rememberScrollState()
                                 Column(Modifier.fillMaxSize().then(if(plan.scroll)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
+                                    if(glance)Box(Modifier.fillMaxWidth().height(glanceHeight.dp),contentAlignment=Alignment.TopStart){
+                                        HomeGlance(glanceHeight){companionTarget=HomeCompanions.GLANCE;dialog="companionOptions"}
+                                    }
                                     if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev){id->widgetOptions(index,topSlot,id)}
-                                    val allRows=cells.chunked(columns)
-                                    val leading=allRows.indexOfFirst{line->line.any{it!=null}}.let{if(it<0)allRows.size else it}
                                     val drawRow:@Composable (Int,List<String?>)->Unit={row,line->
                                             Row(Modifier.fillMaxWidth()){
                                                 line.forEachIndexed{col,k->
@@ -1706,7 +1728,17 @@ class HomeActivity : ComponentActivity() {
                                             CustomAccessibilityAction("Open app drawer"){finishEditing();drawer=true;true},
                                             CustomAccessibilityAction("Edit home screen"){openEditor();true})}){
                                         Spacer(Modifier.fillMaxWidth().height(plan.blankHeight.dp).pointerInput(editing,double){detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)})})
-                                        for(row in 0 until leading)drawRow(row,allRows[row])
+                                        for(row in reservedRows until leading)drawRow(row,allRows[row])
+                                    }
+                                    if(companions.isNotEmpty())Row(Modifier.fillMaxWidth().height(companionHeight.dp),horizontalArrangement=Arrangement.Start){
+                                        companions.forEach{folder->
+                                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                                                CompanionFolderTile(folder,companionMembers(folder),companionHeight,
+                                                    {companionTarget=folder;dialog="companionFolder"},
+                                                    {companionTarget=folder;dialog="companionOptions"})
+                                            }
+                                        }
+                                        repeat((columns-companions.size).coerceAtLeast(0)){Spacer(Modifier.weight(1f))}
                                     }
                                     for(row in leading until allRows.size)drawRow(row,allRows[row])
                                     if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev){id->widgetOptions(index,bottomSlot,id)}
@@ -1835,6 +1867,23 @@ class HomeActivity : ComponentActivity() {
                             if(saved){cancelCapturedDrag();editing=false;overview=false;revision++;dialog="settings"}else toast("Could not save layout lock; retry")
                         }
                     }){Text(if(layoutLocked)"Unlock" else "Lock")}},dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
+                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.map{(key,title)->
+                    (title+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
+                        setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
+                    }})
+                "companionOptions" -> Menu(HomeCompanions.titles.getValue(companionTarget),{dialog=""},
+                    if(layoutLocked)emptyList() else listOf("Remove from Home" to {setHomeCompanion(companionTarget,false);dialog=""}))
+                "companionFolder" -> {
+                    val members=companionMembers(companionTarget)
+                    AlertDialog(onDismissRequest={dialog=""},title={Text(HomeCompanions.titles.getValue(companionTarget))},text={
+                        if(members.isEmpty())Text("No matching installed apps")
+                        else LazyVerticalGrid(GridCells.Adaptive(88.dp),Modifier.fillMaxWidth().heightIn(max=360.dp)){
+                            items(members,key={it}){key->app(key)?.let{a->AppTile(a,iconSize,true,scheme.onSurface,
+                                {dialog="";launchApp(key)},{},iconShape=shape,tileHeight=88.dp)}}
+                        }
+                    },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}},
+                    dismissButton={if(!layoutLocked)TextButton(onClick={setHomeCompanion(companionTarget,false);dialog=""}){Text("Remove from Home")}})
+                }
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},(0 until count).map{index->
                     ("${index+1}. ${pageName(index)}"+if(index==defaultHomePage)" · Default" else "") to {selectedPage=index;dialog="pageOptions"}})
                 "pageOptions" -> Menu("Home page ${selectedPage+1}",{dialog="pageSettings"},if(selectedPage !in 0 until count)emptyList() else listOf(
@@ -2784,6 +2833,28 @@ class HomeActivity : ComponentActivity() {
                     style=LocalTextStyle.current.copy(shadow=if(stableHome)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
             }
+        }
+    }
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun CompanionFolderTile(folder:String,members:List<String>,height:Int,open:()->Unit,options:()->Unit){
+        val name=HomeCompanions.titles.getValue(folder)
+        Column(Modifier.fillMaxWidth().height(height.dp).combinedClickable(onClick=open,onLongClick=options)
+            .semantics{contentDescription="Default folder $name";stateDescription="${members.size} apps"},
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            Surface(shape=MaterialTheme.shapes.medium,color=Color(0xD914222C),modifier=Modifier.size(48.dp)){
+                Box(contentAlignment=Alignment.Center){
+                    val previews=members.asSequence().mapNotNull(::app).take(4).toList()
+                    if(previews.isEmpty())Text("▦",color=Color.White,fontSize=24.sp)
+                    else Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        previews.chunked(2).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                            row.forEach{a->val icon=remember(a.icon){runCatching{a.icon.toBitmap(40,40).asImageBitmap()}.getOrNull()}
+                                if(icon!=null)Image(icon,null,Modifier.size(17.dp))}
+                        }}
+                    }
+                }
+            }
+            Text(name,color=Color.White,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+                textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
         }
     }
     @OptIn(ExperimentalFoundationApi::class)

@@ -520,6 +520,48 @@ def exercise_local_file_search():
         for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
         run("shell","rmdir",root+"/nested",root)
 
+def exercise_default_home_items():
+    # Test the actual default Home before the independent legacy interaction fixture.
+    labels=("Default folder GoreeCloud","Default folder Productivity","At a glance")
+    def assert_defaults():
+        boxes=[bounds(wait_for(label,"content-desc")) for label in labels]
+        assert boxes[2][3]<=min(boxes[0][1],boxes[1][1]),"Glance must precede both folders"
+        assert boxes[0][0]<boxes[1][0] and abs(boxes[0][1]-boxes[1][1])<=4,"Default folder order or alignment incorrect"
+    def mode(label):
+        swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+        wait_for("Launcher Settings");settings_item("Home app selection");tap(label);tap("Save")
+        tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+        wait_for("Page 1 of 2","content-desc")
+    assert_defaults()
+    tap(labels[0],"content-desc")
+    wait_for("GoreeCloud")
+    wait_for("AAA Launcher QA","content-desc")
+    tap("Close")
+    tap(labels[1],"content-desc");wait_for("Productivity");tap("Close")
+    for ranking in ("Most used","Recently used"):
+        mode(ranking);assert_defaults()
+        nodes=tree()
+        boundary=bounds(wait_for("Page 1 of 2","content-desc"))[1]
+        bottom=max(bounds(wait_for(label,"content-desc"))[3] for label in labels[:2])
+        candidates=[bounds(n) for n in nodes if n.get("long-clickable")=="true" and n.get("content-desc")
+                    and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
+        assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
+    mode("Manual shortcuts")
+    # Explicitly dismiss the defaults, then independently verify persisted removal after restart.
+    for label in labels:
+        x,y=center(wait_for(label,"content-desc"));touch("swipe",x,y,x,y,850)
+        tap("Remove from Home")
+        assert not any(n.get("content-desc")==label for n in tree()),"Removed default remains visible"
+    run("shell","am","force-stop",PKG)
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc")
+    assert not any(n.get("content-desc") in labels for n in tree()),"Removed defaults reappeared after restart"
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    prefs={n.get("name"):n.get("value") for n in root}
+    for key in ("home_default_goreecloud","home_default_productivity","home_default_glance"):
+        assert prefs.get(key)=="false","Default removal was not persisted"
+    print("PASS default folders, glance, ranked ordering and persistent independent removal",flush=True)
+
 def exercise_interactions():
     fixture="AAA Launcher QA"
     def open_settings_local():
@@ -798,6 +840,7 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     wait_for("Page 1 of 2","content-desc")
+    exercise_default_home_items()
     exercise_local_file_search()
     exercise_interactions()
     print("PASS focused interaction acceptance",flush=True)
