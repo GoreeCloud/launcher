@@ -36,40 +36,36 @@ internal fun UniversalSearchSettingsPage(
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     webOrigin:String,onWebOrigin:(String)->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
+    conversions:Boolean,onConversions:(Boolean)->Unit,compactApps:Boolean,onCompactApps:(Boolean)->Unit,autoKeyboard:Boolean,onAutoKeyboard:(Boolean)->Unit,
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
 ){
     val scheme=MaterialTheme.colorScheme
     SearchSettingsScaffold("Universal Search Settings",onBack){
         SearchSettingsGroup("Search options"){
             SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
-            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
             if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp).heightIn(min=48.dp)){Text("Allow contacts access")}
-            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
-            HorizontalDivider(color=scheme.outlineVariant)
             var serverDraft by remember(webOrigin){mutableStateOf(webOrigin)}
             SearchSettingToggle("Web search",if(webOrigin.isBlank())"Configure your own HTTPS SearXNG server first" else "Explicit browser search only",web){enabled->if(!enabled||webOrigin.isNotBlank())onWeb(enabled)}
             OutlinedTextField(serverDraft,{serverDraft=it.take(253)},Modifier.fillMaxWidth().padding(horizontal=14.dp),
-                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,
+                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,shape=MaterialTheme.shapes.large,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
             Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",Modifier.padding(horizontal=14.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
             FlowRow(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedButton(onClick={onWebOrigin(serverDraft)},enabled=WebSearchEngine.origin(serverDraft)!=null&&WebSearchEngine.origin(serverDraft)!=webOrigin){Text("Save server")}
                 if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
             }
-            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
-            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Unit conversions","Offline length, mass, time, temperature, volume and storage",conversions,onConversions)
             SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
         }
         SearchSettingsGroup("Appearance and results"){
             SearchSettingChoice("Result order",SearchOrder.labels,resultOrder,onResultOrder)
-            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingChoice("Presentation",SearchPresentation.modes,mode,onMode)
-            HorizontalDivider(color=scheme.outlineVariant)
+            SearchSettingToggle("Limit apps to one row","Expand typed results when needed",compactApps,onCompactApps)
+            SearchSettingToggle("Open keyboard automatically","Focus the query when Universal Search opens",autoKeyboard,onAutoKeyboard)
             SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
-            HorizontalDivider(color=scheme.outlineVariant)
             SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }
         SearchSettingsGroup("Suggestions and privacy"){
@@ -97,9 +93,8 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
                 TextButton(onClick=onBack){Text("Back")}
-                Text(title,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                Text(title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
             }
-            HorizontalDivider(color=scheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
                 Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
             }
@@ -110,7 +105,9 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
 private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
     Column(Modifier.fillMaxWidth()){
         SettingsSectionHeading(title)
-        Column(content=content)
+        Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow){
+            Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
+        }
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -183,11 +180,13 @@ private fun SearchSettingChoice(title:String,options:Map<String,String>,selected
 
 @Composable
 private fun SearchSettingToggle(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit){
+    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer){
     Row(Modifier.fillMaxWidth().heightIn(min=56.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp)){
             Text(title,style=MaterialTheme.typography.titleSmall)
-            Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked=checked,onCheckedChange=null)
+    }
     }
 }

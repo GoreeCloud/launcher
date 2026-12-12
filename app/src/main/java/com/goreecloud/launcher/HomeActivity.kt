@@ -394,7 +394,21 @@ class HomeActivity : ComponentActivity() {
     private val profileCallback=object:android.content.pm.LauncherApps.Callback(){
         private fun changed(user:android.os.UserHandle){if(user!=android.os.Process.myUserHandle())profileRevision++}
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle)=changed(user)
-        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle)=changed(user)
+        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){
+            if(user==android.os.Process.myUserHandle()){
+                loadApps()
+            }else{
+                // A related profile can be temporarily inaccessible, or still expose an archived app.
+                // Reconcile only while Android confirms the profile is available and no launcher entry remains.
+                val serial=runCatching{
+                    val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
+                    if(!profileAvailable(launcher,user)||launcher.getActivityList(packageName,user).isNotEmpty())null
+                    else getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(user)
+                }.getOrNull()
+                if(serial!=null&&serial>=0)reconcileRemovedPackage(packageName,serial)
+                changed(user)
+            }
+        }
         override fun onPackageChanged(packageName:String,user:android.os.UserHandle)=changed(user)
         override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
@@ -403,7 +417,13 @@ class HomeActivity : ComponentActivity() {
         override fun onReceive(context:Context,intent:Intent){profileRevision++}
     }
     private val changes = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { loadApps() }
+        override fun onReceive(context: Context, intent: Intent) {
+            if(intent.action==Intent.ACTION_PACKAGE_REMOVED&&RemovedApps.confirmed(intent.getBooleanExtra(Intent.EXTRA_REPLACING,false),
+                Build.VERSION.SDK_INT>=35&&intent.getBooleanExtra(Intent.EXTRA_ARCHIVAL,false))){
+                intent.data?.schemeSpecificPart?.let{reconcileRemovedPackage(it,null)}
+            }
+            loadApps()
+        }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -458,6 +478,14 @@ class HomeActivity : ComponentActivity() {
         unregisterReceiver(profileChanges);unregisterReceiver(changes);super.onDestroy()
     }
     override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
+    private fun reconcileRemovedPackage(packageName:String,serial:Long?){
+        // System package-removal callback, independent of the user-facing edit lock.
+        // Never infer an uninstall from a failed or incomplete catalog query.
+        val updates=RemovedApps.changes(prefs.all,packageName,serial)
+        if(updates.isNotEmpty())prefs.edit{updates.forEach{(key,value)->putString(key,value)}}
+        if(serial==null)apps=apps.filterNot{RemovedApps.matches(it.key,packageName,null)}
+        revision++
+    }
     private fun loadApps() {
         appLoad?.cancel()
         val snapshot=prefs.all
@@ -523,6 +551,14 @@ class HomeActivity : ComponentActivity() {
     private fun homeMode()=prefs.getString("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
+    private fun orderedFolderMembers(members:List<String>):List<String> =
+        FolderPreferences.visible(members,apps.associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
+    private fun companionMembers(folder:String):List<String> =
+        HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
+    private fun setHomeCompanion(key:String,visible:Boolean){
+        if(key !in HomeCompanions.titles||!allowLayoutEdit())return
+        if(prefs.edit().putBoolean(key,visible).commit())revision++ else toast("Could not save Home preference")
+    }
     private fun rankedHome(columns:Int):List<String>{
         val excluded=(list("dock")+list("hidden")).toSet()
         val profileEntries=currentRelated()?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}
@@ -536,7 +572,8 @@ class HomeActivity : ComponentActivity() {
         if(page!=0||homeMode()=="manual")return manual
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
-        val pinned=manual.filter{it.startsWith("folder:")||ProfileHomePins.valid(it)}
+        val visibleProfiles=SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
+        val pinned=manual.filter{it.startsWith("folder:")||(ProfileHomePins.valid(it)&&it in visibleProfiles)}
         if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned
         return (rankedHome(columns)+pinned).distinct().take(Workspace.MAX_TILES)
     }
@@ -961,11 +998,12 @@ class HomeActivity : ComponentActivity() {
             dynamicWallpaperColors=false,reduceMotion=reducedMotion) {
           val scheme=MaterialTheme.colorScheme
           CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+            val layoutMode=LauncherLayoutMode.from(prefs.all)
             val count=pages()
             val layoutLocked=layoutLocked()
             val defaultHomePage=HomePageSettings.defaultIndex(prefs.getInt(HomePageSettings.DEFAULT_KEY,0),count)
             val pager=rememberPagerState(initialPage=defaultHomePage) { count }
-            val needsRelated=drawer||homeMode()!="manual"||(0 until count).any{index->list(Workspace.pageKey(index)).any(ProfileHomePins::valid)}
+            val needsRelated=layoutMode==LauncherLayoutMode.APPS||drawer||homeMode()!="manual"||(0 until count).any{index->list(Workspace.pageKey(index)).any(ProfileHomePins::valid)}
             LaunchedEffect(profileRevision,needsRelated){
                 val generation=profileRevision
                 val snapshot=if(needsRelated)withContext(Dispatchers.IO){relatedApps()} else null
@@ -975,6 +1013,8 @@ class HomeActivity : ComponentActivity() {
             val workApps=related?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}.associateBy{it.entry.key}
             fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null))
             var requestedPage by remember { mutableStateOf<Int?>(null) }
+            // Retain the Apps Only page while settings or the editor replaces its composition.
+            var appsOnlyPage by remember { mutableIntStateOf(0) }
             LaunchedEffect(count,requestedPage) {
                 val target=requestedPage ?: return@LaunchedEffect
                 if(target in 0 until count) {
@@ -994,6 +1034,7 @@ class HomeActivity : ComponentActivity() {
             var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
             var tipsOpen by rememberSaveable { mutableStateOf(false) }
             var draftMode by remember { mutableStateOf(homeMode()) }
+            var draftLayoutMode by remember { mutableStateOf(layoutMode) }
             val personalBadges=prefs.getBoolean("search_standard_badges",false)
             var temporarySearch by remember { mutableStateOf(false) }
             var dialog by remember { mutableStateOf("") }
@@ -1109,6 +1150,7 @@ class HomeActivity : ComponentActivity() {
                 cancelIconDrag()
             }
 
+            var companionTarget by remember { mutableStateOf(HomeCompanions.GC) }
             var widgetTarget by remember { mutableStateOf<WidgetTarget?>(null) }
             var widgetReturn by remember { mutableStateOf("") }
             fun widgetOptions(page:Int,slot:Int,id:Int){
@@ -1132,7 +1174,10 @@ class HomeActivity : ComponentActivity() {
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
-            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){(0 until count).map(::pageCells)}
+            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision,editing){
+                val available=apps.map{it.key}.toSet()
+                (0 until count).map{RemovedApps.visibleCells(pageCells(it),!editing&&hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed),available)}
+            }
             val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=temporarySearch
@@ -1140,6 +1185,15 @@ class HomeActivity : ComponentActivity() {
             fun openEditor(){if(allowLayoutEdit()){overviewStart=page;overview=true;editing=false}}
             var focusSearch by remember { mutableStateOf(false) }
             fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;drawerProfile=null;favoritesOnly=false;focusSearch=false}
+            fun chooseLayoutMode(){draftLayoutMode=layoutMode;dialog="launcherLayoutMode"}
+            fun saveLayoutMode(){
+                val next=LauncherLayoutMode.sanitize(draftLayoutMode)
+                if(!allowLayoutEdit())return
+                if(prefs.edit().putString(LauncherLayoutMode.KEY,next).commit()){
+                    cancelCapturedDrag();closeDrawer();searchOverlay=null;editing=false;overview=false
+                    settingsOpen=false;appsOnlyPage=0;requestedPage=defaultHomePage;dialog="";revision++
+                }else toast("Could not save launcher mode")
+            }
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val dockIconOverride=prefs.getInt("dock_icon_size",0)
             val dockPreferredIconSize=DockLayout.preferredIcon(dockIconOverride,iconSize)
@@ -1157,7 +1211,7 @@ class HomeActivity : ComponentActivity() {
             val focusRequester=remember { FocusRequester() }
             val keyboard=LocalSoftwareKeyboardController.current
             fun gesture(action:String) {
-                when(action) {
+                when(LauncherLayoutMode.action(layoutMode,action)) {
                     "drawer" -> drawer=true
                     "edit" -> openEditor()
                     "settings" -> dialog="settings"
@@ -1170,7 +1224,7 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(defaultHomePage) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { appsOnlyPage=0;requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(defaultHomePage) } }
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(defaultHomePage) } }
             }
@@ -1214,11 +1268,11 @@ class HomeActivity : ComponentActivity() {
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
             SideEffect{
                 dragHooks=DragHooks(
-                    accepts={source->settled&&!opaqueOverlay&&!overview&&(dialog.isBlank()||(dialog=="app"&&iconHoldActive))&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
+                    accepts={source->(layoutMode==LauncherLayoutMode.STANDARD||editing)&&settled&&!opaqueOverlay&&!overview&&(dialog.isBlank()||(dialog=="app"&&iconHoldActive))&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${pager.currentPage}"},
                     start={key,source,point->dialog="";startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
                     move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={if(iconHoldActive&&dialog=="app")dialog="";cancelIconDrag()},
-                    acceptsSwipe={source->settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${pager.currentPage}")})
+                    acceptsSwipe={source->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${pager.currentPage}")})
             }
             DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
             val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
@@ -1241,12 +1295,14 @@ class HomeActivity : ComponentActivity() {
                     if(dragSource!=null)pager.scrollToPage(dragEdge)
                 }
             }
-            val backdrop=if(opaqueOverlay)1f else drawerProgress.coerceIn(0f,1f)
+            val backdrop=if(opaqueOverlay||layoutMode!=LauncherLayoutMode.STANDARD)1f else drawerProgress.coerceIn(0f,1f)
+            val darkEditor=LauncherLayoutMode.darkEditor(layoutMode,overview,editing,opaqueOverlay)
+            val backdropColor=if(darkEditor)Color(getColor(R.color.gc_dark_surface)) else scheme.background
             SideEffect {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars =
-                    LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
+                    LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightNavigationBars =
-                    LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
+                    LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)
             }
             fun appMenuOptions():List<Pair<String,()->Unit>>{
                 val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
@@ -1272,7 +1328,7 @@ class HomeActivity : ComponentActivity() {
                 options+="App info" to {dialog="";appInfo(k)}
                 return options
             }
-            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=.14f)).background(scheme.background.copy(alpha=backdrop))) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=.14f)).background(backdropColor.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
                     if(onboarding){
                         SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),isDefaultHome(),onSkip={
@@ -1336,7 +1392,9 @@ class HomeActivity : ComponentActivity() {
                                 item("Setup Wizard","Review recommendations and configure your launcher"){if(allowLayoutEdit())onboarding=true},
                                 item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
                             SettingGroup("Home screen",listOf(
+                                item("Launcher layout mode",LauncherLayoutMode.labels.getValue(layoutMode)){if(allowLayoutEdit())chooseLayoutMode()},
                                 item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
+                                item("Default Home items","GoreeCloud, Productivity and At a glance"){dialog="homeCompanions"},
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
@@ -1357,6 +1415,9 @@ class HomeActivity : ComponentActivity() {
                                 item("Sort apps",DrawerOrganization.sortLabels.getValue(drawerSort)){dialog="sort"},
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
+                            SettingGroup("Folders",listOf(
+                                item("Folder appearance","Preview, shape, labels and surface"){dialog="folderAppearance"},
+                                item("Folder window","Grid, scrolling, sorting and window style"){dialog="folderWindow"})),
                             SettingGroup("Universal Search",listOf(
                                 item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
                                 item("Home swipe-down","Universal Search opens only with this home gesture"){dialog="swipe_down"},
@@ -1389,6 +1450,11 @@ class HomeActivity : ComponentActivity() {
                             IconButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.semantics{contentDescription="Add page"}){Glyph("plus",Color.White.copy(alpha=if(count<Workspace.MAX_PAGES)1f else .35f))}
                             IconButton(onClick={requestedPage=current;overview=false},modifier=Modifier.semantics{contentDescription="Close Home Editor"}){Glyph("close",Color.White)}
                         }
+                        TextButton(onClick={chooseLayoutMode()},modifier=Modifier.fillMaxWidth(),
+                            colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){
+                            Text("Launcher layout mode · ${LauncherLayoutMode.labels.getValue(layoutMode)}")
+                        }
+                        if(layoutMode!=LauncherLayoutMode.STANDARD)Text("Editing saved Standard layout",style=MaterialTheme.typography.labelMedium,color=Color.White)
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
                             val previewWidth=LauncherPresentation.editorPreviewWidth(maxWidth.value).dp
                             HorizontalPager(editorPager,modifier=Modifier.fillMaxSize(),pageSize=PageSize.Fixed(previewWidth),
@@ -1406,7 +1472,7 @@ class HomeActivity : ComponentActivity() {
                                                 if(direction!=0&&target in 0 until count&&changePageOrder(PageOrder.move(count,index,target)))destination=target
                                             })
                                         }
-                                    }.clickable{if(active){requestedPage=index;overview=false;editing=false}else scope.launch{editorPager.animateScrollToPage(index)}}
+                                    }.clickable{if(active){requestedPage=index;overview=false;editing=layoutMode!=LauncherLayoutMode.STANDARD}else scope.launch{editorPager.animateScrollToPage(index)}}
                                     .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
                                         if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
@@ -1480,6 +1546,80 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }else if(layoutMode==LauncherLayoutMode.SEARCH&&!editing){
+                        // No workspace, dock, folder or hosted-widget composition in this mode.
+                        Column(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="Search Only Home"},
+                            verticalArrangement=Arrangement.SpaceBetween){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                                GlyphButton("Home Editor","edit"){openEditor()}
+                                GlyphButton("Launcher Settings","settings"){settingsOpen=true}
+                            }
+                            Surface(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable{searchOverlay=searchMode},
+                                shape=MaterialTheme.shapes.extraLarge,color=scheme.surfaceContainerHigh){
+                                Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                    Glyph("search",scheme.onSurfaceVariant);Text("Search your device",style=MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                            Spacer(Modifier.height(56.dp))
+                        }
+                    }else if(layoutMode==LauncherLayoutMode.APPS&&!editing){
+                        val relatedEntries=related?.entries.orEmpty()
+                        val permitted=SearchDiscovery.visible(relatedEntries.map{it.entry},hidden.toSet()).map{it.key}.toSet()
+                        val profileByKey=relatedEntries.associate{it.entry.key to it.entry.profile}
+                        val eligible=(apps.filter{it.key !in hidden}+relatedEntries.filter{it.entry.key in permitted}.map{it.app})
+                            .distinctBy{it.key}.sortedWith(compareBy<InstalledApp>{it.label.lowercase(Locale.ROOT)}.thenBy{it.key})
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+                            GlyphButton("Home Editor","edit"){openEditor()}
+                            GlyphButton("Universal Search","search"){searchOverlay=searchMode}
+                            GlyphButton("Launcher Settings","settings"){settingsOpen=true}
+                        }
+                        if(appsLoading&&eligible.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if(appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
+                        else if(eligible.isEmpty())Text("No visible apps",color=scheme.onSurface)
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().semantics{contentDescription="Apps Only Home"}){
+                            val effectiveColumns=HomeLayout.drawerColumns(maxWidth.value.toInt(),columns,iconSize)
+                            val viewport=(maxHeight.value.toInt()-48).coerceAtLeast(1)
+                            val rowHeight=HomeLayout.drawerRowHeight(viewport,rows,iconSize,labels,LocalDensity.current.fontScale)
+                            val effectiveRows=minOf(rows,(viewport/rowHeight.coerceAtLeast(1)).coerceAtLeast(1))
+                            val capacity=LauncherLayoutMode.pageCapacity(effectiveColumns,effectiveRows)
+                            val pageCount=LauncherLayoutMode.pageCount(eligible.size,capacity)
+                            val appPager=rememberPagerState(initialPage=LauncherLayoutMode.clampPage(appsOnlyPage,pageCount)){pageCount}
+                            var observedHomeRequest by remember{mutableIntStateOf(homeRequest)}
+                            LaunchedEffect(pageCount,homeRequest){
+                                val reset=homeRequest!=observedHomeRequest
+                                observedHomeRequest=homeRequest
+                                val target=if(reset)0 else LauncherLayoutMode.clampPage(appsOnlyPage,pageCount)
+                                if(appPager.currentPage!=target||reset)appPager.scrollToPage(target)
+                                appsOnlyPage=target
+                            }
+                            LaunchedEffect(appPager){
+                                snapshotFlow{appPager.settledPage}.collect{settledPage->appsOnlyPage=settledPage}
+                            }
+                            BackHandler(appPager.currentPage>0&&searchOverlay==null&&dialog.isBlank()){scope.launch{appPager.scrollToPage(0)}}
+                            Column(Modifier.fillMaxSize()){
+                            HorizontalPager(appPager,modifier=Modifier.weight(1f).fillMaxWidth()){
+                                index->val entries=LauncherLayoutMode.page(eligible,index,capacity)
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
+                                    entries.chunked(effectiveColumns).forEach{line->
+                                        Row(Modifier.fillMaxWidth()){
+                                            line.forEach{a->
+                                                AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{
+                                                    if(!a.key.startsWith("profile:"))appInfo(a.key)
+                                                },Modifier.weight(1f),iconShape=shape,tileHeight=rowHeight.dp,fixedDrawerIcon=true,profile=profileByKey[a.key])
+                                            }
+                                            repeat(effectiveColumns-line.size){Spacer(Modifier.weight(1f))}
+                                        }
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                TextButton(enabled=appPager.currentPage>0,onClick={scope.launch{appPager.animateScrollToPage(appPager.currentPage-1)}}){Text("Previous")}
+                                Text("Page ${appPager.currentPage+1} of $pageCount",style=MaterialTheme.typography.labelMedium)
+                                TextButton(enabled=appPager.currentPage+1<pageCount,onClick={scope.launch{appPager.animateScrollToPage(appPager.currentPage+1)}}){Text("Next")}
+                            }
+                            }
+                        }
+                        // Use native pager swipes, with no drawer or Standard dock.
                     } else {
                         drawerTransition.AnimatedContent(modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
                             if(reducedMotion||dragSource!=null){EnterTransition.None togetherWith ExitTransition.None}
@@ -1516,11 +1656,21 @@ class HomeActivity : ComponentActivity() {
                                 if(released&&dragSource==null&&gate.release()==1){keyboard?.hide();closeDrawer()}
                             }
                         }else Modifier
-                        BoxWithConstraints(Modifier.fillMaxWidth().then(dismissSwipe)){
-                            val stacked=HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)
-                            val title:@Composable (Modifier)->Unit={m->
-                                Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=m)
+                        val snapshot=related
+                        val profiles=snapshot?.profiles.orEmpty()
+                        if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
+                        Column(Modifier.fillMaxWidth().then(dismissSwipe)){
+                        if(!favoritesOnly){
+                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                                verticalArrangement=Arrangement.spacedBy(0.dp)){
+                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
+                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
+                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
+                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
+                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
+                                }
                             }
+                        }
                             val actions:@Composable ()->Unit={
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
@@ -1531,17 +1681,8 @@ class HomeActivity : ComponentActivity() {
                             }
                             GlyphButton("Settings","settings"){dialog="settings"}
                             }
-                            if(stacked){
-                                Column(Modifier.fillMaxWidth()){
-                                    title(Modifier.padding(horizontal=4.dp,vertical=4.dp))
-                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
-                                }
-                            }else{
-                                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
-                                    title(Modifier.weight(1f))
-                                    actions()
-                                }
-                            }
+                            FlowRow(Modifier.fillMaxWidth(),
+                                horizontalArrangement=Arrangement.SpaceEvenly,verticalArrangement=Arrangement.Center){actions()}
                         }
                         if(showSearch){
                             OutlinedTextField(value=query,onValueChange={query=it.take(DrawerOrganization.MAX_QUERY)},
@@ -1556,20 +1697,6 @@ class HomeActivity : ComponentActivity() {
                                 colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=scheme.surface,unfocusedContainerColor=scheme.surface,
                                     focusedBorderColor=scheme.primary,unfocusedBorderColor=scheme.outlineVariant))
                             LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
-                        }
-                        val snapshot=related
-                        val profiles=snapshot?.profiles.orEmpty()
-                        if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
-                        if(!favoritesOnly){
-                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
-                                verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
-                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
-                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
-                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
-                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
-                                }
-                            }
                         }
                         val profileEntries=snapshot?.entries.orEmpty()
                         val visibleProfileKeys=SearchDiscovery.visible(profileEntries.map{it.entry},hidden.toSet()).map{it.key}.toSet()
@@ -1644,13 +1771,27 @@ class HomeActivity : ComponentActivity() {
                                 val topSlot=if(widgetBottom)1 else 0
                                 val bottomSlot=1-topSlot
                                 val widgetHeights=(0 until WidgetSlots.CAPACITY).filter{widgetId(index,it)>=0}.map{prefs.getInt(WidgetSlots.heightKey(index,it),120).coerceIn(80,240)}
-                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size,iconSize,labels,LocalDensity.current.fontScale,widgetHeights)
+                                val companions=if(index==0)HomeCompanions.folders(prefs.all)else emptyList()
+                                val glance=index==0&&HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)
+                                val fontScale=LocalDensity.current.fontScale.coerceIn(.8f,3f)
+                                val glanceHeight=HomeCompanions.glanceHeight(fontScale)
+                                val companionHeight=HomeCompanions.folderHeight(fontScale)
+                                val extra=HomeCompanions.height(glance,companions.isNotEmpty(),fontScale)
+                                val allRows=cells.chunked(columns)
+                                val leading=allRows.indexOfFirst{line->line.any{it!=null}}.let{if(it<0)allRows.size else it}
+                                val baseline=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size,iconSize,labels,fontScale,widgetHeights)
+                                val reservedRows=HomeLayout.companionRows(leading,extra,baseline.rowHeight,editing)
+                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size-reservedRows*columns,iconSize,labels,fontScale,widgetHeights,extra)
                                 val tileHeight=plan.rowHeight.dp
+                                SideEffect{
+                                    if(index==page)for(slot in 0 until reservedRows*columns)dropBounds.remove("slot:page:$index:$slot")
+                                }
                                 val workspaceScroll=rememberScrollState()
                                 Column(Modifier.fillMaxSize().then(if(plan.scroll)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
+                                    if(glance)Box(Modifier.fillMaxWidth().height(glanceHeight.dp),contentAlignment=Alignment.TopStart){
+                                        HomeGlance(glanceHeight){companionTarget=HomeCompanions.GLANCE;dialog="companionOptions"}
+                                    }
                                     if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev){id->widgetOptions(index,topSlot,id)}
-                                    val allRows=cells.chunked(columns)
-                                    val leading=allRows.indexOfFirst{line->line.any{it!=null}}.let{if(it<0)allRows.size else it}
                                     val drawRow:@Composable (Int,List<String?>)->Unit={row,line->
                                             Row(Modifier.fillMaxWidth()){
                                                 line.forEachIndexed{col,k->
@@ -1684,10 +1825,20 @@ class HomeActivity : ComponentActivity() {
                                     }
                                     Column(Modifier.fillMaxWidth().then(swipeModifier)
                                         .semantics{contentDescription="Home workspace";customActions=listOf(
-                                            CustomAccessibilityAction("Open app drawer"){finishEditing();drawer=true;true},
+                                            CustomAccessibilityAction(if(layoutMode==LauncherLayoutMode.STANDARD)"Open app drawer" else "Exit Standard editing"){finishEditing();drawer=layoutMode==LauncherLayoutMode.STANDARD;true},
                                             CustomAccessibilityAction("Edit home screen"){openEditor();true})}){
                                         Spacer(Modifier.fillMaxWidth().height(plan.blankHeight.dp).pointerInput(editing,double){detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)})})
-                                        for(row in 0 until leading)drawRow(row,allRows[row])
+                                        for(row in reservedRows until leading)drawRow(row,allRows[row])
+                                    }
+                                    if(companions.isNotEmpty())Row(Modifier.fillMaxWidth().height(companionHeight.dp),horizontalArrangement=Arrangement.Start){
+                                        companions.forEach{folder->
+                                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                                                CompanionFolderTile(folder,companionMembers(folder),companionHeight,
+                                                    {companionTarget=folder;dialog="companionFolder"},
+                                                    {companionTarget=folder;dialog="companionOptions"})
+                                            }
+                                        }
+                                        repeat((columns-companions.size).coerceAtLeast(0)){Spacer(Modifier.weight(1f))}
                                     }
                                     for(row in leading until allRows.size)drawRow(row,allRows[row])
                                     if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev){id->widgetOptions(index,bottomSlot,id)}
@@ -1778,12 +1929,18 @@ class HomeActivity : ComponentActivity() {
             }
             searchOverlay?.let{mode->
                 key(mode){
-                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},
+                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},searchOnly=layoutMode==LauncherLayoutMode.SEARCH,
                         onLaunch={appKey->searchOverlay=null;launchApp(appKey)},
                         onAction={action->performSearchAction(action,{searchOverlay=null},{settingsOpen=true})})
                 }
             }
             when(dialog) {
+                "launcherLayoutMode" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Launcher layout mode")},text={
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        LauncherModePicker(draftLayoutMode){draftLayoutMode=it}
+                        Text("Switching modes preserves your saved Standard pages, dock, folders and widgets.",style=MaterialTheme.typography.bodySmall)
+                    }
+                },confirmButton={TextButton(onClick={saveLayoutMode()}){Text("Save")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "workHome" -> {
                     val key=selected
                     val item=workApps[key]
@@ -1816,6 +1973,50 @@ class HomeActivity : ComponentActivity() {
                             if(saved){cancelCapturedDrag();editing=false;overview=false;revision++;dialog="settings"}else toast("Could not save layout lock; retry")
                         }
                     }){Text(if(layoutLocked)"Unlock" else "Lock")}},dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
+                "folderAppearance","folderWindow" -> {
+                    val appearance=dialog=="folderAppearance"
+                    val settings=FolderPreferences.from(prefs.all)
+                    fun choose(key:String){selectedPack=key;dialog="folderChoice"}
+                    Menu(if(appearance)"Folder appearance" else "Folder window",{dialog="settings"},if(appearance)listOf(
+                        "Preview · ${FolderPreferences.previews.getValue(settings.preview)}" to {choose("folder_preview")},
+                        "Shape · ${FolderPreferences.shapes.getValue(settings.shape)}" to {choose("folder_shape")},
+                        "Surface · ${FolderPreferences.tones.getValue(settings.tone)}" to {choose("folder_tone")},
+                        "Folder title · "+(if(settings.title)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_title",!settings.title)};revision++},
+                        "App labels · "+(if(settings.labels)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_labels",!settings.labels)};revision++}
+                    )else listOf(
+                        "Window · ${FolderPreferences.windows.getValue(settings.window)}" to {choose("folder_window")},
+                        "Scroll · ${FolderPreferences.scrolling.getValue(settings.scroll)}" to {choose("folder_scroll")},
+                        "Order · ${FolderPreferences.sorts.getValue(settings.sort)}" to {choose("folder_sort")},
+                        "Columns · ${settings.columns}" to {dialog="folderColumns"}
+                    ))
+                }
+                "folderChoice" -> {
+                    val key=selectedPack
+                    val choices=when(key){
+                        "folder_preview"->FolderPreferences.previews;"folder_shape"->FolderPreferences.shapes
+                        "folder_tone"->FolderPreferences.tones;"folder_window"->FolderPreferences.windows
+                        "folder_scroll"->FolderPreferences.scrolling;"folder_sort"->FolderPreferences.sorts
+                        else->emptyMap()
+                    }
+                    val back=if(key in setOf("folder_preview","folder_shape","folder_tone"))"folderAppearance" else "folderWindow"
+                    Menu("Choose folder style",{dialog=back},choices.map{(value,label)->label to {
+                        prefs.edit{putString(key,value)};revision++;dialog=back
+                    }})
+                }
+                "folderColumns" -> Menu("Folder columns",{dialog="folderWindow"},FolderPreferences.columnRange.map{n->"$n" to {
+                    prefs.edit{putInt(FolderPreferences.COLUMNS,n)};revision++;dialog="folderWindow"
+                }})
+                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.map{(key,title)->
+                    (title+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
+                        setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
+                    }})
+                "companionOptions" -> Menu(HomeCompanions.titles.getValue(companionTarget),{dialog=""},
+                    if(layoutLocked)emptyList() else listOf("Remove from Home" to {setHomeCompanion(companionTarget,false);dialog=""}))
+                "companionFolder" -> {
+                    val members=companionMembers(companionTarget)
+                    FolderContents(HomeCompanions.titles.getValue(companionTarget),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
+                        {},{},{setHomeCompanion(companionTarget,false);dialog=""},null,editable=!layoutLocked,live=true)
+                }
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},(0 until count).map{index->
                     ("${index+1}. ${pageName(index)}"+if(index==defaultHomePage)" · Default" else "") to {selectedPage=index;dialog="pageOptions"}})
                 "pageOptions" -> Menu("Home page ${selectedPage+1}",{dialog="pageSettings"},if(selectedPage !in 0 until count)emptyList() else listOf(
@@ -2109,16 +2310,17 @@ class HomeActivity : ComponentActivity() {
         if(action.key=="launcher"){close();openSettings()}
         else if(destination!=null)runCatching{startActivity(Intent(destination));close()}.onFailure{toast("Settings screen unavailable")}
     }
-    @Composable private fun SearchExtras(calculation:String?,quickActions:List<UniversalSearch.Action>,onAction:(UniversalSearch.Action)->Unit){
+    @Composable private fun SearchExtras(calculation:String?,conversion:String?,quickActions:List<UniversalSearch.Action>,onAction:(UniversalSearch.Action)->Unit){
         val scheme=MaterialTheme.colorScheme
-        if(calculation!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
+        val instant=calculation?:conversion
+        if(instant!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text("Instant result · Calculator",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                    Text(calculation,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(if(calculation!=null)"Instant result · Calculator" else "Instant result · Conversion",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                    Text(instant,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
                 TextButton(onClick={
-                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Calculation",calculation));toast("Result copied")
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Instant result",instant));toast("Result copied")
                 }){Text("Copy")}
             }
         }
@@ -2137,7 +2339,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
-    @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
+    @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,searchOnly:Boolean=false,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
         val scheme=MaterialTheme.colorScheme
         // No saveable state: a closed search or a recreated activity starts with a fresh query.
         var query by remember{mutableStateOf("")}
@@ -2199,6 +2401,11 @@ class HomeActivity : ComponentActivity() {
         fun saveSource(key:String,value:Boolean,update:()->Unit){
             if(prefs.edit().putBoolean(key,value).commit()){update();revision++}else toast("Could not save search setting")
         }
+        var conversionsEnabled by remember{mutableStateOf(prefs.getBoolean(SearchConversions.ENABLED,true))}
+        var compactApps by remember{mutableStateOf(prefs.getBoolean(SearchConversions.COMPACT,false))}
+        var autoKeyboard by remember{mutableStateOf(prefs.getBoolean(SearchConversions.KEYBOARD,true))}
+        var expandedApps by remember(query){mutableStateOf(false)}
+        val conversion=remember(query,conversionsEnabled){if(conversionsEnabled)SearchConversions.convert(query) else null}
         var calculatorEnabled by remember{mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
         var actionsEnabled by remember{mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
@@ -2253,7 +2460,7 @@ class HomeActivity : ComponentActivity() {
             aiWebRequested=useWeb
             if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query
         }
-        val filterOptions=SearchFilter.options(appsEnabled,contactsEnabled&&contactsGranted,shortcutsEnabled&&shortcutGranted,calculatorEnabled||actionsEnabled,webEnabled||aiEnabled)
+        val filterOptions=SearchFilter.options(appsEnabled,contactsEnabled&&contactsGranted,shortcutsEnabled&&shortcutGranted,calculatorEnabled||conversionsEnabled||actionsEnabled,webEnabled||aiEnabled)
         val effectiveFilter=if(resultFilters&&query.isNotBlank()&&resultFilter in filterOptions)resultFilter else "all"
         val immersive=activeMode=="immersive"
         val pullDown=activeMode==SearchPresentation.PULL_DOWN
@@ -2271,24 +2478,32 @@ class HomeActivity : ComponentActivity() {
                     }else Modifier)
                 Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
-                        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                            Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
-                                placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
-                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-                                keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
-                                colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                        val compact=maxWidth<340.dp||LocalDensity.current.fontScale>1.3f
+                        val input:@Composable (Modifier)->Unit={m->
+                            LauncherSearchField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},
+                                m.focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                                "Search your device",{Glyph("search",scheme.onSurfaceVariant,20.dp)},
+                                {if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}},
+                                onSearch={keyboard?.hide()})
+                        }
+                        val actions:@Composable ()->Unit={
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
+                        }
+                        // Keep a full-width query on compact screens. Controls remain 48dp targets.
+                        if(compact)Column(Modifier.fillMaxWidth()){
+                            input(Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
+                        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            input(Modifier.weight(1f));actions()
                         }
                     }
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
-                        if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
+                        if(initialSearchFocus){initialSearchFocus=false;if(autoKeyboard){focus.requestFocus();keyboard?.show()}}
                     }
-                    if(query.isBlank()&&appsEnabled){
+                    if(query.isBlank()&&appsEnabled&&!searchOnly){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
                                 Column(Modifier.weight(1f).heightIn(min=48.dp).clickable{tab=section}
@@ -2325,13 +2540,14 @@ class HomeActivity : ComponentActivity() {
                     }
                     BoxWithConstraints(Modifier.weight(1f,fill=immersive).fillMaxWidth()){
                     val gridColumns=SearchDiscovery.columns(maxWidth.value.toInt(),searchIconSize,LocalDensity.current.fontScale)
-                    // Cap suggestions by actual responsive column count, never typed matches.
-                    val displayed=if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
+                    // Suggestions remain bounded; typed matches are complete unless the user selects compact mode.
+                    val displayed=if(!appsEnabled||(searchOnly&&query.isBlank()))emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))
+                        else matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))
                     LazyColumn(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier),verticalArrangement=Arrangement.spacedBy(4.dp)){
 
                         if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
                         else if(appsLoadFailed)item{TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}}
-                        if(appsEnabled&&query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
+                        if(!searchOnly&&appsEnabled&&query.isBlank()&&tab!="New/Updated"&&!historyEnabled)item{
                             Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                                 Text("Private suggestions are off",style=MaterialTheme.typography.titleSmall)
                                 Text("Enable separate Universal Search suggestions. Home and drawer ranking remain local and available without system usage access or query history.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
@@ -2341,10 +2557,10 @@ class HomeActivity : ComponentActivity() {
                         val hasMatchingResults=(SearchFilter.allowed(effectiveFilter,"apps")&&displayed.isNotEmpty())||
                             (SearchFilter.allowed(effectiveFilter,"contacts")&&contacts.isNotEmpty())||
                             (SearchFilter.allowed(effectiveFilter,"shortcuts")&&shortcuts.isNotEmpty())||
-                            (SearchFilter.allowed(effectiveFilter,"extras")&&(calculation!=null||actions.isNotEmpty()))||
+                            (SearchFilter.allowed(effectiveFilter,"extras")&&(calculation!=null||conversion!=null||actions.isNotEmpty()))||
                             (SearchFilter.allowed(effectiveFilter,"answer")&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)||
                             (effectiveFilter=="online"&&(webEnabled||aiEnabled))
-                        if(!hasMatchingResults&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
+                        if(!hasMatchingResults&&!appsLoading&&(query.isNotBlank()||(!searchOnly&&appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
                         for(section in SearchOrder.sections(resultOrder).filter{SearchFilter.allowed(effectiveFilter,it)})when(section){
@@ -2359,6 +2575,11 @@ class HomeActivity : ComponentActivity() {
                                             }
                                         }
                                         repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
+                                    }
+                                }
+                                if(appsEnabled&&query.isNotBlank()&&compactApps&&matched.size>gridColumns)item{
+                                    TextButton(onClick={expandedApps=!expandedApps},modifier=Modifier.fillMaxWidth()){
+                                        Text(if(expandedApps)"Show fewer apps" else "Show all ${matched.size} apps")
                                     }
                                 }
                             }
@@ -2415,7 +2636,7 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                             "extras"->{
-                                if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
+                                if(query.isNotBlank()&&(calculation!=null||conversion!=null||actions.isNotEmpty()))item{SearchExtras(calculation,conversion,actions){action->keyboard?.hide();onAction(action)}}
                             }
                         }
                     }
@@ -2452,6 +2673,9 @@ class HomeActivity : ComponentActivity() {
                     onBack={keyboard?.hide();searchSettings=false},
                     onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
                     onHistory={value->if(setSearchHistory(value))historyEnabled=value},
+                    conversions=conversionsEnabled,onConversions={v->saveSource(SearchConversions.ENABLED,v){conversionsEnabled=v}},
+                    compactApps=compactApps,onCompactApps={v->saveSource(SearchConversions.COMPACT,v){compactApps=v;expandedApps=false}},
+                    autoKeyboard=autoKeyboard,onAutoKeyboard={v->saveSource(SearchConversions.KEYBOARD,v){autoKeyboard=v}},
                     onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
                     onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")})
             }
@@ -2759,18 +2983,46 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
+    @Composable private fun FolderPreview(members:List<String>){
+        val settings=FolderPreferences.from(prefs.all)
+        val entries=orderedFolderMembers(members).mapNotNull(::app)
+        val shape=when(settings.shape){"circle"->CircleShape;"square"->RoundedCornerShape(4.dp);else->MaterialTheme.shapes.medium}
+        val tone=when(settings.tone){"dark"->Color(0xFF14222C);"light"->Color(0xFFF1F5F7);else->MaterialTheme.colorScheme.surfaceContainerHigh}
+        val ink=when(settings.tone){"dark"->Color.White;"light"->Color.Black;else->MaterialTheme.colorScheme.onSurface}
+        @Composable fun icon(a:InstalledApp,size:Int,modifier:Modifier=Modifier){
+            val image=remember(a.icon){runCatching{a.icon.toBitmap(64,64).asImageBitmap()}.getOrNull()}
+            if(image!=null)Image(image,null,modifier.size(size.dp)) else Text(a.label.take(1),modifier=modifier,color=ink)
+        }
+        Surface(shape=shape,color=tone,contentColor=ink,modifier=Modifier.size(48.dp)){
+            Box(contentAlignment=Alignment.Center){
+                if(entries.isEmpty()||settings.preview=="symbol")Text("▦",fontSize=24.sp)
+                else when(settings.preview){
+                    "first"->icon(entries.first(),40)
+                    "stack"->entries.take(3).reversed().forEachIndexed{i,a->icon(a,30,Modifier.offset(x=(i*5-5).dp,y=(5-i*5).dp))}
+                    else->Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        entries.take(4).chunked(2).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){row.forEach{icon(it,17)}}}
+                    }
+                }
+            }
+        }
+    }
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun CompanionFolderTile(folder:String,members:List<String>,height:Int,open:()->Unit,options:()->Unit){
+        val name=HomeCompanions.titles.getValue(folder)
+        Column(Modifier.fillMaxWidth().height(height.dp).combinedClickable(onClick=open,onLongClick=options)
+            .semantics{contentDescription="Default folder $name";stateDescription="${members.size} apps"},
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+            FolderPreview(members)
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+                textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
+        }
+    }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun FolderTile(id:String,modifier:Modifier,click:()->Unit,long:()->Unit,editing:Boolean,revision:Int,tileHeight:androidx.compose.ui.unit.Dp=88.dp) {
         val name=prefs.getString("name_$id","Folder").orEmpty()
         Column(modifier.height(tileHeight).fillMaxWidth().then(if(editing)Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)).semantics{contentDescription="Folder $name"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Color(getColor(R.color.gc_dark_surface))),contentAlignment=Alignment.Center) {Column(Modifier.padding(5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    val members=list("members_$id").take(4).mapNotNull{app(it)}
-                    for(row in members.chunked(2))Row(horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        row.forEach{a->val icon=remember(a.icon){runCatching{a.icon.toBitmap(40,40).asImageBitmap()}.getOrNull()};if(icon!=null)Image(icon,null,Modifier.size(17.dp))}
-                    }
-                    if(members.isEmpty())Text("▦",color=Color.White)
-                }}
-            Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            FolderPreview(list("members_$id"))
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
@@ -2796,20 +3048,63 @@ class HomeActivity : ComponentActivity() {
             }
         },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true){
-        AlertDialog(onDismissRequest=close,title={Column{Text(name,style=MaterialTheme.typography.headlineSmall);Text("${members.size} apps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},text={
-            Column{
-                LazyVerticalGrid(GridCells.Fixed(3),Modifier.fillMaxWidth().heightIn(max=340.dp)){
-                    items(members,key={it}){k->val a=app(k);if(a!=null)AppTile(a,size,true,MaterialTheme.colorScheme.onSurface,{launch(k)},edit,iconShape=shape,tileHeight=84.dp)
-                        else Text("Unavailable",modifier=Modifier.height(84.dp).padding(8.dp),style=MaterialTheme.typography.bodySmall)}
-                }
-                if(editable){
-                    HorizontalDivider(Modifier.padding(vertical=8.dp))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){TextButton(onClick=edit){Text("Edit apps")};TextButton(onClick=reorder){Text("Reorder")}}
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){if(move!=null)TextButton(onClick=move){Text("Move page")};TextButton(onClick=remove){Text("Remove",color=MaterialTheme.colorScheme.error)}}
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false){
+        val settings=FolderPreferences.from(prefs.all)
+        val scheme=MaterialTheme.colorScheme
+        val visible=orderedFolderMembers(members)
+        val names=apps.associate{it.key to it.label}
+        var query by remember(name){mutableStateOf("")}
+        val filtered=FolderPreferences.filtered(visible,names,query)
+        val expanded=settings.window=="expanded"
+        Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=!expanded)){
+            Surface(shape=MaterialTheme.shapes.extraLarge,color=scheme.surfaceContainer,
+                modifier=if(expanded)Modifier.fillMaxWidth().fillMaxHeight(.90f).padding(12.dp) else Modifier.fillMaxWidth()){
+                BoxWithConstraints(Modifier.padding(16.dp)){
+                    val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)
+                    val tileHeight=maxOf(84, size+40*LocalDensity.current.fontScale.toInt()).dp
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text(name,style=MaterialTheme.typography.headlineSmall);Text("${visible.size} apps",style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant)}
+                            TextButton(onClick=close){Text("Close")}
+                        }
+                        LauncherSearchField(query,{query=it.take(120)},Modifier.fillMaxWidth(),"Find apps in folder",
+                            {Glyph("search",scheme.onSurfaceVariant,20.dp)},{GlyphButton("Clear folder search","close"){query=""}})
+                        if(filtered.isEmpty())Text(if(query.isBlank())"No matching installed apps" else "No matching apps",Modifier.padding(vertical=12.dp))
+                        else if(settings.scroll=="horizontal"){
+                            val rows=minOf(2,maxOf(1,(filtered.size+columns-1)/columns))
+                            val pages=rememberPagerState(pageCount={(filtered.size+columns*rows-1)/(columns*rows)})
+                            HorizontalPager(state=pages,modifier=Modifier.fillMaxWidth().height(tileHeight*rows).weight(1f,fill=false)){
+                                pageIndex->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                    filtered.drop(pageIndex*columns*rows).take(columns*rows).chunked(columns).forEach{row->
+                                        Row(Modifier.fillMaxWidth()){
+                                            row.forEach{k->Box(Modifier.weight(1f)){app(k)?.let{a->AppTile(a,size,settings.labels,scheme.onSurface,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}}
+                                            repeat(columns-row.size){Spacer(Modifier.weight(1f))}
+                                        }
+                                    }
+                                }
+                            }
+                            val scope=rememberCoroutineScope()
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                TextButton(enabled=pages.currentPage>0,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage-1)}}){Text("Previous")}
+                                Text("${pages.currentPage+1} / ${pages.pageCount}")
+                                TextButton(enabled=pages.currentPage+1<pages.pageCount,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage+1)}}){Text("Next")}
+                            }
+                        }else LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().heightIn(max=if(expanded)440.dp else 280.dp).weight(1f,fill=false)){
+                            items(filtered,key={it}){k->app(k)?.let{a->AppTile(a,size,settings.labels,scheme.onSurface,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}
+                        }
+                        if(visible.isNotEmpty())TextButton(onClick={launch(visible.first())}){Text("Open first app")}
+                        if(editable){
+                            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                if(!live){TextButton(onClick=edit){Text("Edit apps")};TextButton(onClick=reorder){Text("Reorder")}}
+                                if(move!=null)TextButton(onClick=move){Text("Move page")}
+                                TextButton(onClick=remove){Text(if(live)"Remove from Home" else "Remove",color=scheme.error)}
+                            }
+                        }
+                    }
                 }
             }
-        },confirmButton={TextButton(onClick=close){Text("Close")}})
+        }
     }
     @Composable private fun FolderEditor(title:String,initial:String,initialMembers:List<String>,close:()->Unit,save:(String,List<String>)->Unit) {
         var name by remember{mutableStateOf(initial)}

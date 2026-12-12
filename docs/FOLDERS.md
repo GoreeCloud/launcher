@@ -1,0 +1,30 @@
+# Native folder capabilities
+
+## Comparative audit (2026-12-12)
+
+Public reference material only; no proprietary Nova code or APK inspection:
+- Nova FAQ: https://novalauncher.com/faq/ — Home drag-to-create and drawer groups.
+- Nova release notes: https://novalauncher.com/beta/long/ — folder scrolling and historical options.
+- Nova site: https://www.novalauncher.com/ — drawer folders and customization.
+- Historical folder appearance coverage: https://mashtips.com/guide-nova-launcher/
+- Historical first-app gesture behavior: https://www.androidcentral.com/nova-launcher-review
+- Historical window styles and shapes: https://www.androidauthority.com/nova-launcher-6-0-893622/
+
+This is a documented feature audit, not an exhaustive current-version physical-device comparison.
+No proprietary implementation, assets, trademarks as UI branding, or backup import formats are reused.
+
+## Native implementation
+
+Launcher Settings > Folders:
+- Folder appearance: grid, first app icon, stacked icons, or generic folder symbol; rounded, circle, square shapes; theme, dark or light icon surfaces; folder title and app label visibility.
+- Folder window: two to five requested columns, constrained by available width and font scale; floating or expanded window; vertical grid or horizontal pagination with explicit navigation controls; saved, alphabetical, local most-used or most-recent ordering.
+- Both user-created Home folders and live GoreeCloud/Productivity folders use the same preview and browsing components.
+- Search restricts results to visible installed members. Open first app uses the existing guarded app-launch path. First-app icon is a presentation setting, not a gesture remapping.
+- Existing manual edit, reorder, move and confirmed removal remain available. Live folder membership remains automatic. No new permissions, app usage access, network services or dependencies.
+- Layout backup validates and preserves the new preferences; sorting and filtering never rewrite membership.
+
+## Deferred or incomplete
+
+Dock and custom drawer folders, folder-specific gesture bindings, per-folder independent appearance, custom image/pack folder art, opacity sliders, open/close animation choices and comprehensive physical-device parity are not implemented in this revision. These require gesture precedence, layout compatibility, recovery and accessibility qualification. Folder search and explicit first-app access are native alternatives, not claims about Nova's current search capabilities.
+
+Local and hosted evidence must be linked to the exact commit before qualification. Build 60 is a development candidate; no release designation.

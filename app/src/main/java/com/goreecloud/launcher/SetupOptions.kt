@@ -8,9 +8,10 @@ internal data class SetupOptions(
     val dock:Boolean=true,val categories:Boolean=false,val search:Boolean=false,
     val shape:String="original",val iconSize:Int=48,
     val up:String="drawer",val down:String=SearchPresentation.DEFAULT_SWIPE_DOWN,val doubleTap:String="none",
-    val dockSlots:Int=DockLayout.DEFAULT_SLOTS
+    val dockSlots:Int=DockLayout.DEFAULT_SLOTS,val layoutMode:String=LauncherLayoutMode.STANDARD
 ){
     fun values():Map<String,Any> = mapOf(
+        LauncherLayoutMode.KEY to LauncherLayoutMode.sanitize(layoutMode),
         "rows" to rows.coerceIn(HomeDefaults.rowRange),"columns" to columns.coerceIn(HomeDefaults.columnRange),
         "drawer_rows" to drawerRows.coerceIn(HomeDefaults.rowRange),"drawer_columns" to drawerColumns.coerceIn(HomeDefaults.columnRange),
         "home_mode" to homeMode.takeIf{it in UsageRank.modes}.orEmpty().ifBlank{"manual"},
@@ -39,7 +40,7 @@ internal data class SetupOptions(
                 s("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual",b("light_drawer",true),b("labels",true),
                 b("show_dock",true),b("drawer_categories",false),false,
                 s("icon_shape","original").takeIf{it in shapes}?:"original",i("icon_size",48).takeIf{it in sizes}?:48,
-                s("swipe_up","drawer").takeIf{it in gesturesFor("swipe_up")}?:"drawer",s("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN,s("double_tap","none").takeIf{it in gesturesFor("double_tap")}?: "none",DockLayout.slots(i("dock_slots",DockLayout.DEFAULT_SLOTS)))
+                s("swipe_up","drawer").takeIf{it in gesturesFor("swipe_up")}?:"drawer",s("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN,s("double_tap","none").takeIf{it in gesturesFor("double_tap")}?: "none",DockLayout.slots(i("dock_slots",DockLayout.DEFAULT_SLOTS)),LauncherLayoutMode.from(p))
         }
         fun shouldShow(p:Map<String,*>)=p["home_onboarding_done"]!=true
         fun fresh(p:Map<String,*>)=p["seeded"]!=true&&!p.containsKey("home")&&!p.containsKey("dock")

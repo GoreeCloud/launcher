@@ -34,12 +34,10 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
                 Text("Launcher Settings",style=MaterialTheme.typography.headlineSmall)
             }
         }
-        OutlinedTextField(value=query,onValueChange={query=it.take(120)},modifier=Modifier.fillMaxWidth().padding(bottom=12.dp),
-            label={Text("Search settings")},singleLine=true,leadingIcon=searchGlyph,
-            shape=RoundedCornerShape(18.dp),
-            colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh,focusedContainerColor=MaterialTheme.colorScheme.surfaceContainerHigh),
-            trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
-            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search))
+        LauncherSearchField(query,{query=it.take(120)},Modifier.fillMaxWidth().padding(bottom=12.dp),
+            "Search settings",searchGlyph,
+            {if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
+            onSearch={keyboard?.hide()})
         if(query.isNotBlank()){
             val count=visible.sumOf{it.entries.size}
             Text(if(count==1)"1 matching setting" else "$count matching settings",
@@ -54,20 +52,21 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
                 TextButton(onClick={query=""}){Text("Show all settings")}
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=24.dp)){
+        LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             visible.forEach { group ->
                 item {
                     SettingsSectionHeading(group.title)
                 }
                 items(group.entries.size){j->
                     val entry=group.entries[j]
-                    if(j>0)HorizontalDivider(Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                    Surface(shape=SettingsRowShape(j,group.entries.size),color=MaterialTheme.colorScheme.surfaceContainer){
                     Row(Modifier.fillMaxWidth().clickable(role=Role.Button){keyboard?.hide();entry.action()}.heightIn(min=56.dp).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f).padding(end=12.dp)){
                             Text(entry.title,style=MaterialTheme.typography.titleMedium)
-                            Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(entry.detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     }
                 }
             }
@@ -76,7 +75,13 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
 }
 
 
-/** Shared in-app settings heading; no card decoration or hidden content. */
+/** Tonal rows form a section with large outer and small inner corners. */
+@Composable
+internal fun SettingsRowShape(index:Int,count:Int)=RoundedCornerShape(
+    topStart=if(index==0)26.dp else 12.dp,topEnd=if(index==0)26.dp else 12.dp,
+    bottomStart=if(index==count-1)26.dp else 12.dp,bottomEnd=if(index==count-1)26.dp else 12.dp)
+
+/** Shared accessible in-app settings heading. */
 @Composable
 internal fun SettingsSectionHeading(title:String){
     Text(title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,

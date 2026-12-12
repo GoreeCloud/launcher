@@ -65,7 +65,9 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)
         self.assertNotIn('Editing recommendations switches to Manual',activity)
-        self.assertIn('overview=false;editing=false}else scope.launch',activity)
+        self.assertIn('overview=false;editing=layoutMode!=LauncherLayoutMode.STANDARD}else scope.launch',activity)
+        self.assertIn('LauncherLayoutMode.darkEditor(layoutMode,overview,editing,opaqueOverlay)',activity)
+        self.assertIn('LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)',activity)
         self.assertIn('Triple("Edit shortcuts","edit"',activity)
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
@@ -96,7 +98,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)
         self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("val textHeight=ceil(24*",layout)
-        self.assertIn("HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)",activity)
+        self.assertNotIn('else "All apps"',activity)
+        drawer=activity[activity.index('val dismissSwipe='):activity.index('val profileEntries=snapshot?')]
+        self.assertLess(drawer.index('Text("All profiles")'),drawer.index('GlyphButton("Sort"'))
         self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
 
     def test_universal_search_local_only(self):
@@ -145,7 +149,17 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('HomeSearchBar',activity)
         self.assertNotIn('UniversalSearch.calculate(searchQuery)',activity)
         self.assertNotIn('UniversalSearch.rank(searchQuery',activity)
-        self.assertEqual(activity.count('searchOverlay=searchMode'),1)
+        # Standard uses the home gesture; alternative modes expose deliberate Home search controls.
+        self.assertEqual(activity.count('searchOverlay=searchMode'),3)
+        alternate=activity[activity.index('}else if(layoutMode==LauncherLayoutMode.SEARCH&&!editing)'):activity.index('drawerTransition.AnimatedContent')]
+        self.assertEqual(alternate.count('searchOverlay=searchMode'),2)
+        self.assertNotIn('drawer=true',alternate)
+        self.assertNotIn('WidgetArea(',alternate)
+        self.assertNotIn('FolderTile(',alternate)
+        self.assertIn('LauncherLayoutMode.page(eligible,index,capacity)',alternate)
+        self.assertIn('searchOnly&&query.isBlank()',activity)
+        self.assertIn('LauncherModePicker(draftLayoutMode)',activity)
+        self.assertIn('LauncherModePicker(options.layoutMode)',(base/'SetupWizard.kt').read_text())
     def test_app_pin_and_opt_in_ai_boundaries(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -198,7 +212,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertNotIn("surfaceContainerHigh",search)
+        self.assertIn("SettingsRowShape(j,group.entries.size)",settings)
+        self.assertIn("LauncherSearchField(query",settings)
+        self.assertIn("Surface(shape=MaterialTheme.shapes.large",search)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():
@@ -239,7 +255,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("drawerSort,localUsageRecords()",activity)
         self.assertIn("val now=System.currentTimeMillis()",launch)
         self.assertIn("val saved=editor.commit();revision++",launch)
-        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision)",activity)
+        self.assertIn("val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision,editing)",activity)
         self.assertIn("val cells=workspaceCells[index]",activity)
         self.assertIn("DrawerOrganization.orderBy(filtered.map",activity)
         self.assertIn("DrawerOrganization.effectiveSort",activity)
@@ -379,7 +395,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("weight(1f,fill=immersive)",search)
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
-        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
+        self.assertIn('if(!appsEnabled||(searchOnly&&query.isBlank()))emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))',search)
+        self.assertIn('matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))',search)
+        self.assertIn('expandedApps=!expandedApps',search)
+        self.assertIn('prefs.getBoolean(SearchConversions.COMPACT,false)',search)
+        self.assertIn('if(conversionsEnabled)SearchConversions.convert(query) else null',search)
     def test_dedicated_search_settings_and_session_credentials(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -487,7 +507,7 @@ class ManifestTests(unittest.TestCase):
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("iconSwipeAction(target.key)",activity)
         self.assertIn("if(action!=null)launchApp(action)",activity)
-        self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
+        self.assertIn("acceptsSwipe={source->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!drawer&&!editing",activity)
         engine=(base/"WebSearchEngine.kt").read_text()
         self.assertNotIn("const val ENDPOINT",engine)
         self.assertNotIn("goreecloud.com",engine)
