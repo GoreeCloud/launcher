@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T11:19:20+00:00 |
+| Last edited | 2026-12-12T10:24:33+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -70,3 +70,10 @@ Editor-only preview width capped at 420dp and 82% available width, height fracti
 Home Editor exact 3d6dd1f local 198 JVM tests, 39 source contracts and lint passed. Settings exact 27ff61b API35 profile job 149931411879 failed due to ADB device offline during reactivation, not a demonstrated app assertion failure. Direct private log digest 155d65519838a02e6ddd677f497b8368a83819ae5de4170ccd0481edca5d979e. Profile reactivation remains unverified for that run. Keep strict runtime acceptance tests unchanged. Previous native integration and corrective modernization revisions passed eight hosted checks each.
 
 Distinct draft version 0.20.12/code59 for consolidation. Reuse existing PR62 inventory tooling at bc1c252290d9415c027cb37b03afc7a6d1476b7c with explicit pinned native GC UI module support and negative integrity tests; no duplicate inventory mechanism. Existing Build58 exact signed artifact remains unchanged. Earlier native graph was used only as a compatibility fixture for the new inventory code; its supplied source label is not an attestation of a fresh export. Final evidence must come from the exact Build59 checkout and hosted unsigned artifact. No main merge, production release, or signing authorized by these changes. Full qualification, actual Build58-to-next-candidate migration and owner-local signing gates remain open.
+
+
+## Build 59 motion qualification correction — December 12
+
+Exact f275ddb completed seven of eight hosted jobs, including upgrade and all profile APIs 34–36. Motion job 149938208800 failed after successful folder creation/addition/cleanup steps at the final Off detail assertion; hierarchy showed the setting title at the clipped bottom edge without its detail. This supports a viewport visibility hypothesis, not proof of the persisted state at failure. Both On/Off checks now explicitly scroll to the same exact state text and additionally require the matching persisted boolean via the already-admitted disposable emulator's debug preferences. No setting or folder behavior changed, no assertion removed without stronger replacement, no real phone data accessed. Existing strict folder layout, membership, removal and upgrade assertions retained.
+
+Current GC UI main 9ed54a850e84b0ded6dfe03d71efe1db07d65e74 verified: all eight consumed files byte-identical by upstream blob identity. Pin updated; no native source, token or license bytes changed. Fresh exact checkout/unsigned artifact and all hosted checks required before signing. Prior Build59 APK and evidence retained; previous vulnerability results historical, not clearance for new source. Shared-storage-first policy acknowledged; active Git worktree and tool-local verification logs require local POSIX semantics, no new persistent artifact download or relocation in this correction.

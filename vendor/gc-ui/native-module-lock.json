@@ -1,6 +1,6 @@
 {
   "repository": "GoreeCloud/gc-ui",
-  "commit": "3e7b713f0dd8d0308dfaaae91b724f976db319d3",
+  "commit": "9ed54a850e84b0ded6dfe03d71efe1db07d65e74",
   "path": "android/material3-expressive/gc-ui-compose",
   "files": {
     "build.gradle.kts": "671a61656c0aa0ad263880d6455c3fe1a50e016f2b9f3d913c84b54161adeb31",

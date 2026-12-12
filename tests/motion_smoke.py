@@ -1447,12 +1447,28 @@ def set_folder_fixtures(enabled):
         time.sleep(.4)
     raise AssertionError("Synthetic folder aliases not in requested state")
 
+def assert_folder_drop_state(expected):
+    # Only the already-admitted disposable debug emulator. A visible title can
+    # be at the clipped bottom edge of the lazy settings viewport; scroll to
+    # the exact state label AND verify the persisted value, never infer it.
+    label="On · hold over icon to group" if expected else "Off · preserve ordinary icon movement"
+    settings_item(label,click=False)
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        nodes=[n for n in ET.fromstring(data) if n.get("name")=="folder_drop_enabled"]
+        if len(nodes)==1 and nodes[0].tag=="boolean" and nodes[0].get("value")==str(expected).lower():
+            print("PASS folder drop persisted state",expected,flush=True)
+            return
+        time.sleep(.25)
+    raise AssertionError("Folder drop preference did not persist expected state: "+str(expected))
+
 set_folder_fixtures(True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Folder drops (preview)")
-wait_for("On · hold over icon to group")
+assert_folder_drop_state(True)
 back_to_home()
 
 def place_fixture_on_page2(label):
@@ -1511,7 +1527,7 @@ swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Folder drops (preview)")
-wait_for("Off · preserve ordinary icon movement")
+assert_folder_drop_state(False)
 back_to_home()
 set_folder_fixtures(False)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
