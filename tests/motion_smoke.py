@@ -1061,6 +1061,13 @@ wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
 tap("Clear search","content-desc")
 print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
+# Clear after settings must restore editable focus without an extra tap.
+deadline=time.monotonic()+10
+while time.monotonic()<deadline:
+    field=wait_for("Universal Search query","content-desc")
+    if field.get("focused")=="true":break
+    time.sleep(.3)
+else:raise AssertionError("Clear did not restore Universal Search input focus")
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")

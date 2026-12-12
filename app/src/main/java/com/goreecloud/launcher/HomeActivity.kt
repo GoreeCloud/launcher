@@ -2484,18 +2484,24 @@ class HomeActivity : ComponentActivity() {
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     // A single query row in every presentation, including compact windows.
                     // Keep three 48dp targets at most: clear replaces the decorative magnifier.
+                    val searchKeyboard=LocalSoftwareKeyboardController.current
                     LauncherSearchField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},
                         Modifier.fillMaxWidth().focusRequester(focus).semantics{contentDescription="Universal Search query"},
                         "Search your device",
-                        {if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}
+                        {if(query.isNotEmpty())GlyphButton("Clear search","close"){
+                            query="";resultFilter="all";invalidateAi()
+                            // Returning from settings recreates the dialog's text input.
+                            // Explicit Clear must restore its focus for the next query.
+                            focus.requestFocus();if(autoKeyboard)searchKeyboard?.show()
+                        }
                             else Glyph("search",scheme.onSurfaceVariant,20.dp)},
                         {Row(verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
-                        }},onSearch={keyboard?.hide()},alwaysShowTrailing=true)
+                        }},onSearch={searchKeyboard?.hide()},alwaysShowTrailing=true)
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
-                        if(initialSearchFocus){initialSearchFocus=false;if(autoKeyboard){focus.requestFocus();keyboard?.show()}}
+                        if(initialSearchFocus){initialSearchFocus=false;if(autoKeyboard){focus.requestFocus();searchKeyboard?.show()}}
                     }
                     if(query.isBlank()&&appsEnabled&&!searchOnly){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){

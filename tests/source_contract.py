@@ -104,6 +104,15 @@ class ManifestTests(unittest.TestCase):
         self.assertLess(drawer.index("categories.forEach"),drawer.index('Text("All profiles")'))
         self.assertIn("FlowRow(Modifier.fillMaxWidth().then(dismissSwipe).padding(bottom=4.dp)",drawer)
 
+    def test_universal_search_inline_clear_restores_focus(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        overlay=activity[activity.index("private fun UniversalSearchOverlay("):]
+        clear=overlay[overlay.index('GlyphButton("Clear search","close")'):overlay.index('else Glyph("search",scheme.onSurfaceVariant,20.dp)')]
+        self.assertIn('query="";resultFilter="all";invalidateAi()',clear)
+        self.assertIn("focus.requestFocus();if(autoKeyboard)searchKeyboard?.show()",clear)
+        self.assertIn("val searchKeyboard=LocalSoftwareKeyboardController.current",overlay)
+        self.assertIn("alwaysShowTrailing=true",overlay)
+
     def test_universal_search_local_only(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
