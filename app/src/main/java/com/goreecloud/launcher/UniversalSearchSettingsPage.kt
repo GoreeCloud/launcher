@@ -40,13 +40,9 @@ internal fun UniversalSearchSettingsPage(
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
 ){
     val scheme=MaterialTheme.colorScheme
-    SearchSettingsScaffold("Universal Search Settings",onBack,"Choose what search can access"){
-        Surface(shape=MaterialTheme.shapes.large,color=scheme.primaryContainer,contentColor=scheme.onPrimaryContainer){
-            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text("Local by design",style=MaterialTheme.typography.titleMedium)
-                Text("Search queries stay on this device unless you choose a connected service.",style=MaterialTheme.typography.bodyMedium)
-            }
-        }
+    SearchSettingsScaffold("Universal Search Settings",onBack){
+        Text("Search queries stay on this device unless you choose a connected service.",
+            Modifier.padding(horizontal=14.dp,vertical=4.dp),style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant)
         SearchSettingsGroup("Search options"){
             SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
             SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
@@ -95,12 +91,12 @@ internal fun UniversalSearchSettingsPage(
 }
 
 @Composable
-private fun SearchSettingsScaffold(title:String,onBack:()->Unit,subtitle:String="",content:@Composable ColumnScope.()->Unit){
+private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composable ColumnScope.()->Unit){
     val scheme=MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(),color=scheme.background,contentColor=scheme.onBackground){
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
-                SettingsHeader(title,subtitle){TextButton(onClick=onBack){Text("Back")}}
+                SettingsHeader(title){TextButton(onClick=onBack){Text("Back")}}
             }
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
                 Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
@@ -112,9 +108,8 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,subtitle:String=
 private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
     Column(Modifier.fillMaxWidth()){
         SettingsSectionHeading(title)
-        Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow){
-            Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
-        }
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
+        HorizontalDivider(Modifier.padding(horizontal=14.dp,vertical=6.dp),color=MaterialTheme.colorScheme.outlineVariant)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -187,13 +182,11 @@ private fun SearchSettingChoice(title:String,options:Map<String,String>,selected
 
 @Composable
 private fun SearchSettingToggle(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit){
-    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerLow){
     Row(Modifier.fillMaxWidth().heightIn(min=64.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp)){
             Text(title,style=MaterialTheme.typography.titleMedium)
             Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked=checked,onCheckedChange=null)
-    }
     }
 }

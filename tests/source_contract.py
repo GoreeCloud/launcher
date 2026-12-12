@@ -7,6 +7,39 @@ from search_focus import focused_search_input
 from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class VisualEvidenceTests(unittest.TestCase):
+    def test_capture_is_optional_allowlisted_and_secure_window_gated(self):
+        import struct,tempfile,types
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        node=next(n for n in source.body if isinstance(n,ast.FunctionDef) and n.name=="capture_visual")
+        events=[]
+        payload=b"\x89PNG\r\n\x1a\n"+struct.pack(">I",13)+b"IHDR"+struct.pack(">II",1080,1920)+b"x"*16
+        with tempfile.TemporaryDirectory() as tmp:
+            args=types.SimpleNamespace(visual_evidence=None)
+            def secure(expected):events.append(("secure",expected))
+            def screenshot(*a,**kw):events.append(("capture",));return payload
+            env={"args":args,"VISUAL_STATES":("home-center",),"assert_secure_window":secure,
+                 "subprocess":types.SimpleNamespace(check_output=screenshot),"struct":struct,"adb":[]}
+            exec(compile(ast.Module(body=[node],type_ignores=[]),"<visual capture>","exec"),env)
+            capture=env["capture_visual"]
+            capture("home-center")
+            self.assertEqual(events,[])
+            args.visual_evidence=pathlib.Path(tmp)
+            with self.assertRaises(AssertionError):capture("credential")
+            self.assertEqual(events,[])
+            def blocked(expected):raise AssertionError("secure window")
+            env["assert_secure_window"]=blocked
+            with self.assertRaises(AssertionError):capture("home-center")
+            self.assertEqual(events,[])
+            env["assert_secure_window"]=secure
+            capture("home-center")
+            self.assertEqual(events,[("secure",False),("capture",)])
+            self.assertEqual((args.visual_evidence/"home-center.png").read_bytes(),payload)
+            with self.assertRaises(FileExistsError):capture("home-center")
+            env["subprocess"].check_output=lambda *a,**kw:b"invalid"
+            with self.assertRaises(AssertionError):capture("home-center")
+            self.assertEqual((args.visual_evidence/"home-center.png").read_bytes(),payload)
+
 class SearchFocusTests(unittest.TestCase):
     def test_actual_focused_editor_with_unfocused_wrapper(self):
         wrapper={"class":"android.view.View","content-desc":"Universal Search query",
@@ -292,13 +325,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertIn("SettingsRowShape(j,group.entries.size)",settings)
+        self.assertNotIn("SettingsRowShape",settings)
+        self.assertNotIn("Surface(",settings)
+        self.assertIn("HorizontalDivider",settings)
         self.assertIn("LauncherSearchField(query",settings)
         self.assertIn("SettingsHeader(",settings)
-        self.assertIn("SettingsHeader(title,subtitle)",search)
+        self.assertIn("SettingsHeader(title)",search)
         self.assertIn('SearchSettingsGroup("Connected search")',search)
         self.assertIn("query.isNotBlank()||category==null||it.title==category",settings)
-        self.assertIn("Surface(shape=MaterialTheme.shapes.large",search)
+        group=search[search.index("private fun SearchSettingsGroup"):search.index("internal fun SearchAiCredentialsPage")]
+        toggle=search[search.index("private fun SearchSettingToggle"):]
+        self.assertNotIn("Surface(",group)
+        self.assertNotIn("Surface(",toggle)
+        self.assertIn("HorizontalDivider",group)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():

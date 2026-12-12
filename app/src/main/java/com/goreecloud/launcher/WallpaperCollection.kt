@@ -19,12 +19,12 @@ internal object WallpaperCollection {
         Design("Blue Hour",listOf("#081426","#2A638B","#F4B895","#14243D"),0),
         Design("Dune Light",listOf("#251520","#BD7652","#FFDAA0","#573047"),1),
         Design("Northern Lights",listOf("#07151C","#146E72","#B6FFDA","#203151"),2),
-        Design("Midnight Orbit",listOf("#090E22","#34558C","#E4E8FF","#25294F"),3),
+        Design("Midnight Rack",listOf("#090E22","#34558C","#E4E8FF","#25294F"),3),
         Design("Glacier",listOf("#102239","#517EA5","#D3F5F7","#1C4265"),4),
         Design("Forest Mist",listOf("#0A211F","#397C67","#C2DEAC","#173B35"),0),
         Design("Ocean Current",listOf("#081F42","#087F9B","#91F5E5","#103966"),2),
         Design("Copper Fold",listOf("#2B171D","#BE7351","#FFD4A2","#552B39"),4),
-        Design("Desert Moon",listOf("#24192C","#795478","#FFCE8A","#3C2949"),3),
+        Design("Copper Patchbay",listOf("#24192C","#795478","#FFCE8A","#3C2949"),3),
         Design("Quiet Horizon",listOf("#182C43","#729FA8","#FFE0BA","#2B4D65"),1),
         Design("Obsidian Glass",listOf("#0B1019","#34415D","#C0CDE8","#202938"),5),
         Design("Emerald Canopy",listOf("#0D2E25","#347B54","#DBE9A4","#12392D"),0),
@@ -32,16 +32,16 @@ internal object WallpaperCollection {
         Design("Lavender Drift",listOf("#231B46","#8063B6","#F0D6FF","#37315A"),2),
         Design("Monochrome Atlas",listOf("#141C27","#596C7E","#D8E4E9","#263341"),7),
         Design("Coral Coast",listOf("#173344","#398B9B","#FFD4AF","#2C5261"),1),
-        Design("Celestial Eclipse",listOf("#090D29","#6352AA","#FFCEAF","#23254F"),8),
+        Design("Silicon Core",listOf("#090D29","#6352AA","#FFCEAF","#23254F"),8),
         Design("Jade Silk",listOf("#112F37","#2E9584","#C5F7CE","#184954"),4),
         Design("Rain on Slate",listOf("#101D2D","#4C6A89","#CADCF4","#263A53"),9),
         Design("Rosewood",listOf("#331D2C","#B06173","#F4BEB0","#532D48"),5)
     )
-    val categories=listOf("Landscapes","Atmosphere","Space","Sculptural","Graphic")
+    val categories=listOf("Landscapes","Atmosphere","Technology","Sculptural","Graphic")
     fun category(index:Int)=when(designs[index].style){
         0,1->"Landscapes"
         2,9->"Atmosphere"
-        3,8->"Space"
+        3,8->"Technology"
         4,5,6->"Sculptural"
         else->"Graphic"
     }
@@ -93,15 +93,50 @@ internal object WallpaperCollection {
                     c.drawPath(path,p)
                 }
             }
-            3 -> { // planetary limb with restrained stars and orbital rings
-                p.shader=null;val r=Random(1024+index)
-                repeat(180){p.color=withAlpha(colors[2],36+r.nextInt(145));c.drawCircle(r.nextFloat()*1000,r.nextFloat()*1900,.6f+r.nextFloat()*1.8f,p)}
-                val x=focalX;val y=930f
-                p.shader=RadialGradient(x-110f,y-150f,510f,intArrayOf(colors[2],colors[1],colors[3],colors[0]),floatArrayOf(0f,.45f,.76f,1f),Shader.TileMode.CLAMP)
-                c.drawCircle(x,y,380f,p)
-                p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.4f
-                c.withSave{rotate(-24f,x,y);repeat(4){n->p.color=withAlpha(colors[2],150-n*28);drawOval(x-610-n*25,y-130-n*8,x+610+n*25,y+130+n*8,p)}}
-                p.style=Paint.Style.FILL
+            3 -> { // front-plane network equipment: rack units or fiber patch panel
+                val rack=index==3
+                val left=145f;val right=855f;val top=510f;val bottom=1640f
+                p.shader=LinearGradient(left,top,right,bottom,intArrayOf(colors[3],colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(left,top,right,bottom,28f,28f,p)
+                p.shader=null;p.color=mix(colors[3],colors[2],.25f)
+                c.drawRoundRect(left+18,top+18,left+54,bottom-18,8f,8f,p)
+                c.drawRoundRect(right-54,top+18,right-18,bottom-18,8f,8f,p)
+                for(i in 0..22){
+                    p.color=colors[0];val y=top+42+i*47
+                    c.drawCircle(left+36,y,4f,p);c.drawCircle(right-36,y,4f,p)
+                }
+                for(unit in 0..6){
+                    val y=top+65+unit*143f
+                    p.shader=LinearGradient(0f,y,0f,y+126,intArrayOf(mix(colors[3],colors[2],.20f),colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                    c.drawRoundRect(left+66,y,right-66,y+126,9f,9f,p)
+                    p.shader=null
+                    for(port in 0..7){
+                        val x=left+100+port*61f
+                        p.color=mix(colors[0],colors[1],.15f)
+                        c.drawRoundRect(x,y+35,x+46,y+84,4f,4f,p)
+                        p.color=mix(colors[2],colors[1],.28f)
+                        if(rack){
+                            c.drawRect(x+9,y+42,x+37,y+46,p)
+                            p.color=colors[3];c.drawRect(x+10,y+59,x+36,y+74,p)
+                        }else{
+                            c.drawRoundRect(x+10,y+46,x+36,y+71,5f,5f,p)
+                            p.color=colors[0];c.drawRect(x+17,y+51,x+29,y+66,p)
+                        }
+                    }
+                    p.color=colors[2];c.drawCircle(right-88,y+19,3.5f,p)
+                    p.color=withAlpha(colors[2],70);c.drawRect(left+84,y+105,right-84,y+107,p)
+                }
+                if(!rack){
+                    // Each cable originates at a visible patch connector; no fabricated network topology.
+                    for(port in 0..5){
+                        val x=left+123+port*61f
+                        val y=top+65+(port%3)*143f+62
+                        val path=Path().apply{moveTo(x,y);cubicTo(x,y+130,right-100,y+180,right-92,bottom+80+port*28)}
+                        p.style=Paint.Style.STROKE;p.strokeCap=Paint.Cap.ROUND;p.strokeWidth=15f;p.color=colors[0];c.drawPath(path,p)
+                        p.strokeWidth=8f;p.color=mix(colors[1],colors[2],.32f+port*.08f);c.drawPath(path,p)
+                        p.style=Paint.Style.FILL
+                    }
+                }
             }
             4 -> { // sculpted silk, narrow light along each fold
                 for(i in 0..5){
@@ -138,11 +173,34 @@ internal object WallpaperCollection {
                 }
                 p.style=Paint.Style.FILL
             }
-            8 -> { // offset eclipse and luminous atmospheric ring
-                p.shader=RadialGradient(focalX,850f,660f,intArrayOf(colors[2],colors[1],withAlpha(colors[2],0)),floatArrayOf(0f,.46f,1f),Shader.TileMode.CLAMP)
-                c.drawCircle(focalX,850f,660f,p)
-                p.shader=null;p.color=colors[0];c.drawCircle(focalX-32f,850f-25f,370f,p)
-                p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.color=withAlpha(colors[2],120);c.drawCircle(focalX-32f,825f,372f,p);p.style=Paint.Style.FILL
+            8 -> { // stylized printed circuit board with a single packaged processor
+                val x=500f;val y=1070f
+                p.shader=null;p.style=Paint.Style.STROKE
+                for(side in 0..3)c.withSave{
+                    rotate(side*90f,x,y)
+                    for(pin in 0..11){
+                        val px=x-165+pin*30f
+                        val bend=if(pin<6)-1f else 1f
+                        val end=px+bend*(30+pin%6*17)
+                        val path=Path().apply{moveTo(px,y-215);lineTo(px,y-330-pin%3*26);lineTo(end,y-410-pin%3*26);lineTo(end,y-550-pin%4*18)}
+                        p.strokeWidth=3f;p.color=withAlpha(colors[2],125);drawPath(path,p)
+                        p.style=Paint.Style.FILL;drawCircle(end,y-550-pin%4*18,6f,p)
+                        p.style=Paint.Style.STROKE
+                    }
+                }
+                p.style=Paint.Style.FILL
+                p.shader=LinearGradient(x-245,y-245,x+245,y+245,intArrayOf(colors[3],colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(x-230,y-230,x+230,y+230,16f,16f,p)
+                p.shader=null;p.color=mix(colors[2],colors[1],.45f)
+                for(side in 0..3)c.withSave{
+                    rotate(side*90f,x,y)
+                    for(pin in 0..11){val px=x-165+pin*30f;drawRect(px-6,y-250,px+6,y-206,p)}
+                }
+                p.shader=LinearGradient(x-175,y-175,x+175,y+175,intArrayOf(colors[2],colors[1],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(x-180,y-180,x+180,y+180,12f,12f,p)
+                p.shader=null;p.color=withAlpha(colors[0],120)
+                for(row in 0..7)for(col in 0..7)c.drawRect(x-144+col*37,y-144+row*37,x-113+col*37,y-113+row*37,p)
+                p.color=colors[2];c.drawCircle(x-199,y-199,7f,p)
             }
             9 -> { // rain in diagonal motion with fine droplets
                 p.shader=null;val r=Random(713+index)

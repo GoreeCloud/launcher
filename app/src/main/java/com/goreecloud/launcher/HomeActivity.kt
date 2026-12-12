@@ -1359,7 +1359,7 @@ class HomeActivity : ComponentActivity() {
                     }else if(wallpapersOpen){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
-                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · ${WallpaperCollection.designs.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
+                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("Built-in collection · ${WallpaperCollection.designs.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
                         }
                         var wallpaperCategory by remember { mutableStateOf<String?>(null) }
                         if(wallpaperChoice<0){
@@ -2857,6 +2857,7 @@ class HomeActivity : ComponentActivity() {
                     "plus"->{moveTo(12f,5f);lineTo(12f,19f);moveTo(5f,12f);lineTo(19f,12f)}
                     "up"->{moveTo(5f,15f);lineTo(12f,8f);lineTo(19f,15f)}
                     "down"->{moveTo(5f,9f);lineTo(12f,16f);lineTo(19f,9f)}
+                    "launch"->{moveTo(13f,4f);lineTo(20f,4f);lineTo(20f,11f);moveTo(20f,4f);lineTo(10f,14f);moveTo(10f,5f);lineTo(4f,5f);lineTo(4f,20f);lineTo(19f,20f);lineTo(19f,14f)}
                     "forward"->{moveTo(9f,5f);lineTo(16f,12f);lineTo(9f,19f)}
                     "trash"->{moveTo(4f,7f);lineTo(20f,7f);moveTo(9f,4f);lineTo(15f,4f);moveTo(6f,7f);lineTo(7f,20f);lineTo(17f,20f);lineTo(18f,7f);moveTo(10f,10f);lineTo(10f,17f);moveTo(14f,10f);lineTo(14f,17f)}
                     "wallpaper"->{moveTo(3f,4f);lineTo(21f,4f);lineTo(21f,20f);lineTo(3f,20f);close();moveTo(3f,16f);lineTo(9f,10f);lineTo(15f,16f);lineTo(18f,13f);lineTo(21f,16f)}
@@ -3152,7 +3153,7 @@ class HomeActivity : ComponentActivity() {
                             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                                 if(editable&&!live){GlyphButton("Edit apps","edit",edit);GlyphButton("Reorder","sort",reorder)}
                                 if(editable&&move!=null)GlyphButton("Move page","move",move)
-                                if(visible.isNotEmpty())GlyphButton("Open first app","forward"){launch(visible.first())}
+                                if(visible.isNotEmpty())GlyphButton("Open first app","launch"){launch(visible.first())}
                                 if(editable)IconButton(onClick=remove,modifier=Modifier.semantics{contentDescription=if(live)"Remove from Home" else "Remove"}){
                                     Glyph("minus",scheme.error)
                                 }

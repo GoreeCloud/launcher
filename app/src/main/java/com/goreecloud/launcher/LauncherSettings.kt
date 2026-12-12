@@ -1,11 +1,9 @@
 package com.goreecloud.launcher
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
@@ -32,7 +30,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
     val keyboard=LocalSoftwareKeyboardController.current
     LaunchedEffect(query,category){if(visible.isNotEmpty())listState.scrollToItem(0)}
     Column(Modifier.fillMaxSize()) {
-        SettingsHeader("Launcher Settings","Make your launcher yours"){
+        SettingsHeader("Launcher Settings"){
             IconButton(onClick=back,modifier=Modifier.semantics{contentDescription="Back from settings"}){backGlyph()}
         }
         LauncherSearchField(query,{query=it.take(120)},Modifier.fillMaxWidth().padding(bottom=12.dp),
@@ -67,14 +65,15 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
                 }
                 items(group.entries.size){j->
                     val entry=group.entries[j]
-                    Surface(shape=SettingsRowShape(j,group.entries.size),color=MaterialTheme.colorScheme.surfaceContainerLow){
+                    Column(Modifier.fillMaxWidth()){
                     Row(Modifier.fillMaxWidth().clickable(role=Role.Button){keyboard?.hide();entry.action()}.heightIn(min=64.dp).padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f).padding(end=12.dp)){
                             Text(entry.title,style=MaterialTheme.typography.titleMedium)
                             Text(entry.detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Surface(shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.surfaceContainerHighest){Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=9.dp,vertical=4.dp))}
+                        Text("›",style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if(j<group.entries.lastIndex)HorizontalDivider(Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -83,26 +82,13 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
 }
 
 
-/** Tonal rows form a section with large outer and small inner corners. */
+/** Compact, unboxed shared settings toolbar. */
 @Composable
-internal fun SettingsRowShape(index:Int,count:Int)=RoundedCornerShape(
-    topStart=if(index==0)26.dp else 5.dp,topEnd=if(index==0)26.dp else 5.dp,
-    bottomStart=if(index==count-1)26.dp else 5.dp,bottomEnd=if(index==count-1)26.dp else 5.dp)
-
-/** Shared settings chrome uses the pinned GoreeCloud theme's semantic roles. */
-@Composable
-internal fun SettingsHeader(title:String,subtitle:String,back:@Composable ()->Unit){
-    val scheme=MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(bottom=10.dp),shape=MaterialTheme.shapes.extraLarge,
-        color=scheme.surfaceContainerLow,contentColor=scheme.onSurface){
-        Row(Modifier.fillMaxWidth().padding(end=14.dp,top=10.dp,bottom=12.dp),
-            verticalAlignment=Alignment.CenterVertically){
-            back()
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text(title,style=MaterialTheme.typography.headlineSmall)
-                if(subtitle.isNotEmpty())Text(subtitle,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-            }
-        }
+internal fun SettingsHeader(title:String,back:@Composable ()->Unit){
+    Row(Modifier.fillMaxWidth().padding(bottom=8.dp,end=12.dp).heightIn(min=56.dp),
+        verticalAlignment=Alignment.CenterVertically){
+        back()
+        Text(title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
     }
 }
 
@@ -111,7 +97,6 @@ internal fun SettingsHeader(title:String,subtitle:String,back:@Composable ()->Un
 internal fun SettingsSectionHeading(title:String){
     Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=18.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Box(Modifier.width(4.dp).height(20.dp).background(MaterialTheme.colorScheme.primary,MaterialTheme.shapes.small))
         Text(title,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface,
             modifier=Modifier.weight(1f).semantics{heading()})
     }

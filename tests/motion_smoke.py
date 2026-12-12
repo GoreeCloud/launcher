@@ -4,6 +4,7 @@ Only the disposable emulator may change its default home during the final role t
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -22,12 +23,35 @@ parser.add_argument("--confirm-disposable-emulator",required=True,action="store_
 parser.add_argument("--focused",choices=("setup","profiles","interactions"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
+parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
+                    help="Capture an allowlisted set of non-secret states on the fresh hosted QA runner only")
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
 def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
+VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
+               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder")
+if args.visual_evidence is not None:
+    assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
+    assert args.focused is None and args.serial=="emulator-5554"
+    assert run("emu","avd","name").splitlines()[0].strip()=="launcher_motion_qa"
+    expected=Path(os.environ["RUNNER_TEMP"]).resolve()/"launcher-visual-evidence"
+    assert args.visual_evidence.resolve()==expected and not expected.exists()
+    expected.mkdir(mode=0o700)
+
+def capture_visual(state):
+    if args.visual_evidence is None:return
+    assert state in VISUAL_STATES
+    # Never capture a secure credential window or another application's foreground.
+    assert_secure_window(False)
+    png=subprocess.check_output(adb+["exec-out","screencap","-p"],timeout=20)
+    assert 32<len(png)<=12_000_000 and png[:8]==b"\x89PNG\r\n\x1a\n"
+    assert png[12:16]==b"IHDR" and struct.unpack(">II",png[16:24])==(1080,1920)
+    with (args.visual_evidence/(state+".png")).open("xb") as f:f.write(png)
+    print("Captured synthetic visual state:",state,flush=True)
+
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
 def hierarchy():
     try:
@@ -988,6 +1012,7 @@ def exercise_centered_defaults():
     assert before.get("seeded")=="true","Fresh home was not seeded"
     assert before.get("page_count")=="3" and before.get("primary_home_page")=="1" and before.get("default_home_page")=="1",before.keys()
     assert not before.get("home") and not before.get("home_page_2"),"Fresh neighboring pages are not empty"
+    capture_visual("home-center")
     for direction,sequence in (("left",(3,1,2)),("right",(1,3,2))):
         for index in sequence:
             swipe_workspace(direction)
@@ -1011,6 +1036,7 @@ def exercise_centered_defaults():
     right=next(n for n in nodes if n.get("content-desc")=="Home preview 3")
     a,b,c=map(bounds,(left,active,right))
     assert a[0]<b[0] and c[2]>b[2] and a[2]-a[0]>24 and c[2]-c[0]>24,"Editor neighbors not meaningfully visible"
+    capture_visual("home-editor")
     x1,y1,x2,y2=b
     touch("swipe",x1+16,(y1+y2)//2,x2-16,(y1+y2)//2,350)
     preview(1)
@@ -1101,6 +1127,7 @@ density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
 tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
+capture_visual("search-settings-light")
 settings_item("Your SearXNG HTTPS origin")
 touch("text","https://search.example")
 settings_item("Save server")
@@ -1229,14 +1256,20 @@ assert_clean_home()
 print("PASS explicit edit mode; preview, Done and Back return to clean home",flush=True)
 open_editor()
 tap("Wallpapers")
-wait_for("GoreeCloud collection · 20 originals")
-tap("Space")
-wait_for("Midnight Orbit")
+wait_for("Built-in collection · 20 originals")
+tap("Technology")
+wait_for("Midnight Rack")
 assert not any(n.get("text")=="Blue Hour" for n in tree()),"Wallpaper category leaked other designs"
-tap("Midnight Orbit")
+if args.visual_evidence is not None:
+    wait_for("Midnight Rack","content-desc")
+    capture_visual("wallpaper-technology")
+tap("Midnight Rack")
 wait_for("Apply to home screen")
+if args.visual_evidence is not None:
+    wait_for("Midnight Rack","content-desc")
+    capture_visual("wallpaper-preview")
 tap("Choose another")
-wait_for("Midnight Orbit")
+wait_for("Midnight Rack")
 tap("All")
 wait_for("Blue Hour")
 tap("Back","content-desc")
@@ -1326,6 +1359,7 @@ while time.monotonic()<deadline:
     if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
     time.sleep(.4)
 else:raise AssertionError("Widget picker did not expose side-by-side add actions")
+capture_visual("widget-catalog")
 tap("Find widgets")
 touch("text","zzznomatchingwidget")
 touch("keyevent","KEYCODE_BACK")
@@ -1384,6 +1418,7 @@ def back_to_home():
     wait_for("Page 1 of 2","content-desc")
 
 open_settings()
+capture_visual("launcher-settings-light")
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
 settings_item("Launcher theme")
@@ -1395,6 +1430,7 @@ run("shell","am","force-stop",PKG)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+capture_visual("launcher-settings-dark")
 settings_item("Launcher theme",click=False)
 settings_item("Dark",click=False)
 wait_theme("false")
@@ -1917,6 +1953,7 @@ assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
+capture_visual("folder")
 tap("Remove","content-desc")
 wait_for("Remove folder?")
 tap("Remove")
