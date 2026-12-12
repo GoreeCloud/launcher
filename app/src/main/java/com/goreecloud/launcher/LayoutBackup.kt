@@ -42,7 +42,10 @@ internal object LayoutBackup {
             }
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
-        prefs[HomePageSettings.DEFAULT_KEY]?.let{p.setProperty(HomePageSettings.DEFAULT_KEY,it.toString())}
+        for(key in listOf(HomePageSettings.DEFAULT_KEY,HomePageSettings.PRIMARY_KEY)){
+            val value=prefs[key]?:if(HomeDefaults.freshWorkspace(prefs))HomeDefaults.primaryPage(prefs) else null
+            value?.let{p.setProperty(key,it.toString())}
+        }
         for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
         (prefs["favorites"] as? String)?.let { p.setProperty("favorites",it) }
         for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
@@ -68,10 +71,10 @@ internal object LayoutBackup {
         val count=p.getProperty("page_count")?.toIntOrNull()
         require(count!=null && count in 1..8){"Invalid page count"}
         val out=linkedMapOf<String,Any>("page_count" to count)
-        if(p.containsKey(HomePageSettings.DEFAULT_KEY)){
-            val index=p.getProperty(HomePageSettings.DEFAULT_KEY).toIntOrNull()
-            require(index!=null&&index in 0 until count){"Invalid default page"}
-            out[HomePageSettings.DEFAULT_KEY]=index
+        for(key in listOf(HomePageSettings.DEFAULT_KEY,HomePageSettings.PRIMARY_KEY))if(p.containsKey(key)){
+            val index=p.getProperty(key).toIntOrNull()
+            require(index!=null&&index in 0 until count){"Invalid home page index"}
+            out[key]=index
         }
         val folders=mutableSetOf<String>()
         for(i in 0 until count){

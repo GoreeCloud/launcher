@@ -6,7 +6,7 @@
 - Show wider neighboring Home Editor previews with a dominant selected card; loop editor previews for three or more pages.
 - Full-screen two-column widget catalog with inset-safe scrolling and accessible add actions; retain static previews and explicit widget binding.
 - Compact folder title/count row and accessible glyph actions; keep search, existing folder preferences and removal behavior.
-- Existing page data remains unchanged; centered three-page default, settings and wallpaper redesign still pending. Development candidate only.
+- Seed fresh layouts with three pages and a centered main/default page. Existing layouts retain their pages and can explicitly add missing empty neighbors without dropping existing content. Keep primary page identity in backup and page remapping. Settings and wallpaper redesign remain pending. Development candidate only.
 
 ## Unreleased — 0.20.14 (61) — physical UI feedback
 

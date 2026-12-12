@@ -72,4 +72,12 @@ class LayoutBackupTest {
         assertFalse(result.values.any{it.toString().contains("com.example.work")})
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(LayoutBackup.encode(values)+"home_page_1=profile:12:com.example.work/.Main\n".toByteArray())}
     }
+    @Test fun primaryPageBackupValidatedAndIndependent(){
+        val p=values+(HomePageSettings.PRIMARY_KEY to 1)+(HomePageSettings.DEFAULT_KEY to 0)
+        val result=LayoutBackup.decode(LayoutBackup.encode(p))
+        assertEquals(1,result[HomePageSettings.PRIMARY_KEY]);assertEquals(0,result[HomePageSettings.DEFAULT_KEY])
+        assertTrue(LayoutBackup.ownedKey(HomePageSettings.PRIMARY_KEY))
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.PRIMARY_KEY to 2))}
+        assertFalse(LayoutBackup.decode(LayoutBackup.encode(values)).containsKey(HomePageSettings.PRIMARY_KEY))
+    }
 }

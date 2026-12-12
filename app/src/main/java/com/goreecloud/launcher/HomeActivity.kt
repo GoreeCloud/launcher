@@ -548,6 +548,7 @@ class HomeActivity : ComponentActivity() {
         else if(key=="dock")DockLayout.decode(prefs.getString(key,"").orEmpty()) else Workspace.decode(prefs.getString(key,"").orEmpty())
     private fun put(key: String, items: List<String>) { if(WorkspaceEditLock.protectedList(key)&&!allowLayoutEdit())return; prefs.edit { putString(key,items.joinToString("\n")) }; revision++ }
     private fun pages() = HomeDefaults.pageCount(prefs.all)
+    private fun primaryHomePage() = HomeDefaults.primaryPage(prefs.all)
     private fun homeMode()=prefs.getString("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
@@ -569,7 +570,7 @@ class HomeActivity : ComponentActivity() {
     }
     private fun displayedTiles(page:Int,columns:Int):List<String> {
         val manual=list(Workspace.pageKey(page))
-        if(page!=0||homeMode()=="manual")return manual
+        if(page!=primaryHomePage()||homeMode()=="manual")return manual
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
         val visibleProfiles=SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
@@ -578,7 +579,7 @@ class HomeActivity : ComponentActivity() {
         return (rankedHome(columns)+pinned).distinct().take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
-    private fun autoPage(page:Int)=page==0&&homeMode()!="manual"
+    private fun autoPage(page:Int)=page==primaryHomePage()&&homeMode()!="manual"
     private fun allowAutomaticPageEdit(vararg pages:Int?):Boolean{
         if(pages.none{it!=null&&autoPage(it)}||AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,currentRelated()!=null))return true
         toast("Home recommendations are loading. Try again or choose Manual in Launcher Settings.")
@@ -624,12 +625,18 @@ class HomeActivity : ComponentActivity() {
         val old=pageTiles(page);val next=Workspace.toggle(old,item,homeCapacity())
         if(next==old)toast("Page is full; add another home screen") else editPage(page,next)
     }
-    private fun changePageOrder(order:List<Int>):Boolean {
+    private fun changePageOrder(order:List<Int>,preservePrimary:Boolean=false):Boolean {
         if(!allowLayoutEdit())return false
         if(prefs.getInt("pending_widget",-1)>=0){toast("Finish or cancel the pending widget first");return false}
-        val automatic=autoPage(0)&&order.firstOrNull()!=0
-        if(automatic&&!allowAutomaticPageEdit(0))return false
-        val source=if(automatic)prefs.all.toMutableMap().apply{put("home",pageTiles(0).joinToString("\n"))}else prefs.all
+        val primary=primaryHomePage()
+        val automatic=!preservePrimary&&autoPage(primary)&&order.indexOf(primary)!=primary
+        if(automatic&&!allowAutomaticPageEdit(primary))return false
+        val source=prefs.all.toMutableMap()
+        if(automatic)source[Workspace.pageKey(primary)]=pageTiles(primary).joinToString("\n")
+        if(preservePrimary){
+            source[HomePageSettings.PRIMARY_KEY]=primary
+            source[HomePageSettings.DEFAULT_KEY]=HomeDefaults.defaultPage(prefs.all)
+        }
         val mapped=PageOrder.remap(source,order)
         val editor=prefs.edit()
         (0 until Workspace.MAX_PAGES).flatMap(PageOrder::keys).forEach{editor.remove(it)}
@@ -671,7 +678,7 @@ class HomeActivity : ComponentActivity() {
         val pageSeed=HomeDefaults.seedPages(snapshot,home)
         prefs.edit {
             putString("dock",dock.joinToString("\n"))
-            remove(WorkspaceSlots.key(0))
+            remove(WorkspaceSlots.key(HomeDefaults.primaryPage(snapshot)))
             for((key,value)in pageSeed)when(value){is String->putString(key,value);is Int->putInt(key,value)}
             putInt("rows",rows);putInt("columns",columns);putBoolean("seeded",true)
             if(firstSeed&&!snapshot.containsKey("show_dock"))putBoolean("show_dock",true)
@@ -1001,7 +1008,8 @@ class HomeActivity : ComponentActivity() {
             val layoutMode=LauncherLayoutMode.from(prefs.all)
             val count=pages()
             val layoutLocked=layoutLocked()
-            val defaultHomePage=HomePageSettings.defaultIndex(prefs.getInt(HomePageSettings.DEFAULT_KEY,0),count)
+            val defaultHomePage=HomeDefaults.defaultPage(prefs.all)
+            val primaryHomePage=primaryHomePage()
             val pager=key(count){rememberPagerState(initialPage=LoopingHomePages.center(count,defaultHomePage)){LoopingHomePages.slots(count)}}
             fun logicalPage()=LoopingHomePages.logical(count,pager.currentPage)
             fun homeTarget(index:Int)=LoopingHomePages.nearest(count,pager.currentPage,index)
@@ -1017,7 +1025,7 @@ class HomeActivity : ComponentActivity() {
             }
             val related=currentRelated()
             val workApps=related?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}.associateBy{it.entry.key}
-            fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null))
+            fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null),primaryHomePage)
             var requestedPage by remember { mutableStateOf<Int?>(null) }
             // Retain the Apps Only page while settings or the editor replaces its composition.
             var appsOnlyPage by remember { mutableIntStateOf(0) }
@@ -1791,8 +1799,8 @@ class HomeActivity : ComponentActivity() {
                                 val topSlot=if(widgetBottom)1 else 0
                                 val bottomSlot=1-topSlot
                                 val widgetHeights=(0 until WidgetSlots.CAPACITY).filter{widgetId(index,it)>=0}.map{prefs.getInt(WidgetSlots.heightKey(index,it),120).coerceIn(80,240)}
-                                val companions=if(index==0)HomeCompanions.folders(prefs.all)else emptyList()
-                                val glance=index==0&&HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)
+                                val companions=if(index==primaryHomePage)HomeCompanions.folders(prefs.all)else emptyList()
+                                val glance=index==primaryHomePage&&HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)
                                 val fontScale=LocalDensity.current.fontScale.coerceIn(.8f,3f)
                                 val glanceHeight=HomeCompanions.glanceHeight(fontScale)
                                 val companionHeight=HomeCompanions.folderHeight(fontScale)
@@ -2037,8 +2045,18 @@ class HomeActivity : ComponentActivity() {
                     FolderContents(HomeCompanions.titles.getValue(companionTarget),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
                         {},{},{setHomeCompanion(companionTarget,false);dialog=""},null,editable=!layoutLocked,live=true)
                 }
-                "pageSettings" -> Menu("Home pages",{dialog="settings"},(0 until count).map{index->
-                    ("${index+1}. ${pageName(index)}"+if(index==defaultHomePage)" · Default" else "") to {selectedPage=index;dialog="pageOptions"}})
+                "pageSettings" -> Menu("Home pages",{dialog="settings"},buildList<Pair<String,()->Unit>>{
+                    PageOrder.withNeighbors(count,defaultHomePage)?.let{order->
+                        add("Add empty neighboring pages" to {
+                            if(changePageOrder(order,preservePrimary=true)){
+                                requestedPage=order.indexOf(defaultHomePage);settingsOpen=false;dialog=""
+                            }
+                        })
+                    }
+                    (0 until count).forEach{index->
+                        add(("${index+1}. ${pageName(index)}"+if(index==defaultHomePage)" · Default" else "") to {selectedPage=index;dialog="pageOptions"})
+                    }
+                })
                 "pageOptions" -> Menu("Home page ${selectedPage+1}",{dialog="pageSettings"},if(selectedPage !in 0 until count)emptyList() else listOf(
                     "Rename page" to {dialog="renameHomePage"},
                     (if(selectedPage==defaultHomePage)"Default home (selected)" else "Set as default home") to {
@@ -2093,8 +2111,8 @@ class HomeActivity : ComponentActivity() {
                     Menu(when(setting){"rows"->"Home grid rows";"columns"->"Home grid columns";"drawer_rows"->"Drawer grid rows";"drawer_columns"->"Drawer grid columns";else->"Icon size"},{dialog="settings"},
                         values.map{n->n.toString() to {prefs.edit{putInt(if(setting=="size")"icon_size" else setting,n)};revision++;dialog="settings"}})
                 }
-                "recommended" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace page-one shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
-                    confirmButton={TextButton(onClick={if(list("home").any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
+                "recommended" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace main-home shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
+                    confirmButton={TextButton(onClick={if(list(Workspace.pageKey(primaryHomePage)).any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
                     dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
                 "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString("icon_shape",v) };revision++;dialog=""}})
                 "packs" -> {

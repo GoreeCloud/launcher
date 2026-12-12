@@ -320,7 +320,7 @@ class ManifestTests(unittest.TestCase):
     def test_automatic_home_does_not_flash_manual_or_invalidate_stable_profiles(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         display=activity[activity.index("private fun displayedTiles"):activity.index("private fun pageTiles")]
-        self.assertIn('if(page!=0||homeMode()=="manual")return manual',display)
+        self.assertIn('if(page!=primaryHomePage()||homeMode()=="manual")return manual',display)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned",display)
         self.assertNotIn("pendingCatalog(appsLoading,appsLoadFailed))return manual",display)
         resume=activity[activity.index("override fun onResume()"):activity.index("override fun onDestroy()")]
@@ -330,7 +330,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(user!=android.os.Process.myUserHandle())profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
-        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(0)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
+        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
             self.assertIn(guard,activity)
 
     def test_profile_search_grid_and_local_history(self):

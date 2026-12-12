@@ -958,6 +958,56 @@ except (AssertionError,subprocess.SubprocessError,ET.ParseError):
         except (subprocess.SubprocessError,OSError):
             print("Startup diagnostic unavailable: "+label,flush=True)
     raise
+def exercise_centered_defaults():
+    # Verify the real fresh layout before using a two-page legacy regression fixture.
+    wait_for("Page 2 of 3","content-desc")
+    def snapshot():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.get("value") if n.get("value") is not None else n.text or "" for n in root}
+    deadline=time.monotonic()+20
+    before=snapshot()
+    while before.get("seeded")!="true" and time.monotonic()<deadline:
+        time.sleep(.25);before=snapshot()
+    assert before.get("seeded")=="true","Fresh home was not seeded"
+    assert before.get("page_count")=="3" and before.get("primary_home_page")=="1" and before.get("default_home_page")=="1",before.keys()
+    assert not before.get("home") and not before.get("home_page_2"),"Fresh neighboring pages are not empty"
+    for direction,sequence in (("left",(3,1,2)),("right",(1,3,2))):
+        for index in sequence:
+            swipe_workspace(direction)
+            wait_for(f"Page {index} of 3","content-desc")
+    saved_keys=("home","home_page_1","home_page_2","page_count","primary_home_page","default_home_page","dock")
+    after_swipe=snapshot()
+    assert all(after_swipe.get(k)==before.get(k) for k in saved_keys),"Navigation mutated saved page data"
+    x,y=center(wait_for("Home workspace","content-desc"))
+    touch("swipe",x,y,x,y,800)
+    wait_for("Home Editor")
+    def preview(index):
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            nodes=tree()
+            current=active_editor_preview(nodes,index)
+            if current is not None:return current,nodes
+            time.sleep(.35)
+        raise AssertionError(f"Missing selected preview {index}")
+    active,nodes=preview(2)
+    left=next(n for n in nodes if n.get("content-desc")=="Home preview 1")
+    right=next(n for n in nodes if n.get("content-desc")=="Home preview 3")
+    a,b,c=map(bounds,(left,active,right))
+    assert a[0]<b[0] and c[2]>b[2] and a[2]-a[0]>24 and c[2]-c[0]>24,"Editor neighbors not meaningfully visible"
+    x1,y1,x2,y2=b
+    touch("swipe",x1+16,(y1+y2)//2,x2-16,(y1+y2)//2,350)
+    preview(1)
+    # Explicitly remove only the empty left page to retain all existing two-page regressions.
+    tap("Delete page","content-desc")
+    wait_for("Delete home screen?")
+    tap("Delete")
+    wait_for("Page 1 of 2","content-desc")
+    after=snapshot()
+    assert after.get("home","")==before.get("home_page_1","") and not after.get("home_page_1"),"Main shortcuts lost on page remap"
+    assert after.get("primary_home_page")=="0" and after.get("default_home_page")=="0"
+    assert after.get("dock")==before.get("dock"),"Page change altered dock"
+    print("PASS centered three-page seed, both wrap directions, editor neighbors and safe legacy fixture remap",flush=True)
+
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
@@ -965,7 +1015,7 @@ if args.focused=="setup":
 if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
-    wait_for("Page 1 of 2","content-desc")
+    exercise_centered_defaults()
     exercise_launcher_layout_modes()
     exercise_default_home_items()
     exercise_local_file_search()
@@ -975,14 +1025,14 @@ if args.focused=="interactions":
 if args.focused=="profiles":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
-    wait_for("Page 1 of 2","content-desc")
+    exercise_centered_defaults()
     exercise_profiles(required=True)
     print("PASS focused work-profile acceptance",flush=True)
     raise SystemExit(0)
 tap("Review recommended settings")
 wait_for("Set as default launcher")
 tap("Finish setup without changing default")
-wait_for("Page 1 of 2","content-desc")
+exercise_centered_defaults()
 print("PASS first-launch review and optional default action",flush=True)
 # The fresh setup must persist the new light recommendation.
 def theme_pref():

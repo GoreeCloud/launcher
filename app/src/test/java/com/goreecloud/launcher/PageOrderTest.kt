@@ -17,4 +17,24 @@ class PageOrderTest{
         assertFalse(deleted.containsKey(HomePageSettings.nameKey(1)))
         assertFalse(PageOrder.remap(mapOf("home" to "a"),listOf(0)).containsKey(HomePageSettings.DEFAULT_KEY))
     }
+    @Test fun addMissingNeighborsPreservesEveryPageOwnedField(){
+        val source=mapOf("home" to "a","home_page_1" to "b","home_slots_0" to "2","widget_0" to 42,
+            "widget_extra_1" to 44,HomePageSettings.nameKey(0) to "My main",HomePageSettings.DEFAULT_KEY to 0,HomePageSettings.PRIMARY_KEY to 0)
+        val order=PageOrder.withNeighbors(2,0)!!
+        assertEquals(listOf(-1,0,1),order)
+        val result=PageOrder.remap(source,order)
+        assertEquals("",result["home"]);assertEquals("a",result["home_page_1"]);assertEquals("b",result["home_page_2"])
+        assertEquals("2",result["home_slots_1"]);assertEquals(42,result["widget_1"]);assertEquals(44,result["widget_extra_2"])
+        assertEquals("My main",result[HomePageSettings.nameKey(1)])
+        assertEquals(1,result[HomePageSettings.PRIMARY_KEY]);assertEquals(1,result[HomePageSettings.DEFAULT_KEY])
+        assertEquals(listOf(-1,0,-1),PageOrder.withNeighbors(1,0))
+        assertEquals(listOf(0,1,-1),PageOrder.withNeighbors(2,1))
+        assertNull(PageOrder.withNeighbors(3,1));assertNull(PageOrder.withNeighbors(8,0));assertNull(PageOrder.withNeighbors(2,3))
+    }
+    @Test fun primaryAndDefaultAreIndependentAndRemap(){
+        val p=mapOf(HomePageSettings.PRIMARY_KEY to 1,HomePageSettings.DEFAULT_KEY to 2)
+        val moved=PageOrder.remap(p,PageOrder.move(3,1,0))
+        assertEquals(0,moved[HomePageSettings.PRIMARY_KEY]);assertEquals(2,moved[HomePageSettings.DEFAULT_KEY])
+        assertEquals("Main home",HomePageSettings.title(1,null,1));assertEquals("Home 1",HomePageSettings.title(0,null,1))
+    }
 }
