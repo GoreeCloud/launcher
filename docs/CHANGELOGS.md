@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.14 (61) — physical UI feedback
+
+- Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists.
+- Home Editor uses swipe navigation and compact indicators; delete is inside the active preview with existing confirmation/widget guard. Long-press reorder and accessibility actions remain.
+- Drawer toolbar/search/categories precede profile chips, directly above results.
+- Append ten original deterministic local wallpapers, preserving all prior indices and explicit apply behavior.
+- Local compilation initially caught a shadowed accessibility selected property; explicitly qualify the semantics receiver without changing the selected app key. New development revision; exact runtime and physical acceptance required. No signing or publication implied.
+
 ## Unreleased — 0.20.11 (58) — qualification candidate
 
 - Integrate Build 57 interface and search refinements, operator-selected SearXNG origin and device-local consent, automatic Home startup and profile-refresh stability, and shortcut-menu viewport isolation.

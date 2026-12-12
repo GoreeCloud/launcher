@@ -1,0 +1,16 @@
+package com.goreecloud.launcher
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class WallpaperCollectionTest {
+    @Test fun catalogAppendsTenOriginalDesignsWithoutRenumberingExistingEntries() {
+        val designs=WallpaperCollection.designs
+        assertEquals(20,designs.size)
+        assertEquals(listOf("Blue Hour","Dune Light","Northern Lights","Midnight Orbit","Glacier","Forest Mist","Ocean Current","Copper Fold","Desert Moon","Quiet Horizon"),designs.take(10).map{it.name})
+        assertEquals(20,designs.map{it.name}.toSet().size)
+        assertEquals(20,designs.map{it.palette to it.style}.toSet().size)
+        assertTrue(designs.all{it.palette.size==4 && it.palette.all{color->color.matches(Regex("#[0-9a-fA-F]{6}"))} && it.style in 0..9})
+        assertEquals(setOf(5,6,7,8,9),designs.drop(10).map{it.style}.filter{it>=5}.toSet())
+    }
+}

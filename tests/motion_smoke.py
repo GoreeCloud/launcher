@@ -1011,7 +1011,10 @@ tap("New/Updated")
 def assert_search_has_no_ai_footer():
     nodes=tree()
     assert not any(n.get("text") in ("AI Support","Enable","Configure","Configure AI Support") for n in nodes),"AI configuration leaked into search results"
-    wait_for("Universal Search Settings","content-desc")
+    query_bounds=bounds(wait_for("Universal Search query","content-desc"))
+    for label in ("Universal Search Settings","Close Universal Search"):
+        action=bounds(wait_for(label,"content-desc"))
+        assert query_bounds[0]<=action[0]<action[2]<=query_bounds[2] and query_bounds[1]<=action[1]<action[3]<=query_bounds[3],"Search action outside query bar: "+label
 assert_search_has_no_ai_footer()
 touch("text","AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
@@ -1091,14 +1094,31 @@ def open_editor():
     plus=bounds(wait_for("Add page","content-desc"))
     footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
-    wait_for("Tap preview to open")
-    for action in ("Move page left","Move page right","Delete page"):wait_for(action,"content-desc")
+    dots=bounds(wait_for("Home Editor page indicators","content-desc"))
+    preview=bounds(next(n for n in tree() if (n.get("content-desc") or "").startswith("Home preview ") and n.get("selected")=="true"))
+    trash=bounds(wait_for("Delete page","content-desc"))
+    assert preview[0]<=trash[0]<trash[2]<=preview[2] and preview[1]<=trash[1]<trash[3]<=preview[3],"Delete action must be inside preview"
+    assert dots[1]>=preview[3],"Indicators must be below preview"
+    assert not any(n.get("text") in ("Page 1 of 2","Tap preview to open") or n.get("content-desc") in ("Move page left","Move page right") for n in tree()),"Retired editor footer remains"
     assert max(b[1] for b in footer)-min(b[1] for b in footer)<=8,"Editor footer labels not aligned"
 def assert_clean_home():
     wait_for("Page 1 of 2","content-desc")
     assert not any(n.get("text") in ("Done","Folder","Delete empty","Editing recommendations switches to Manual") for n in tree()), "Legacy editing toolbar visible on normal home"
     assert not any(n.get("content-desc")=="Editing actions" for n in tree())
 open_editor()
+def editor_swipe(index,direction):
+    x1,y1,x2,y2=bounds(wait_for(f"Home preview {index}","content-desc"))
+    y=(y1+y2)//2
+    a,b=(x2-16,x1+16) if direction=="left" else (x1+16,x2-16)
+    touch("swipe",a,y,b,y,350)
+def selected_editor_preview(index):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        if any(n.get("content-desc")==f"Home preview {index}" and n.get("selected")=="true" for n in tree()):return
+        time.sleep(.35)
+    raise AssertionError("Editor swipe did not select preview")
+editor_swipe(1,"left");selected_editor_preview(2)
+editor_swipe(2,"right");selected_editor_preview(1)
 tap("Home preview 1","content-desc")
 assert_clean_home()
 open_editor()
@@ -1176,7 +1196,9 @@ wait_for("Page 1 of 2","content-desc")
 swipe_workspace("up")
 title=wait_for("All profiles")
 assert not any(n.get("text")=="All apps" for n in tree()),"Retired drawer title remains"
-assert bounds(title)[1]<bounds(wait_for("Sort","content-desc"))[1],"Profiles must precede drawer actions"
+assert bounds(wait_for("Sort","content-desc"))[3]<=bounds(title)[1],"Profiles must follow drawer actions"
+drawer_fixture=next(n for n in tree() if n.get("content-desc")=="AAA Launcher QA" or n.get("text")=="AAA Launcher QA")
+assert bounds(title)[3]<=bounds(drawer_fixture)[1],"Profiles must precede app tiles"
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")

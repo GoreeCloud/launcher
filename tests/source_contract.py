@@ -99,8 +99,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("val textHeight=ceil(24*",layout)
         self.assertNotIn('else "All apps"',activity)
-        drawer=activity[activity.index('val dismissSwipe='):activity.index('val profileEntries=snapshot?')]
-        self.assertLess(drawer.index('Text("All profiles")'),drawer.index('GlyphButton("Sort"'))
+        drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
+        self.assertLess(drawer.index('GlyphButton("Sort"'),drawer.index('Text("All profiles")'))
+        self.assertLess(drawer.index("categories.forEach"),drawer.index('Text("All profiles")'))
         self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
 
     def test_universal_search_local_only(self):
@@ -190,7 +191,9 @@ class ManifestTests(unittest.TestCase):
     def test_editor_sparse_preview_and_drawer_search_controls(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val previewTiles=workspaceCells.getOrNull(index).orEmpty()",activity)
-        self.assertIn('Text("Tap preview to open"',activity)
+        self.assertNotIn('Text("Tap preview to open"',activity)
+        self.assertIn('contentDescription="Home Editor page indicators"',activity)
+        self.assertIn('deleteTarget=index;dialog="deletePage"',activity)
         self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value).dp",activity)
         self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
         self.assertIn("actions.chunked(actionColumns)",activity)

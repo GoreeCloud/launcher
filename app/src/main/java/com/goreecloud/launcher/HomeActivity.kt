@@ -1345,7 +1345,7 @@ class HomeActivity : ComponentActivity() {
                     }else if(wallpapersOpen){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
-                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · 10 originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
+                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · ${WallpaperCollection.designs.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
                         }
                         if(wallpaperChoice<0){
                             LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
@@ -1424,7 +1424,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Search suggestions",if(searchHistoryEnabled())"Frequent and Recent enabled · on-device" else "Frequent and Recent history off"){setSearchHistory(!searchHistoryEnabled())},
                                 item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})),
                             SettingGroup("Appearance",listOf(
-                                item("Wallpapers","10 built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
+                                item("Wallpapers","${WallpaperCollection.designs.size} built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
                                 item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
                                 item("Icon size","$iconSize dp"){dialog="size"},
                                 item("Icon labels",if(labels)"Shown" else "Hidden"){prefs.edit{putBoolean("labels",!labels)};revision++},
@@ -1473,7 +1473,7 @@ class HomeActivity : ComponentActivity() {
                                             })
                                         }
                                     }.clickable{if(active){requestedPage=index;overview=false;editing=layoutMode!=LauncherLayoutMode.STANDARD}else scope.launch{editorPager.animateScrollToPage(index)}}
-                                    .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
+                                    .semantics{contentDescription="Home preview ${index+1}";this.selected=active;customActions= listOfNotNull(
                                         if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).88f else .72f),shape=RoundedCornerShape(26.dp)){
@@ -1481,9 +1481,13 @@ class HomeActivity : ComponentActivity() {
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                             Column(Modifier.weight(1f)){
                                                 Text(pageName(index),color=Color.White,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                                Text(if(index==defaultHomePage)"Default home" else "Page ${index+1}",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
+                                                if(index==defaultHomePage)Text("Default home",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
                                             }
-                                            Text("${index+1} / $count",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
+                                            if(active){
+                                                val canDelete=count>1&&widgetIds(index).all{it<0}
+                                                IconButton(enabled=canDelete,onClick={deleteTarget=index;dialog="deletePage"},
+                                                    modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(canDelete)1f else .35f))}
+                                            }
                                         }
                                         if(widgetIds(index).any{it>=0})Surface(Modifier.fillMaxWidth().padding(top=4.dp),color=Color.White.copy(alpha=.16f),shape=RoundedCornerShape(9.dp)){
                                             Text("${widgetIds(index).count{it>=0}} widget(s)",color=Color.White,fontSize=10.sp,modifier=Modifier.padding(5.dp))
@@ -1519,16 +1523,16 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
-                            IconButton(enabled=current>0,onClick={if(changePageOrder(PageOrder.move(count,current,current-1)))destination=current-1},modifier=Modifier.semantics{contentDescription="Move page left"}){Glyph("back",Color.White.copy(alpha=if(current>0)1f else .35f))}
-                            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                                Text("Page ${current+1} of $count",color=Color.White,style=MaterialTheme.typography.labelLarge)
-                                Text("Tap preview to open",color=Color.White.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth().height(30.dp).semantics{
+                            contentDescription="Home Editor page indicators"
+                            stateDescription="Page ${current+1} of $count"
+                            customActions=(0 until count).map{dot->CustomAccessibilityAction("Go to page ${dot+1}"){scope.launch{editorPager.animateScrollToPage(dot)};true}}
+                        },horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
+                                repeat(count){dot->Box(Modifier.width(if(dot==current)16.dp else 6.dp).height(6.dp)
+                                    .clip(CircleShape).background(Color.White.copy(alpha=if(dot==current)1f else .46f)))}
                             }
-                            IconButton(enabled=current<count-1,onClick={if(changePageOrder(PageOrder.move(count,current,current+1)))destination=current+1},modifier=Modifier.semantics{contentDescription="Move page right"}){Glyph("forward",Color.White.copy(alpha=if(current<count-1)1f else .35f))}
-                            IconButton(enabled=count>1&&widgetIds(current).all{it<0},onClick={deleteTarget=current;dialog="deletePage"},modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(count>1&&widgetIds(current).all{it<0})1f else .35f))}
                         }
-                        Spacer(Modifier.height(6.dp))
                         HorizontalDivider(color=Color.White.copy(alpha=.22f))
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=3.dp,horizontal=4.dp)){
                             val actionColumns=LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)
@@ -1660,17 +1664,6 @@ class HomeActivity : ComponentActivity() {
                         val profiles=snapshot?.profiles.orEmpty()
                         if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
                         Column(Modifier.fillMaxWidth().then(dismissSwipe)){
-                        if(!favoritesOnly){
-                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
-                                verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
-                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
-                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
-                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
-                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
-                                }
-                            }
-                        }
                             val actions:@Composable ()->Unit={
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
@@ -1712,6 +1705,17 @@ class HomeActivity : ComponentActivity() {
                         if(showCategories)Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected=drawerCategory==null,onClick={drawerCategory=null},label={Text("All")})
                             categories.forEach{category->FilterChip(selected=drawerCategory==category,onClick={drawerCategory=category},label={Text(category)})}
+                        }
+                        if(!favoritesOnly){
+                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                                verticalArrangement=Arrangement.spacedBy(0.dp)){
+                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
+                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
+                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
+                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
+                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
+                                }
+                            }
                         }
                         val searchQuery=if(showSearch)query.trim() else ""
                         val eligible=visibleApps.filter{Personalization.categoryMatches(if(showCategories)drawerCategory else null,it.category)}
@@ -2478,27 +2482,17 @@ class HomeActivity : ComponentActivity() {
                     }else Modifier)
                 Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    BoxWithConstraints(Modifier.fillMaxWidth()){
-                        val compact=maxWidth<340.dp||LocalDensity.current.fontScale>1.3f
-                        val input:@Composable (Modifier)->Unit={m->
-                            LauncherSearchField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},
-                                m.focusRequester(focus).semantics{contentDescription="Universal Search query"},
-                                "Search your device",{Glyph("search",scheme.onSurfaceVariant,20.dp)},
-                                {if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}},
-                                onSearch={keyboard?.hide()})
-                        }
-                        val actions:@Composable ()->Unit={
+                    // A single query row in every presentation, including compact windows.
+                    // Keep three 48dp targets at most: clear replaces the decorative magnifier.
+                    LauncherSearchField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},
+                        Modifier.fillMaxWidth().focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                        "Search your device",
+                        {if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}
+                            else Glyph("search",scheme.onSurfaceVariant,20.dp)},
+                        {Row(verticalAlignment=Alignment.CenterVertically){
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
-                        }
-                        // Keep a full-width query on compact screens. Controls remain 48dp targets.
-                        if(compact)Column(Modifier.fillMaxWidth()){
-                            input(Modifier.fillMaxWidth())
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
-                        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            input(Modifier.weight(1f));actions()
-                        }
-                    }
+                        }},onSearch={keyboard?.hide()},alwaysShowTrailing=true)
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         if(initialSearchFocus){initialSearchFocus=false;if(autoKeyboard){focus.requestFocus();keyboard?.show()}}
