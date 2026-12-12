@@ -109,7 +109,11 @@ class ManifestTests(unittest.TestCase):
         overlay=activity[activity.index("private fun UniversalSearchOverlay("):]
         clear=overlay[overlay.index('GlyphButton("Clear search","close")'):overlay.index('else Glyph("search",scheme.onSurfaceVariant,20.dp)')]
         self.assertIn('query="";resultFilter="all";invalidateAi()',clear)
-        self.assertIn("focus.requestFocus();if(autoKeyboard)searchKeyboard?.show()",clear)
+        self.assertIn("clearFocusRequest++",clear)
+        self.assertNotIn("focus.requestFocus()",clear)
+        effect=overlay[overlay.index("LaunchedEffect(clearFocusRequest)"):overlay.index("LaunchedEffect(Unit)",overlay.index("LaunchedEffect(clearFocusRequest)"))]
+        self.assertLess(effect.index("withFrameNanos{}"),effect.index("focus.requestFocus()"))
+        self.assertIn("if(autoKeyboard)searchKeyboard?.show()",effect)
         self.assertIn("val searchKeyboard=LocalSoftwareKeyboardController.current",overlay)
         self.assertIn("alwaysShowTrailing=true",overlay)
 

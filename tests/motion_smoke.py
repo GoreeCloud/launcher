@@ -1067,7 +1067,9 @@ while time.monotonic()<deadline:
     field=wait_for("Universal Search query","content-desc")
     if field.get("focused")=="true":break
     time.sleep(.3)
-else:raise AssertionError("Clear did not restore Universal Search input focus")
+else:
+    print("Search focus diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("focused"),n.get("focusable"),n.get("bounds")) for n in tree() if n.get("focusable")=="true" or n.get("content-desc")=="Universal Search query"][:25],flush=True)
+    raise AssertionError("Clear did not restore Universal Search input focus")
 touch("text",shlex.quote("2+3*4"))
 wait_for("14")
 tap("Clear search","content-desc")
