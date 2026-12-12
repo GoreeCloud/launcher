@@ -1,3 +1,5 @@
+import ast
+import shlex
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
@@ -25,6 +27,28 @@ class SearchFocusTests(unittest.TestCase):
         self.assertFalse(focused_search_input([wrapper,editor,{"content-desc":"Clear search"}],cleared=True))
         self.assertTrue(focused_search_input([wrapper,dict(editor,text="wifi")],expected="wifi"))
         self.assertFalse(focused_search_input([wrapper,dict(editor,text="ifi")],expected="wifi"))
+
+    def test_fresh_query_waits_for_focus_and_exact_input_without_retry(self):
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        node=next(n for n in source.body if isinstance(n,ast.FunctionDef) and n.name=="enter_fresh_search_query")
+        events=[]
+        def wait(**kw):events.append(("wait",kw))
+        def touch(*args):events.append(("touch",args))
+        env={"wait_search_input":wait,"touch":touch,"shlex":shlex}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),"<query helper>","exec"),env)
+        env["enter_fresh_search_query"]("1 km to m")
+        self.assertEqual(events,[("wait",{"cleared":True}),("touch",("text","1%skm%sto%sm")),("wait",{"expected":"1 km to m"})])
+        events.clear()
+        def reject(**kw):raise AssertionError("editor not ready")
+        env["wait_search_input"]=reject
+        with self.assertRaises(AssertionError):env["enter_fresh_search_query"]("AAA")
+        self.assertEqual(events,[])
+        def reject_after(**kw):
+            events.append(("wait",kw))
+            if "expected" in kw:raise AssertionError("incomplete input")
+        env["wait_search_input"]=reject_after
+        with self.assertRaises(AssertionError):env["enter_fresh_search_query"]("AAA")
+        self.assertEqual(events,[("wait",{"cleared":True}),("touch",("text","AAA")),("wait",{"expected":"AAA"})])
 
 class EditorPreviewTests(unittest.TestCase):
     def test_exclusive_trash_identifies_active_preview(self):

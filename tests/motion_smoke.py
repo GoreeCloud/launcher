@@ -108,6 +108,23 @@ def swipe_workspace(direction):
         assert x2-x1>160
         start,end=(x2-25,x1+25) if direction=="left" else (x1+25,x2-25)
         touch("swipe",start,y,end,y,350)
+def wait_search_input(expected=None,cleared=False):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        # Observe the actual editor, not the separate description wrapper.
+        nodes=tree()
+        if focused_search_input(nodes,expected=expected,cleared=cleared):return
+        time.sleep(.3)
+    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
+    raise AssertionError("Universal Search input not ready or query incomplete")
+
+def enter_fresh_search_query(query):
+    # Do not inject input while the pull-down reveal is still acquiring focus.
+    # Wait for the editable node, not its description wrapper or just the dialog.
+    wait_search_input(cleared=True)
+    touch("text",shlex.quote(query.replace(" ","%s")))
+    wait_search_input(expected=query)
+
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
 def settings_item(label,click=True,key="text"):
@@ -226,7 +243,7 @@ def exercise_profiles(required=False):
             touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All profiles" for n in tree()) else None
             wait_for("Page 1 of 2","content-desc")
             swipe_workspace("down")
-            touch("text","AAA")
+            enter_fresh_search_query("AAA")
             wait_for("AAA Launcher QA, Standard profile","content-desc")
             work=wait_for(profile_app,"content-desc",timeout=35)
             touch("tap",*center(work))
@@ -508,7 +525,7 @@ def exercise_local_file_search():
             run("shell","touch",f)
         run("shell","echo",query,">",root+"/nested/"+nested)
         swipe_workspace("down");wait_for("Universal Search query","content-desc")
-        touch("text",query);tap("Search local files")
+        enter_fresh_search_query(query);tap("Search local files")
         wait_for("Choose folder");wait_for("Select a folder to begin.")
         # Cancellation must leave the app with no selected root.
         tap("Choose folder");picker_node(("Use this folder",))
@@ -781,7 +798,7 @@ def exercise_interactions():
     stamp=wait_usage(3,stamp);reopen()
     # Resume may preserve page two; both pages support Universal Search.
     swipe_workspace("down");wait_for("Universal Search query","content-desc")
-    touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
+    enter_fresh_search_query("AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
     # Existing synthetic aliases let us distinguish true ranking from A-Z or mere visibility.
@@ -810,7 +827,7 @@ def exercise_interactions():
         folder_aliases(True)
         reopen();wait_for("Page 1 of 2","content-desc")
         swipe_workspace("down");wait_for("Universal Search query","content-desc")
-        touch("text","ZZZ");tap(alias+", Standard profile","content-desc")
+        enter_fresh_search_query("ZZZ");tap(alias+", Standard profile","content-desc")
         wait_for("Disposable launcher test application",all_packages=True)
         deadline=time.monotonic()+10
         while time.monotonic()<deadline:
@@ -1068,7 +1085,7 @@ def assert_search_has_no_ai_footer():
         action=bounds(wait_for(label,"content-desc"))
         assert query_bounds[0]<=action[0]<action[2]<=query_bounds[2] and query_bounds[1]<=action[1]<action[3]<=query_bounds[3],"Search action outside query bar: "+label
 assert_search_has_no_ai_footer()
-touch("text","AAA")
+enter_fresh_search_query("AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
@@ -1111,15 +1128,6 @@ settings_item("Clear server")
 tap("Back")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
-def wait_search_input(expected=None,cleared=False):
-    deadline=time.monotonic()+10
-    while time.monotonic()<deadline:
-        # Observe the actual editor, not the separate description wrapper.
-        nodes=tree()
-        if focused_search_input(nodes,expected=expected,cleared=cleared):return
-        time.sleep(.3)
-    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
-    raise AssertionError("Universal Search input not ready or query incomplete")
 
 def clear_universal_search():
     tap("Clear search","content-desc")
@@ -1401,7 +1409,7 @@ tap("Windowed")
 back_to_home()
 swipe_workspace("down")
 wait_for("Universal Search query","content-desc")
-touch("text",shlex.quote("2+3*4"))
+enter_fresh_search_query("2+3*4")
 wait_for("14")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1415,7 +1423,7 @@ tap("Immersive")
 back_to_home()
 swipe_workspace("down")
 wait_for("Universal Search query","content-desc")
-touch("text","wifi")
+enter_fresh_search_query("wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1604,7 +1612,7 @@ wait_for("Dock page 1 of 3","content-desc")
 print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
-touch("text","zzqa-no-app-98765")
+enter_fresh_search_query("zzqa-no-app-98765")
 wait_for("No matching results")
 assert_search_has_no_ai_footer()
 tap("Universal Search Settings","content-desc")
@@ -1676,7 +1684,9 @@ wait_for("Private suggestions are off")
 assert "search_launch_history" not in layout_state(),"Disabled suggestion history retained"
 tap("Enable local suggestions")
 wait_for("Apps appear here after you launch them")
-touch("text","AAA")
+# Returning from settings does not promise automatic keyboard focus.
+tap("Universal Search query","content-desc")
+enter_fresh_search_query("AAA")
 tap("AAA Launcher QA, Standard profile","content-desc")
 wait_for("Disposable launcher test application",all_packages=True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
@@ -1758,7 +1768,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("count")
     tap("Close Universal Search","content-desc")
     open_settings()
@@ -1766,7 +1776,7 @@ try:
     tap("Dot")
     back_to_home()
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("dot")
     tap("Close Universal Search","content-desc")
     open_settings()
@@ -1774,7 +1784,7 @@ try:
     tap("Count")
     back_to_home()
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("count")
     # Revocation must clear counts while the launcher remains enabled, and a
     # subsequent user-granted listener must repopulate from existing notifications.
@@ -1787,7 +1797,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("off")
     tap("Close Universal Search","content-desc")
     wait_for("Page 1 of 2","content-desc")
@@ -1810,7 +1820,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("off")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
