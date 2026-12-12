@@ -1060,22 +1060,30 @@ settings_item("Clear server")
 tap("Back")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
-tap("Clear search","content-desc")
+def wait_search_input(expected=None,cleared=False):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        # Observe the actual editor, not the separate description wrapper.
+        nodes=tree()
+        if focused_search_input(nodes,expected=expected,cleared=cleared):return
+        time.sleep(.3)
+    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
+    raise AssertionError("Universal Search input not ready or query incomplete")
+
+def clear_universal_search():
+    tap("Clear search","content-desc")
+    # Wait for the visible Clear action to disappear and actual input focus.
+    # No additional tap, retry of text injection, or arbitrary delay.
+    wait_search_input(cleared=True)
+
+clear_universal_search()
 print("PASS compact search tabs, category filtering, default-enabled local suggestions and profile-aware tile",flush=True)
-# Clear after settings must restore editable focus without an extra tap.
-deadline=time.monotonic()+10
-while time.monotonic()<deadline:
-    # Compose exposes a non-focusable description wrapper and a separate
-    # editable node with the same bounds. Require the actual editor's focus.
-    if focused_search_input(tree()):break
-    time.sleep(.3)
-else:
-    print("Search focus diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("focused"),n.get("focusable"),n.get("bounds")) for n in tree() if n.get("focusable")=="true" or n.get("content-desc")=="Universal Search query"][:25],flush=True)
-    raise AssertionError("Clear did not restore Universal Search input focus")
 touch("text",shlex.quote("2+3*4"))
+wait_search_input(expected="2+3*4")
 wait_for("14")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","1%skm%sto%sm")
+wait_search_input(expected="1 km to m")
 wait_for("1000 m")
 wait_for("Instant result · Conversion")
 wait_for("Copy")
@@ -1087,8 +1095,9 @@ tap("Universal Search Settings","content-desc")
 settings_item("Unit conversions",key="content-desc")
 tap("Back")
 wait_for("1000 m")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","wifi")
+wait_search_input(expected="wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1526,11 +1535,13 @@ search_option("search_calculator_enabled","false")
 search_option("search_actions_enabled","false")
 tap("Back")
 wait_for("No matching results")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text",shlex.quote("2+3*4"))
+wait_search_input(expected="2+3*4")
 wait_for("No matching results")
-tap("Clear search","content-desc")
+clear_universal_search()
 touch("text","wifi")
+wait_search_input(expected="wifi")
 assert not any(n.get("text")=="Wi-Fi settings" for n in tree()),"Disabled device action appeared"
 tap("Universal Search Settings","content-desc")
 settings_item("Calculator",key="content-desc")
@@ -1551,9 +1562,9 @@ tap("Back")
 wait_for("Wi-Fi settings")
 assert_search_has_no_ai_footer()
 # The physical "acc" query previously clipped the second horizontal action.
-tap("Clear search","content-desc")
-tap("Universal Search query","content-desc")
+clear_universal_search()
 touch("text","acc")
+wait_search_input(expected="acc")
 tap("All results ▾")
 tap("Calculator & actions")
 first=bounds(wait_for("Notification access settings"))

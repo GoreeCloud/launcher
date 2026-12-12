@@ -19,6 +19,11 @@ class SearchFocusTests(unittest.TestCase):
         self.assertFalse(focused_search_input([wrapper,editor,dict(editor)]))
         self.assertFalse(focused_search_input([wrapper,dict(wrapper),editor]))
         self.assertFalse(focused_search_input([wrapper,dict(editor,focusable="false")]))
+        self.assertTrue(focused_search_input([wrapper,dict(editor,text="")],cleared=True))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,text="wifi")],cleared=True))
+        self.assertFalse(focused_search_input([wrapper,editor,{"content-desc":"Clear search"}],cleared=True))
+        self.assertTrue(focused_search_input([wrapper,dict(editor,text="wifi")],expected="wifi"))
+        self.assertFalse(focused_search_input([wrapper,dict(editor,text="ifi")],expected="wifi"))
 
 class ManifestTests(unittest.TestCase):
     def setUp(self):
