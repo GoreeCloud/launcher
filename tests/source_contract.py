@@ -2,6 +2,7 @@ import pathlib
 import unittest
 import xml.etree.ElementTree as ET
 from search_focus import focused_search_input
+from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
 class SearchFocusTests(unittest.TestCase):
@@ -24,6 +25,23 @@ class SearchFocusTests(unittest.TestCase):
         self.assertFalse(focused_search_input([wrapper,editor,{"content-desc":"Clear search"}],cleared=True))
         self.assertTrue(focused_search_input([wrapper,dict(editor,text="wifi")],expected="wifi"))
         self.assertFalse(focused_search_input([wrapper,dict(editor,text="ifi")],expected="wifi"))
+
+class EditorPreviewTests(unittest.TestCase):
+    def test_exclusive_trash_identifies_active_preview(self):
+        page={"content-desc":"Home preview 1","package":"com.goreecloud.launcher",
+              "bounds":"[20,100][420,700]","selected":"false"}
+        other=dict(page,bounds="[430,100][700,700]",**{"content-desc":"Home preview 2"})
+        trash=dict(page,bounds="[340,110][400,170]",**{"content-desc":"Delete page"})
+        self.assertIs(active_editor_preview([page,other,trash],1),page)
+        self.assertIsNone(active_editor_preview([page,other,trash],2))
+        self.assertIsNone(active_editor_preview([page,other]))
+        self.assertIsNone(active_editor_preview([page,trash,trash]))
+        self.assertIsNone(active_editor_preview([page,dict(other,bounds=page["bounds"]),trash]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,bounds="[10,90][40,120]")]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,package="other")]))
+        self.assertIsNone(active_editor_preview([page,dict(trash,bounds="invalid")]))
+        moved=dict(trash,bounds="[500,110][560,170]")
+        self.assertIs(active_editor_preview([page,other,moved],2),other)
 
 class ManifestTests(unittest.TestCase):
     def setUp(self):

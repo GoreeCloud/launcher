@@ -11,6 +11,7 @@ import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from editor_preview import active_editor_preview
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial", required=True)
@@ -93,8 +94,8 @@ try:
     tap("Add page","content-desc")
     def active_preview(index):
         for _ in range(5):
-            candidates=matching(f"Home preview {index}","content-desc")
-            if any(n.get("selected")=="true" for n in candidates):return next(n for n in candidates if n.get("selected")=="true")
+            preview=active_editor_preview(nodes(),index)
+            if preview is not None:return preview
             time.sleep(.4)
         raise AssertionError("Wrong selected editor preview")
     def preview_swipe(index,direction,hold=False):

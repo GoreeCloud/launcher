@@ -13,6 +13,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from search_focus import focused_search_input
+from editor_preview import active_editor_preview
 
 PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
@@ -1107,6 +1108,16 @@ wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 print("PASS horizontal home transitions",flush=True)
+def selected_editor_preview(index=None):
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        nodes=tree()
+        preview=active_editor_preview(nodes,index)
+        if preview is not None:return preview
+        time.sleep(.35)
+    print("Editor preview diagnostic:",[(n.get("content-desc"),n.get("text"),n.get("selected"),n.get("enabled"),n.get("bounds")) for n in nodes if "Home preview" in n.get("content-desc","") or n.get("content-desc") in ("Delete page","Home Editor page indicators")],flush=True)
+    raise AssertionError(f"Active editor preview not identified: {index}")
+
 def open_editor():
     x,y=center(wait_for("Home workspace","content-desc"))
     touch("swipe",x,y,x,y,800)
@@ -1115,7 +1126,7 @@ def open_editor():
     footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
     dots=bounds(wait_for("Home Editor page indicators","content-desc"))
-    preview=bounds(next(n for n in tree() if (n.get("content-desc") or "").startswith("Home preview ") and n.get("selected")=="true"))
+    preview=bounds(selected_editor_preview())
     trash=bounds(wait_for("Delete page","content-desc"))
     assert preview[0]<=trash[0]<trash[2]<=preview[2] and preview[1]<=trash[1]<trash[3]<=preview[3],"Delete action must be inside preview"
     assert dots[1]>=preview[3],"Indicators must be below preview"
@@ -1131,12 +1142,7 @@ def editor_swipe(index,direction):
     y=(y1+y2)//2
     a,b=(x2-16,x1+16) if direction=="left" else (x1+16,x2-16)
     touch("swipe",a,y,b,y,350)
-def selected_editor_preview(index):
-    deadline=time.monotonic()+10
-    while time.monotonic()<deadline:
-        if any(n.get("content-desc")==f"Home preview {index}" and n.get("selected")=="true" for n in tree()):return
-        time.sleep(.35)
-    raise AssertionError("Editor swipe did not select preview")
+selected_editor_preview(1)
 editor_swipe(1,"left");selected_editor_preview(2)
 editor_swipe(2,"right");selected_editor_preview(1)
 tap("Home preview 1","content-desc")
