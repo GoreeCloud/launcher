@@ -777,6 +777,13 @@ touch("text","AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
+# On the standard fixture viewport, both typed-search actions share one row.
+category_bounds=bounds(wait_for("All results ▾"))
+files_bounds=bounds(wait_for("Search local files"))
+assert category_bounds[2]<=files_bounds[0] or files_bounds[2]<=category_bounds[0],"Search toolbar actions overlap horizontally"
+assert max(category_bounds[1],files_bounds[1])<min(category_bounds[3],files_bounds[3]),"Search toolbar should share a row at fixture width"
+assert result[1]>=max(category_bounds[3],files_bounds[3]),"Search result overlaps toolbar"
+print("PASS consolidated typed search toolbar",flush=True)
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
@@ -1255,6 +1262,16 @@ assert_secure_window(False)
 tap("Back")
 wait_for("Wi-Fi settings")
 assert_search_has_no_ai_footer()
+# The physical "acc" query previously clipped the second horizontal action.
+tap("Clear search","content-desc")
+tap("Universal Search query","content-desc")
+touch("text","acc")
+tap("All results ▾")
+tap("Calculator & actions")
+first=bounds(wait_for("Notification access settings"))
+second=bounds(wait_for("Accessibility settings"))
+assert first[3]<=second[1],"Device actions must be distinct vertically readable rows"
+print("PASS vertically arranged device action results",flush=True)
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
 print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
@@ -1430,12 +1447,28 @@ def set_folder_fixtures(enabled):
         time.sleep(.4)
     raise AssertionError("Synthetic folder aliases not in requested state")
 
+def assert_folder_drop_state(expected):
+    # Only the already-admitted disposable debug emulator. A visible title can
+    # be at the clipped bottom edge of the lazy settings viewport; scroll to
+    # the exact state label AND verify the persisted value, never infer it.
+    label="On · hold over icon to group" if expected else "Off · preserve ordinary icon movement"
+    settings_item(label,click=False)
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        nodes=[n for n in ET.fromstring(data) if n.get("name")=="folder_drop_enabled"]
+        if len(nodes)==1 and nodes[0].tag=="boolean" and nodes[0].get("value")==str(expected).lower():
+            print("PASS folder drop persisted state",expected,flush=True)
+            return
+        time.sleep(.25)
+    raise AssertionError("Folder drop preference did not persist expected state: "+str(expected))
+
 set_folder_fixtures(True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Folder drops (preview)")
-wait_for("On · hold over icon to group")
+assert_folder_drop_state(True)
 back_to_home()
 
 def place_fixture_on_page2(label):
@@ -1494,7 +1527,7 @@ swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
 settings_item("Folder drops (preview)")
-wait_for("Off · preserve ordinary icon movement")
+assert_folder_drop_state(False)
 back_to_home()
 set_folder_fixtures(False)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")

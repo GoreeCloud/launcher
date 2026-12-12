@@ -1,6 +1,8 @@
 package com.goreecloud.launcher
 
 import android.app.Activity
+import com.goreecloud.ui.material3.GoreeAccent
+import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import android.app.WallpaperManager
 import androidx.compose.ui.layout.ContentScale
 import android.app.role.RoleManager
@@ -96,6 +98,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -953,8 +956,10 @@ class HomeActivity : ComponentActivity() {
     @Composable private fun Launcher() {
         val rev=revision
         val light=prefs.getBoolean("light_drawer",true)
-        val scheme=launcherColorScheme(this,light)
-        MaterialTheme(colorScheme=scheme) {
+        val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+        GoreeCloudExpressiveTheme(darkTheme=!light,accent=GoreeAccent.Lagoon,
+            dynamicWallpaperColors=false,reduceMotion=reducedMotion) {
+          val scheme=MaterialTheme.colorScheme
           CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             val count=pages()
             val layoutLocked=layoutLocked()
@@ -1169,7 +1174,6 @@ class HomeActivity : ComponentActivity() {
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(defaultHomePage) } }
             }
-            val reducedMotion=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
             val drawerProgress by drawerTransition.animateFloat(transitionSpec={
                 tween(LauncherPresentation.drawerDuration(targetState,reducedMotion),easing=FastOutSlowInEasing)
@@ -1386,12 +1390,12 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={requestedPage=current;overview=false},modifier=Modifier.semantics{contentDescription="Close Home Editor"}){Glyph("close",Color.White)}
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-                            val previewWidth=maxWidth*.82f
+                            val previewWidth=LauncherPresentation.editorPreviewWidth(maxWidth.value).dp
                             HorizontalPager(editorPager,modifier=Modifier.fillMaxSize(),pageSize=PageSize.Fixed(previewWidth),
                                 contentPadding=PaddingValues(horizontal=(maxWidth-previewWidth)/2),pageSpacing=12.dp,beyondViewportPageCount=1) { index ->
                                 val active=index==current
                                 val previewTiles=workspaceCells.getOrNull(index).orEmpty()
-                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.94f).scale(if(active)1f else .94f)
+                                Surface(Modifier.fillMaxWidth().fillMaxHeight(.88f).scale(if(active||reducedMotion)1f else .96f)
                                     .border(if(active)2.dp else 1.dp,if(active)scheme.primary else Color.White.copy(alpha=.3f),RoundedCornerShape(26.dp))
                                     .clip(RoundedCornerShape(26.dp)).pointerInput(index,count,active){
                                         if(active){
@@ -1406,7 +1410,7 @@ class HomeActivity : ComponentActivity() {
                                     .semantics{contentDescription="Home preview ${index+1}";customActions= listOfNotNull(
                                         if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
-                                    color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).55f else .40f),shape=RoundedCornerShape(26.dp)){
+                                    color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).88f else .72f),shape=RoundedCornerShape(26.dp)){
                                     Column(Modifier.padding(12.dp).fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                             Column(Modifier.weight(1f)){
@@ -1449,7 +1453,7 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().frostedGlass(18.dp).padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically){
                             IconButton(enabled=current>0,onClick={if(changePageOrder(PageOrder.move(count,current,current-1)))destination=current-1},modifier=Modifier.semantics{contentDescription="Move page left"}){Glyph("back",Color.White.copy(alpha=if(current>0)1f else .35f))}
                             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                                 Text("Page ${current+1} of $count",color=Color.White,style=MaterialTheme.typography.labelLarge)
@@ -1459,11 +1463,22 @@ class HomeActivity : ComponentActivity() {
                             IconButton(enabled=count>1&&widgetIds(current).all{it<0},onClick={deleteTarget=current;dialog="deletePage"},modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(count>1&&widgetIds(current).all{it<0})1f else .35f))}
                         }
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().frostedGlass(24.dp).height(IntrinsicSize.Min).padding(vertical=3.dp,horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
-                            EditorAction("Wallpapers","wallpaper",Modifier.weight(1f)){wallpaperChoice=-1;wallpapersOpen=true}
-                            EditorAction("Settings","settings",Modifier.weight(1f)){dialog="settings"}
-                            EditorAction("Widgets","category",Modifier.weight(1f)){selectedPage=current;dialog="widgets"}
-                            EditorAction("Edit shortcuts","edit",Modifier.weight(1f)){requestedPage=current;overview=false;editing=true}
+                        HorizontalDivider(color=Color.White.copy(alpha=.22f))
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=3.dp,horizontal=4.dp)){
+                            val actionColumns=LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)
+                            val actions=listOf<Triple<String,String,()->Unit>>(
+                                Triple("Wallpapers","wallpaper"){wallpaperChoice=-1;wallpapersOpen=true},
+                                Triple("Settings","settings"){dialog="settings"},
+                                Triple("Widgets","category"){selectedPage=current;dialog="widgets"},
+                                Triple("Edit shortcuts","edit"){requestedPage=current;overview=false;editing=true}
+                            )
+                            Column {
+                                actions.chunked(actionColumns).forEach{line->
+                                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
+                                        line.forEach{(label,kind,action)->EditorAction(label,kind,Modifier.weight(1f),action)}
+                                    }
+                                }
+                            }
                         }
                     } else {
                         drawerTransition.AnimatedContent(modifier=Modifier.weight(1f).fillMaxWidth(),transitionSpec={
@@ -1501,8 +1516,12 @@ class HomeActivity : ComponentActivity() {
                                 if(released&&dragSource==null&&gate.release()==1){keyboard?.hide();closeDrawer()}
                             }
                         }else Modifier
-                        Row(Modifier.fillMaxWidth().height(56.dp).then(dismissSwipe),verticalAlignment=Alignment.CenterVertically) {
-                            Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        BoxWithConstraints(Modifier.fillMaxWidth().then(dismissSwipe)){
+                            val stacked=HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)
+                            val title:@Composable (Modifier)->Unit={m->
+                                Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=m)
+                            }
+                            val actions:@Composable ()->Unit={
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
@@ -1511,6 +1530,18 @@ class HomeActivity : ComponentActivity() {
                                 if(!temporarySearch){query="";focusSearch=false;keyboard?.hide()}else focusSearch=true
                             }
                             GlyphButton("Settings","settings"){dialog="settings"}
+                            }
+                            if(stacked){
+                                Column(Modifier.fillMaxWidth()){
+                                    title(Modifier.padding(horizontal=4.dp,vertical=4.dp))
+                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
+                                }
+                            }else{
+                                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
+                                    title(Modifier.weight(1f))
+                                    actions()
+                                }
+                            }
                         }
                         if(showSearch){
                             OutlinedTextField(value=query,onValueChange={query=it.take(DrawerOrganization.MAX_QUERY)},
@@ -1530,7 +1561,8 @@ class HomeActivity : ComponentActivity() {
                         val profiles=snapshot?.profiles.orEmpty()
                         if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
                         if(!favoritesOnly){
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                                verticalArrangement=Arrangement.spacedBy(0.dp)){
                                 FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
                                 FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
                                 listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
@@ -1668,7 +1700,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(30.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=list("dock")
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
@@ -1900,12 +1932,13 @@ class HomeActivity : ComponentActivity() {
                         val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}
                         Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
                         HorizontalDivider()
-                        Text("Local by default",style=MaterialTheme.typography.titleSmall)
-                        Text("Preferences, device search and launch history stay on your device.")
-                        Text("Online services",style=MaterialTheme.typography.titleSmall)
-                        Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.")
-                        Text("Privacy and security",style=MaterialTheme.typography.titleSmall)
-                        Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.")
+                        Text("Make home your own",style=MaterialTheme.typography.titleMedium)
+                        Text("Local by default",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Preferences, device search and launch history stay on your device.",style=MaterialTheme.typography.bodyMedium)
+                        Text("Optional online services",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.",style=MaterialTheme.typography.bodyMedium)
+                        Text("Privacy and security",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.",style=MaterialTheme.typography.bodyMedium)
                     }
                 },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "app" -> Unit // The in-window context menu owns this state.
@@ -2091,8 +2124,16 @@ class HomeActivity : ComponentActivity() {
         }
         if(quickActions.isNotEmpty()){
             Text("Device actions",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(top=8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                quickActions.forEach{action->AssistChip(onClick={onAction(action)},label={Text(action.title)},leadingIcon={Glyph("settings",scheme.onSurfaceVariant)})}
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                quickActions.forEach{action->
+                    TextButton(onClick={onAction(action)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            Glyph("settings",scheme.onSurfaceVariant)
+                            Text(action.title,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2247,27 +2288,38 @@ class HomeActivity : ComponentActivity() {
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
                         if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
                     }
-                    if(LocalFileScan.validQuery(query))TextButton(onClick={keyboard?.hide();fileSearch=true}){Text("Search local files")}
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
-                                Column(Modifier.weight(1f).heightIn(min=44.dp).clickable{tab=section}
+                                Column(Modifier.weight(1f).heightIn(min=48.dp).clickable{tab=section}
                                     .semantics{selected=tab==section;role=Role.Tab},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                    Text(section,style=MaterialTheme.typography.labelMedium,maxLines=1,overflow=TextOverflow.Ellipsis,
+                                    Text(section,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,
                                         color=if(tab==section)scheme.primary else scheme.onSurfaceVariant)
-                                    Spacer(Modifier.height(7.dp))
+                                    Spacer(Modifier.height(4.dp))
                                     Box(Modifier.fillMaxWidth(.86f).height(3.dp).clip(RoundedCornerShape(3.dp)).background(if(tab==section)scheme.primary else Color.Transparent))
                                 }
                             }
                         }
                     }
-                    if(resultFilters&&query.isNotBlank()&&filterOptions.size>2){
-                        Box{
-                            TextButton(onClick={filterMenu=true}){Text((filterOptions[effectiveFilter]?:"All results")+" ▾")}
-                            DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
-                                filterOptions.forEach{(id,label)->
-                                    DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
+                    val showFilters=resultFilters&&query.isNotBlank()&&filterOptions.size>2
+                    val showFiles=LocalFileScan.validQuery(query)
+                    if(showFilters||showFiles){
+                        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),
+                            verticalArrangement=Arrangement.spacedBy(0.dp)){
+                            if(showFilters)Box{
+                                TextButton(onClick={filterMenu=true},modifier=Modifier.heightIn(min=48.dp),
+                                    contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
+                                    Text((filterOptions[effectiveFilter]?:"All results")+" ▾",style=MaterialTheme.typography.labelLarge)
                                 }
+                                DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                    filterOptions.forEach{(id,label)->
+                                        DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
+                                    }
+                                }
+                            }
+                            if(showFiles)TextButton(onClick={keyboard?.hide();fileSearch=true},
+                                modifier=Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
+                                Text("Search local files",style=MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -2493,9 +2545,14 @@ class HomeActivity : ComponentActivity() {
         }
     }
     private fun Modifier.dockSurface(radius:Dp,style:String):Modifier=when(DockLayout.style(style)){
-        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)).copy(alpha=.88f))
+        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)))
         "transparent"->this
-        else->frostedGlass(radius)
+        else->{
+            val shape=RoundedCornerShape(radius)
+            val tint=Color(getColor(R.color.gc_dark_surface))
+            clip(shape).background(Brush.verticalGradient(listOf(tint.copy(alpha=.30f),tint.copy(alpha=.40f))))
+                .border(1.dp,Color.White.copy(alpha=.14f),shape)
+        }
     }
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
@@ -2506,9 +2563,9 @@ class HomeActivity : ComponentActivity() {
             .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.28f),Color.White.copy(alpha=.10f))),shape)
     }
     @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
-        Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Box(Modifier.size(LauncherPresentation.EDITOR_DOCK_ICON_DP.dp).frostedGlass(12.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
-            Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,minLines=2,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
+        Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
+            Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,minLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
     @Composable private fun GlyphButton(label:String,kind:String,action:()->Unit){
@@ -2555,23 +2612,24 @@ class HomeActivity : ComponentActivity() {
         BackHandler(enabled=!holding,onBack=close)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             // A fixed viewport prevents LazyColumn remeasurement at either scroll edge from moving the anchored header.
-            val menuHeight=(maxHeight-16.dp).coerceIn(0.dp,520.dp)
+            val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
+            val menuHeight=LauncherPresentation.menuViewportDp(maxHeight.value,options.size,groups.size,allowed.isNotEmpty(),LocalDensity.current.fontScale).dp
             val content:@Composable ()->Unit={
                 val scheme=MaterialTheme.colorScheme
-                val groups=options.groupBy{LauncherPresentation.menuSection(it.first)}
-                Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=18.dp,
+                Surface(shape=RoundedCornerShape(26.dp),color=scheme.surface,shadowElevation=8.dp,
                     modifier=Modifier.widthIn(max=304.dp).width(304.dp).height(menuHeight)
                         .semantics{paneTitle="App shortcuts";isTraversalGroup=true}
                         .border(1.dp,scheme.onSurface.copy(alpha=.12f),RoundedCornerShape(26.dp))){
                     Column(Modifier.padding(8.dp)){
                         // Keep fixed header semantics above the scrolling action items.
-                        Row(Modifier.fillMaxWidth().zIndex(1f).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Row(Modifier.fillMaxWidth().zIndex(1f).padding(horizontal=8.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
-                            if(bitmap!=null)Image(bitmap,null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+                            if(bitmap!=null)Image(bitmap,null,Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)))
                             Column(Modifier.weight(1f)){Text(a?.label?:"Unavailable app",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis);Text("App shortcuts",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)}
                             IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription="Close app shortcuts"}){Glyph("close",scheme.onSurface)}
                         }
                         // Keep the accessible close target outside the clipped scrolling viewport.
+                        HorizontalDivider(color=scheme.outlineVariant)
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"},contentPadding=PaddingValues(top=4.dp,bottom=6.dp),verticalArrangement=Arrangement.spacedBy(1.dp)){
                     val visibleNativeActions=nativeActions.filter{it.pkg in allowed}.take(4)
@@ -2583,15 +2641,15 @@ class HomeActivity : ComponentActivity() {
                                 if(a!=null&&shortcut.pkg==packageOf(a.key)&&!appLocked(a.key)&&shortcut.pkg !in list("hidden").mapNotNull{packageOf(it)}&&NativeSearchSources.shortcutsGranted(this@HomeActivity)){
                                     runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startShortcut(shortcut.pkg,shortcut.id,null,null,android.os.Process.myUserHandle());recordSuccessfulLaunch(a.key);close()}.onFailure{toast("Shortcut unavailable")}
                                 }else toast("Shortcut unavailable")
-                            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)}
+                            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)){Text(shortcut.label,modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodyMedium)}
                         }
                     }
                     groups.forEach{(section,actions)->
                         item{Text(section,style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(start=10.dp,top=6.dp,bottom=2.dp))}
                         items(actions.size){i->
                             val (name,action)=actions[i]
-                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick=action).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(scheme.primary.copy(alpha=.10f)),contentAlignment=Alignment.Center){Glyph(LauncherPresentation.menuGlyph(name),scheme.primary)}
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick=action).padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Glyph(LauncherPresentation.menuGlyph(name),scheme.primary,size=22.dp)
                                 Text(name,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
                             }
                         }
@@ -2692,8 +2750,12 @@ class HomeActivity : ComponentActivity() {
             if(labels){
                 if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
-                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
-                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis,
+                    style=LocalTextStyle.current.copy(shadow=if(dock||stableHome&&!fixedDrawerIcon)
+                        androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
+                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+                    style=LocalTextStyle.current.copy(shadow=if(stableHome)
+                        androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
             }
         }
     }

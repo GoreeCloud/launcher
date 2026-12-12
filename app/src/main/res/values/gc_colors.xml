@@ -1,14 +1,31 @@
 <resources>
-  <color name="gc_light_canvas">#ECF0F8</color>
-  <color name="gc_light_surface">#F9FAFD</color>
-  <color name="gc_light_surfaceRaised">#FFFFFF</color>
-  <color name="gc_light_onSurface">#20243A</color>
-  <color name="gc_light_onSurfaceMuted">#5F657B</color>
-  <color name="gc_light_info">#136B8F</color>
-  <color name="gc_dark_canvas">#10131E</color>
-  <color name="gc_dark_surface">#1D2231</color>
-  <color name="gc_dark_surfaceRaised">#252B3D</color>
-  <color name="gc_dark_onSurface">#F2F2FA</color>
-  <color name="gc_dark_onSurfaceMuted">#B3B9CF</color>
-  <color name="gc_dark_info">#9CDFF7</color>
+  <!-- Generated from pinned GoreeCloud UI tokens; verify using tests/gc_ui_tokens.py. -->
+  <color name="gc_light_canvas">#F7F7F7</color>
+  <color name="gc_light_surface">#FFFFFF</color>
+  <color name="gc_light_surfaceRaised">#EEEEEE</color>
+  <color name="gc_light_onSurface">#202020</color>
+  <color name="gc_light_onSurfaceMuted">#525252</color>
+  <color name="gc_light_outline">#707070</color>
+  <color name="gc_light_outlineVariant">#D2D2D2</color>
+  <color name="gc_light_error">#B3261E</color>
+  <color name="gc_light_onError">#FFFFFF</color>
+  <color name="gc_light_lensSolid">#FFFFFF</color>
+  <color name="gc_light_info">#00697A</color>
+  <color name="gc_light_onInfo">#FFFFFF</color>
+  <color name="gc_light_infoContainer">#C4F2F4</color>
+  <color name="gc_light_onInfoContainer">#064D58</color>
+  <color name="gc_dark_canvas">#121212</color>
+  <color name="gc_dark_surface">#1C1C1C</color>
+  <color name="gc_dark_surfaceRaised">#292929</color>
+  <color name="gc_dark_onSurface">#F4F4F4</color>
+  <color name="gc_dark_onSurfaceMuted">#D5D5D5</color>
+  <color name="gc_dark_outline">#A8A8A8</color>
+  <color name="gc_dark_outlineVariant">#595959</color>
+  <color name="gc_dark_error">#FFB4AB</color>
+  <color name="gc_dark_onError">#4F1410</color>
+  <color name="gc_dark_lensSolid">#252525</color>
+  <color name="gc_dark_info">#8BE7F1</color>
+  <color name="gc_dark_onInfo">#003A42</color>
+  <color name="gc_dark_infoContainer">#19525B</color>
+  <color name="gc_dark_onInfoContainer">#D7FAFF</color>
 </resources>

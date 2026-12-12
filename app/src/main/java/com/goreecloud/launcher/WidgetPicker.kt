@@ -16,6 +16,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.core.graphics.drawable.toBitmap
@@ -24,6 +26,10 @@ import kotlinx.coroutines.withContext
 
 /** Ephemeral local filtering; no history, network or widget instance allocation. */
 internal object WidgetPickerSearch {
+    // Preserve the application name when it adds information, but avoid duplicate labels.
+    fun secondaryLabel(label: String, app: String): String? =
+        app.takeIf { it.isNotBlank() && !it.trim().equals(label.trim(), ignoreCase = true) }
+
     fun matches(query: String, label: String, app: String, packageName: String): Boolean {
         val fields = listOf(label, app, packageName).map(UniversalSearch::normalize)
         return UniversalSearch.normalize(query).split(' ').filter { it.isNotBlank() }
@@ -57,11 +63,20 @@ internal fun WidgetPickerDialog(
         choices.filter { WidgetPickerSearch.matches(query, it.label, it.app, it.provider.provider.packageName) }
     }
     val scheme = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(if (hasFreeSlot) "Add or manage widgets" else "Manage widgets") },
-        text = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(0.94f).fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(26.dp), color = scheme.surface
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (hasFreeSlot) "Add or manage widgets" else "Manage widgets",
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
+                }
                 if (hasFreeSlot) {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it.take(120) },
@@ -73,27 +88,31 @@ internal fun WidgetPickerDialog(
                     )
                     Text(
                         if (visible.size == 1) "1 available widget" else "${visible.size} available widgets",
-                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                     )
                 } else {
                     Text("Both widget positions are occupied. Manage or remove an existing widget to make room.",
-                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp))
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                HorizontalDivider(color = scheme.outlineVariant)
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
                     if (management.isNotEmpty()) {
-                        item { Text("On this page", style = MaterialTheme.typography.labelLarge, color = scheme.primary) }
+                        item { Text("On this page", style = MaterialTheme.typography.labelLarge,
+                            color = scheme.primary, modifier = Modifier.padding(vertical = 8.dp)) }
                         items(management.size) { index ->
                             val (label, action) = management[index]
                             TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text(label, Modifier.fillMaxWidth())
                             }
                         }
+                        item { HorizontalDivider(color = scheme.outlineVariant) }
                     }
                     if (hasFreeSlot) {
-                        item {
-                            Text("Available widgets", style = MaterialTheme.typography.labelLarge,
-                                color = scheme.primary, modifier = Modifier.padding(vertical = 8.dp))
-                        }
                         if (visible.isEmpty()) item {
                             Text(if (choices.isEmpty()) "No widgets available" else "No matching widgets",
                                 color = scheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
@@ -103,14 +122,13 @@ internal fun WidgetPickerDialog(
                             key(choice.provider.provider, choice.provider.profile) {
                                 WidgetChoiceRow(choice) { add(choice.provider) }
                             }
-                            HorizontalDivider(color = scheme.outlineVariant)
+                            if (index < visible.lastIndex) HorizontalDivider(color = scheme.outlineVariant)
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } }
-    )
+        }
+    }
 }
 
 @Composable
@@ -127,7 +145,7 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
                 else info.loadPreviewImage(context, context.resources.displayMetrics.densityDpi)?.let { drawable ->
                     val w = drawable.intrinsicWidth.coerceAtLeast(1)
                     val h = drawable.intrinsicHeight.coerceAtLeast(1)
-                    val scale = minOf(160f / w, 100f / h, 1f)
+                    val scale = minOf(320f / w, 200f / h, 1f)
                     drawable.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
                 }
             }.getOrNull()
@@ -135,18 +153,20 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
     }
     val width = with(density) { info.minWidth.toDp().value.toInt() }
     val height = with(density) { info.minHeight.toDp().value.toInt() }
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = RoundedCornerShape(12.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.size(72.dp)) {
+        Surface(shape = RoundedCornerShape(12.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.width(96.dp).height(76.dp)) {
             Box(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.Center) {
                 val image = preview
                 if (image != null) Image(image, null, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Fit)
-                else Text("Widget", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                else Text("No preview", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(choice.label, style = MaterialTheme.typography.titleSmall)
-            Text(choice.app, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            WidgetPickerSearch.secondaryLabel(choice.label, choice.app)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
             if (width > 0 && height > 0) Text("Minimum ${width} × ${height} dp", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
             TextButton(onClick = add, modifier = Modifier.heightIn(min = 48.dp).semantics {
                 contentDescription = "Add ${choice.label} from ${choice.app}"

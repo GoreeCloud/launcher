@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +26,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
     val visible=groups.map{group->group.copy(entries=group.entries.filter{SettingsSearch.matches(query,group.title,it.title,it.detail)})}.filter{it.entries.isNotEmpty()}
     val listState=rememberLazyListState()
     val keyboard=LocalSoftwareKeyboardController.current
-    LaunchedEffect(query){listState.scrollToItem(0)}
+    LaunchedEffect(query){if(visible.isNotEmpty())listState.scrollToItem(0)}
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=back,modifier=Modifier.semantics{contentDescription="Back from settings"}){backGlyph()}
@@ -52,24 +54,31 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
                 TextButton(onClick={query=""}){Text("Show all settings")}
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)){
-            items(visible.size){i->
-                val group=visible[i]
-                Column{
-                    Text(group.title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(start=12.dp,bottom=8.dp))
-                    Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
-                        Column(Modifier.fillMaxWidth()){
-                            group.entries.forEachIndexed{j,entry->
-                                if(j>0)HorizontalDivider(Modifier.padding(horizontal=14.dp),color=MaterialTheme.colorScheme.outlineVariant)
-                                Row(Modifier.fillMaxWidth().clickable{keyboard?.hide();entry.action()}.heightIn(min=56.dp).padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f).padding(end=12.dp)){Text(entry.title,style=MaterialTheme.typography.titleSmall);Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-                                    Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+        LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=24.dp)){
+            visible.forEach { group ->
+                item {
+                    SettingsSectionHeading(group.title)
+                }
+                items(group.entries.size){j->
+                    val entry=group.entries[j]
+                    if(j>0)HorizontalDivider(Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable(role=Role.Button){keyboard?.hide();entry.action()}.heightIn(min=56.dp).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f).padding(end=12.dp)){
+                            Text(entry.title,style=MaterialTheme.typography.titleMedium)
+                            Text(entry.detail,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Text("›",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
     }
+}
+
+
+/** Shared in-app settings heading; no card decoration or hidden content. */
+@Composable
+internal fun SettingsSectionHeading(title:String){
+    Text(title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,
+        modifier=Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=20.dp,bottom=8.dp).semantics{heading()})
 }
