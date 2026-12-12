@@ -66,7 +66,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('Text("Delete empty")',activity)
         self.assertNotIn('Editing recommendations switches to Manual',activity)
         self.assertIn('overview=false;editing=false}else scope.launch',activity)
-        self.assertIn('EditorAction("Edit shortcuts"',activity)
+        self.assertIn('Triple("Edit shortcuts","edit"',activity)
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.plan(',activity)
@@ -83,7 +83,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("height(IntrinsicSize.Min)",activity)
         self.assertIn("minLines=2,maxLines=2",activity)
         self.assertEqual(activity.count('contentDescription="Add page"'),1)
-        self.assertLess(activity.index('contentDescription="Add page"'),activity.index('EditorAction("Wallpapers"'))
+        self.assertLess(activity.index('contentDescription="Add page"'),activity.index('Triple("Wallpapers","wallpaper"'))
     def test_drawer_labels_use_two_lines_without_changing_home_or_dock(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -177,9 +177,28 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val previewTiles=workspaceCells.getOrNull(index).orEmpty()",activity)
         self.assertIn('Text("Tap preview to open"',activity)
+        self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value).dp",activity)
+        self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
+        self.assertIn("actions.chunked(actionColumns)",activity)
+        self.assertIn("if(active||reducedMotion)1f",activity)
+        self.assertIn('dialog="deletePage"',activity)
+
         self.assertIn('contentDescription="Drawer search query"',activity)
         self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
         self.assertIn('GlyphButton("Close drawer search","close")',activity)
+    def test_continuous_settings_sections_preserve_accessibility(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        settings=(base/"LauncherSettings.kt").read_text()
+        search=(base/"UniversalSearchSettingsPage.kt").read_text()
+        self.assertIn("items(group.entries.size)",settings)
+        self.assertIn("SettingsSectionHeading(group.title)",settings)
+        self.assertIn("semantics{heading()}",settings)
+        self.assertIn("clickable(role=Role.Button)",settings)
+        self.assertIn("if(visible.isNotEmpty())listState.scrollToItem(0)",settings)
+        self.assertIn("SettingsSectionHeading(title)",search)
+        self.assertIn("toggleable(value=checked,role=Role.Switch",search)
+        self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
+        self.assertNotIn("surfaceContainerHigh",search)
     def test_about_uses_installed_version(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
@@ -299,13 +318,30 @@ class ManifestTests(unittest.TestCase):
         palette=(base/"LauncherPalette.kt").read_text()
         wizard=(base/"SetupWizard.kt").read_text()
         activity=(base/"HomeActivity.kt").read_text()
-        self.assertIn("launcherColorScheme(this,light)",activity)
+        self.assertIn("GoreeCloudExpressiveTheme(darkTheme=!light,accent=GoreeAccent.Lagoon",activity)
+        self.assertIn("dynamicWallpaperColors=false,reduceMotion=reducedMotion",activity)
+        self.assertIn("val scheme=MaterialTheme.colorScheme",activity)
+        self.assertNotIn("MaterialTheme(colorScheme=scheme)",activity)
+        self.assertIn('implementation(project(":gc-ui-compose"))',(ROOT/"app/build.gradle.kts").read_text())
+        self.assertIn('file("vendor/gc-ui/gc-ui-compose")',(ROOT/"settings.gradle.kts").read_text())
         self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
         self.assertIn("trackColor=scheme.primaryContainer",wizard)
-        for role in ("primaryContainer","secondaryContainer","tertiaryContainer","surfaceVariant"):
+        for role in ("primaryContainer","secondaryContainer","tertiaryContainer"):
             self.assertIn(role+"=selected",palette)
+        self.assertIn("surfaceVariant=raised,onSurfaceVariant=muted",palette)
+        self.assertIn("primaryContainer=selected,onPrimaryContainer=onSelected",palette)
         self.assertNotIn("No account, network access",wizard)
         self.assertIn("optional AI sends only a question you explicitly approve",wizard)
+    def test_gc_ui_pinned_source_and_generated_resources(self):
+        import gc_ui_tokens as t
+        import json
+        source=(t.VENDOR/"gc.tokens.json").read_bytes()
+        lock=json.loads((t.VENDOR/"source.json").read_text())
+        self.assertEqual(t.render(source,lock),t.OUT.read_text())
+        t.verify_native_module()
+        for data,invalid in ((source+b" ",lock),(source,lock|{"commit":"main"}),(source,lock|{"repository":"wrong"})):
+            with self.assertRaises(ValueError):
+                t.render(data,invalid)
     def test_selection_palette_text_contrast(self):
         colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
         def rgb(hex):
@@ -314,10 +350,13 @@ class ManifestTests(unittest.TestCase):
             return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for w,x in zip((.2126,.7152,.0722),values))
         for theme in ("light","dark"):
             c=lambda role:rgb(colors["gc_"+theme+"_"+role])
-            selected=tuple(.14*a+.86*b for a,b in zip(c("info"),c("surface")))
+            selected=c("infoContainer")
             for role in ("onSurface","onSurfaceMuted","info"):
                 dark,light=sorted((luminance(selected),luminance(c(role))))
                 self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,role))
+            for fg,bg in (("onInfo","info"),("onInfoContainer","infoContainer"),("onError","error"),("onSurfaceMuted","surfaceRaised"),("onSurface","surface"),("onSurface","canvas")):
+                dark,light=sorted((luminance(c(fg)),luminance(c(bg))))
+                self.assertGreaterEqual((light+.05)/(dark+.05),4.5,(theme,fg,bg))
     def test_search_glyphs_and_app_first_results(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         tile=activity[activity.index("private fun SearchResultTile"):activity.index("/** Translucent tint")]

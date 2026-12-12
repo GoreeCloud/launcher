@@ -8,6 +8,14 @@ internal object LauncherPresentation {
     const val DRAWER_EXIT_MS=220
     const val EDITOR_DOCK_ICON_DP=36
     const val PREVIEW_DOCK_DP=34
+    // Bound editor-only previews on large windows. Never change workspace cell geometry.
+    fun editorPreviewWidth(available:Float):Float =
+        if(available.isFinite()) (available.coerceAtLeast(0f)*.82f).coerceAtMost(420f) else 0f
+    fun editorActionColumns(available:Float,fontScale:Float):Int {
+        val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
+        return if(available>=320f*scale)4 else 2
+    }
+
     fun distance(offset:Float):Float=if(offset.isFinite())abs(offset).coerceIn(0f,1f) else 0f
     fun pageScale(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.045f*distance(offset)
     fun pageAlpha(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.18f*distance(offset)

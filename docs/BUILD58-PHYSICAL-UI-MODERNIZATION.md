@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.9 |
 | External document version | 1.0.0 |
-| Last edited | 2026-12-11T08:43:35+00:00 |
+| Last edited | 2026-12-12T10:24:33+00:00 |
 | Status | Iterative development; physical visual acceptance pending |
 
 Owner-provided Build58 screenshots show actual Home, drawer, Home Editor, shortcut menu, widget picker, search, search settings, general settings and About rendering on Android API37. Preserve the signed Build58 baseline; do not imply successful interaction or retained pre-update data from still images alone. Do not retain private screenshots or installed application inventory in public records.
@@ -51,3 +51,29 @@ Phase two (0a1c725) and phase three (492966b) finished all eight hosted checks s
 Restore phase-three HomeLayout row formula and DockLayout heights (68/84dp), vertical dock padding 5dp and legacy one-line Home label behavior. Retain visual-only dock tint, 26dp corners, opaque Solid, Home and dock label shadows. The geometry changes described in phase four above are superseded, not released. Do not change upgrade_smoke.py. New JVM compatibility test checks row/blank geometry across label, icon and font-scale combinations and legacy dock heights. Defer multi-line Home label layout and dock height changes until a deliberate, compatible customization design is independently qualified.
 
 Drawer uses width/font-scale-aware toolbar; reserve five 48dp action targets and 120 scaled dp for title, stack title above wrapping actions when constrained. Profile filters wrap instead of horizontally clipping. Preserve exact action callbacks, category behavior, work/other/standard identity, sorting, search, density and icon sizing. No storage/schema, permission, network or version change. Source contract retains prior one-line Home/two-line drawer semantics and fixed icons, adds legacy geometry and adaptive toolbar checks. Hosted and physical acceptance remain separate. No generated imagery or private screenshot transfers.
+
+
+## Shared native theme qualification and continuous settings
+
+Exact PR63 9ecf388ab00c9ce97525e7cef4d1f2ff836be3b9 and PR64 137d5aae3bf494d5c3b8c4aa3c88e9eff7394008 completed all eight hosted jobs successfully. Native theme local 197 JVM tests, 38 contracts and lint passed. Offline release graph comparison with signed Build58 source: exact same 99 external Maven coordinates, zero added/removed; project modules app and gc-ui-compose, edges 553 versus 545. Graph SHA256 716aad78d1221c98b09f0a61393faa279e5e987f5107f78d720f2b6acad7167c. This is source graph continuity, not new artifact or vulnerability clearance.
+
+Continuous Launcher Settings and Universal Search Settings remove repetitive high-container cards. Shared accessible section headings, individually lazy-rendered settings rows, explicit button roles, safe empty-search scroll, wrapping SearXNG server controls and credential editor model choices. About retains installed version and all disclosures, adds existing tagline and clearer type hierarchy. Preserve secure credential editor, callbacks, profile identities, opt-in behavior, local data and all strict upgrade geometry tests. Source contract verifies section/accessibility and toggle behavior. Physical visual/TalkBack and hosted acceptance required. Home Editor redesign remains planned. No new dependency, version, signing, generated imagery or installed changes.
+
+
+## Home Editor presentation
+
+Editor-only preview width capped at 420dp and 82% available width, height fraction .88 instead of .94, less adjacent-page scaling and no scaling in reduced-motion mode. Higher-opacity preview backgrounds, less decorative toolbar chrome, simple glyphs and wrapping footer actions: four columns when width permits, two for narrow or larger-font viewports. Preserve sparse-grid data, preview callbacks, accessible page movement, deletion confirmation, widget checks, normal Home/dock geometry and strict upgrade test. Existing standard-viewport footer alignment motion assertion retained. New JVM geometry tests and source contracts. Wallpaper contrast, narrow/large-font viewport behavior and physical accessibility remain unverified. No generated imagery, external dependencies or version changes.
+
+
+## Draft Build 59 qualification
+
+Home Editor exact 3d6dd1f local 198 JVM tests, 39 source contracts and lint passed. Settings exact 27ff61b API35 profile job 149931411879 failed due to ADB device offline during reactivation, not a demonstrated app assertion failure. Direct private log digest 155d65519838a02e6ddd677f497b8368a83819ae5de4170ccd0481edca5d979e. Profile reactivation remains unverified for that run. Keep strict runtime acceptance tests unchanged. Previous native integration and corrective modernization revisions passed eight hosted checks each.
+
+Distinct draft version 0.20.12/code59 for consolidation. Reuse existing PR62 inventory tooling at bc1c252290d9415c027cb37b03afc7a6d1476b7c with explicit pinned native GC UI module support and negative integrity tests; no duplicate inventory mechanism. Existing Build58 exact signed artifact remains unchanged. Earlier native graph was used only as a compatibility fixture for the new inventory code; its supplied source label is not an attestation of a fresh export. Final evidence must come from the exact Build59 checkout and hosted unsigned artifact. No main merge, production release, or signing authorized by these changes. Full qualification, actual Build58-to-next-candidate migration and owner-local signing gates remain open.
+
+
+## Build 59 motion qualification correction — December 12
+
+Exact f275ddb completed seven of eight hosted jobs, including upgrade and all profile APIs 34–36. Motion job 149938208800 failed after successful folder creation/addition/cleanup steps at the final Off detail assertion; hierarchy showed the setting title at the clipped bottom edge without its detail. This supports a viewport visibility hypothesis, not proof of the persisted state at failure. Both On/Off checks now explicitly scroll to the same exact state text and additionally require the matching persisted boolean via the already-admitted disposable emulator's debug preferences. No setting or folder behavior changed, no assertion removed without stronger replacement, no real phone data accessed. Existing strict folder layout, membership, removal and upgrade assertions retained.
+
+Current GC UI main 9ed54a850e84b0ded6dfe03d71efe1db07d65e74 verified: all eight consumed files byte-identical by upstream blob identity. Pin updated; no native source, token or license bytes changed. Fresh exact checkout/unsigned artifact and all hosted checks required before signing. Prior Build59 APK and evidence retained; previous vulnerability results historical, not clearance for new source. Shared-storage-first policy acknowledged; active Git worktree and tool-local verification logs require local POSIX semantics, no new persistent artifact download or relocation in this correction.

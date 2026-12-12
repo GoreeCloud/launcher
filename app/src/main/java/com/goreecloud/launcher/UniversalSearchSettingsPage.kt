@@ -3,7 +3,6 @@ package com.goreecloud.launcher
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
@@ -25,6 +24,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** General settings never receive credentials. The independent secure editor owns secret input. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UniversalSearchSettingsPage(
     mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
@@ -54,7 +54,7 @@ internal fun UniversalSearchSettingsPage(
                 label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
             Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",Modifier.padding(horizontal=14.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 OutlinedButton(onClick={onWebOrigin(serverDraft)},enabled=WebSearchEngine.origin(serverDraft)!=null&&WebSearchEngine.origin(serverDraft)!=webOrigin){Text("Save server")}
                 if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
             }
@@ -108,13 +108,12 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
 }
 @Composable
 private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
-    Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Text(title,Modifier.padding(horizontal=12.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh){
-            Column(content=content)
-        }
+    Column(Modifier.fillMaxWidth()){
+        SettingsSectionHeading(title)
+        Column(content=content)
     }
 }
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,remembered:Boolean,onBack:()->Unit,
     onEnable:(SearchAi.Config,Boolean)->Unit,onDisable:()->Unit){
@@ -136,7 +135,7 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
             label={Text("OpenRouter API key")},shape=RoundedCornerShape(18.dp),
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
             singleLine=true,enabled=!busy&&!checking)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf("Auto" to SearchAi.DEFAULT_MODEL,"Free models" to SearchAi.FREE_MODEL,"Custom" to "").forEach{(label,id)->
                 AssistChip(onClick={model=id},label={Text(label)},enabled=!busy&&!checking)
             }

@@ -11,6 +11,16 @@ class MotionStabilityTest{
         assertTrue(LauncherPresentation.menuViewportDp(700f,1,1,false,2f)>148f)
         assertEquals(0f,LauncherPresentation.menuViewportDp(Float.NaN,1,1,false,1f),0f)
     }
+    @Test fun editorPreviewAndActionsAdaptToWindowAndType(){
+        assertEquals(295.2f,LauncherPresentation.editorPreviewWidth(360f),.01f)
+        assertEquals(420f,LauncherPresentation.editorPreviewWidth(900f),0f)
+        assertEquals(0f,LauncherPresentation.editorPreviewWidth(Float.NaN),0f)
+        assertEquals(0f,LauncherPresentation.editorPreviewWidth(-1f),0f)
+        assertEquals(4,LauncherPresentation.editorActionColumns(340f,1f))
+        assertEquals(2,LauncherPresentation.editorActionColumns(300f,1f))
+        assertEquals(2,LauncherPresentation.editorActionColumns(480f,2f))
+        assertEquals(4,LauncherPresentation.editorActionColumns(640f,2f))
+    }
     @Test fun popupPrefersAboveOrBelow(){assertEquals(80 to 92,LauncherPresentation.menuPosition(360,640,200,200,8,180,300,340));assertEquals(80 to 48,LauncherPresentation.menuPosition(360,640,200,200,8,180,20,40))}
     @Test fun popupClampsInSmallWindow(){for (x in listOf(-100,180,900)){val (px,py)=LauncherPresentation.menuPosition(260,220,240,200,8,x,90,130);assertTrue(px in 8..12);assertTrue(py in 8..12)};assertEquals(0 to 0,LauncherPresentation.menuPosition(100,100,300,300,8,null,null,null))}
 }
