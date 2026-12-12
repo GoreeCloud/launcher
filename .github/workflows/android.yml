@@ -30,6 +30,7 @@ jobs:
         run: |
           gradle :app:assembleRelease :app:lintRelease
           python3 -m unittest discover -s tests -p test_release_gate.py
+          python3 -m unittest discover -s tests -p test_migration_preflight.py
           python3 tests/release_gate.py app/build/outputs/apk/release/app-release-unsigned.apk --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version-code "$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)" --version-name "$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)"
       - name: Record unsigned packaging evidence (not an installer or release approval)
         run: |
