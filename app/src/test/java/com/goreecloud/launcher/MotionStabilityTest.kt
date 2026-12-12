@@ -2,6 +2,14 @@ package com.goreecloud.launcher
 import org.junit.Assert.*
 import org.junit.Test
 class MotionStabilityTest{
+    @Test fun editorScrimProtectsWhiteTextWithoutChangingNormalWallpaper(){
+        assertEquals(.60f,LauncherPresentation.wallpaperScrimAlpha(true,false),0f)
+        assertEquals(.14f,LauncherPresentation.wallpaperScrimAlpha(false,false),0f)
+        assertEquals(.14f,LauncherPresentation.wallpaperScrimAlpha(true,true),0f)
+        val brightest=(1f-LauncherPresentation.wallpaperScrimAlpha(true,false))
+        val luminance=Math.pow((brightest+.055)/1.055,2.4)
+        assertTrue(1.05/(luminance+.05)>=4.5)
+    }
     @Test fun reducedMotionAndContrast(){assertEquals(0,LauncherPresentation.drawerDuration(true,true));assertEquals(280,LauncherPresentation.drawerDuration(true,false));assertFalse(LauncherPresentation.darkStatusIcons(true,false,0f));assertTrue(LauncherPresentation.darkStatusIcons(true,false,1f));assertFalse(LauncherPresentation.darkStatusIcons(false,true,1f))}
     @Test fun menuViewportAdaptsWithoutAsyncOrScrollInputs(){
         assertEquals(148f,LauncherPresentation.menuViewportDp(700f,1,1,false,1f),0f)

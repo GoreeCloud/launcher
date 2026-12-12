@@ -158,6 +158,29 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)",wizard)
         self.assertLess(wizard.index("check(wm.setBitmap"),wizard.index("wallpaperApplied=chosen"))
 
+    def test_system_bar_contrast_stays_outside_workspace_geometry(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        widgets=(base/"WidgetPicker.kt").read_text()
+        scrims=(base/"SystemBarContrast.kt").read_text()
+        self.assertIn("navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)",activity)
+        self.assertIn("isAppearanceLightNavigationBars = false",activity)
+        self.assertIn("SystemBarContrastScrims(systemBarSurface,status=!darkStatusIcons)",activity)
+        self.assertIn("LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay)",activity)
+        self.assertIn("DialogWindowProvider",widgets)
+        self.assertIn("isAppearanceLightNavigationBars=false",widgets)
+        self.assertIn("isAppearanceLightStatusBars=false",widgets)
+        self.assertIn("SystemBarContrastScrims(barSurface,status=true)",widgets)
+        for inset in ("windowInsetsTopHeight(WindowInsets.statusBars)","windowInsetsBottomHeight(WindowInsets.navigationBars)",
+                      "windowInsetsStartWidth(WindowInsets.navigationBars)","windowInsetsEndWidth(WindowInsets.navigationBars)"):
+            self.assertIn(inset,scrims)
+        self.assertNotIn("clickable",scrims)
+        self.assertIn("WidgetPreviewContrast.darkBackdrop(pixels,lightPreviewColor,darkPreviewColor)",widgets)
+        self.assertIn("val image = preview?.bitmap",widgets)
+        self.assertIn("null->scheme.surfaceContainerHigh",widgets)
+        self.assertNotIn("context.getColor(",widgets)
+        self.assertIn("colorResource(R.color.gc_dark_surface)",widgets)
+        self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)

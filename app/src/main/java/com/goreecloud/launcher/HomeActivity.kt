@@ -434,7 +434,8 @@ class HomeActivity : ComponentActivity() {
                 putBoolean("swipe_down_default_v2",true)
             }
         }
-        enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -1312,11 +1313,12 @@ class HomeActivity : ComponentActivity() {
             val backdrop=if(opaqueOverlay||layoutMode!=LauncherLayoutMode.STANDARD)1f else drawerProgress.coerceIn(0f,1f)
             val darkEditor=LauncherLayoutMode.darkEditor(layoutMode,overview,editing,opaqueOverlay)
             val backdropColor=if(darkEditor)Color(getColor(R.color.gc_dark_surface)) else scheme.background
+            val darkStatusIcons=LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)
+            val systemBarSurface=Color(getColor(R.color.gc_dark_surface))
             SideEffect {
-                WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars =
-                    LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)
-                WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightNavigationBars =
-                    LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)
+                WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars = darkStatusIcons
+                // A dedicated dark inset guarantees readable white navigation icons even on light surfaces.
+                WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightNavigationBars = false
             }
             fun appMenuOptions():List<Pair<String,()->Unit>>{
                 val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
@@ -1342,7 +1344,7 @@ class HomeActivity : ComponentActivity() {
                 options+="App info" to {dialog="";appInfo(k)}
                 return options
             }
-            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=.14f)).background(backdropColor.copy(alpha=backdrop))) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
                     if(onboarding){
                         SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),isDefaultHome(),onSkip={
@@ -1963,6 +1965,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
+                SystemBarContrastScrims(systemBarSurface,status=!darkStatusIcons)
             }
             pinRequest?.let{request->
                 key(request){PinDialog(request)}

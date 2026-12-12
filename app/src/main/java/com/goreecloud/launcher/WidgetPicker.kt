@@ -18,6 +18,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -41,6 +47,42 @@ internal object WidgetPickerSearch {
 }
 
 private data class WidgetChoice(val provider: AppWidgetProviderInfo, val label: String, val app: String)
+private data class WidgetPreview(val bitmap:ImageBitmap,val darkBackdrop:Boolean?)
+
+/** Contrast is chosen from visible preview pixels, never by recoloring provider content.
+ * Opaque or empty previews retain the current theme. */
+internal object WidgetPreviewContrast {
+    private fun linear(v:Int):Double {
+        val x=v/255.0
+        return if(x<=.04045)x/12.92 else Math.pow((x+.055)/1.055,2.4)
+    }
+    private fun luminance(rgb:Int)=.2126*linear((rgb ushr 16) and 255)+
+        .7152*linear((rgb ushr 8) and 255)+.0722*linear(rgb and 255)
+    private fun contrast(a:Double,b:Double)=(maxOf(a,b)+.05)/(minOf(a,b)+.05)
+    fun darkBackdrop(pixels:IntArray,lightColor:Int,darkColor:Int):Boolean? {
+        if(pixels.isEmpty())return null
+        val light=luminance(lightColor)
+        val dark=luminance(darkColor)
+        var transparent=0
+        var weight=0.0
+        var lightScore=0.0
+        var darkScore=0.0
+        for(pixel in pixels){
+            val alpha=(pixel ushr 24) and 255
+            if(alpha<128)transparent++
+            if(alpha<64)continue
+            val a=alpha/255.0
+            val l=luminance(pixel)
+            // Approximate contrast after alpha compositing in linear light.
+            lightScore+=a*contrast(a*l+(1-a)*light,light)
+            darkScore+=a*contrast(a*l+(1-a)*dark,dark)
+            weight+=a
+        }
+        if(weight==0.0||transparent.toLong()*20<pixels.size)return null
+        return darkScore>lightScore
+    }
+}
+
 
 @Composable
 internal fun WidgetPickerDialog(
@@ -67,6 +109,17 @@ internal fun WidgetPickerDialog(
     }
     val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val dialogWindow=(LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.let { w ->
+                WindowInsetsControllerCompat(w,w.decorView).apply {
+                    isAppearanceLightStatusBars=false
+                    isAppearanceLightNavigationBars=false
+                }
+            }
+        }
+        val barSurface=colorResource(R.color.gc_dark_surface)
+        Box(Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier.fillMaxSize(), color = scheme.background
         ) {
@@ -132,6 +185,8 @@ internal fun WidgetPickerDialog(
                 }
             }
         }
+        SystemBarContrastScrims(barSurface,status=true)
+        }
     }
 }
 
@@ -142,7 +197,9 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
     val info = choice.provider
     val scheme = MaterialTheme.colorScheme
     // Read only the provider's static preview resource. Never bind or inflate RemoteViews for preview.
-    val preview by produceState<ImageBitmap?>(null, info, context) {
+    val lightPreviewColor=colorResource(R.color.gc_light_surfaceRaised).toArgb()
+    val darkPreviewColor=colorResource(R.color.gc_dark_surfaceRaised).toArgb()
+    val preview by produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 if (info.previewImage == 0) null
@@ -150,7 +207,11 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
                     val w = drawable.intrinsicWidth.coerceAtLeast(1)
                     val h = drawable.intrinsicHeight.coerceAtLeast(1)
                     val scale = minOf(320f / w, 200f / h, 1f)
-                    drawable.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1)).asImageBitmap()
+                    val bitmap=drawable.toBitmap((w * scale).toInt().coerceAtLeast(1),
+                        (h * scale).toInt().coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888)
+                    val pixels=IntArray(bitmap.width*bitmap.height)
+                    bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+                    WidgetPreview(bitmap.asImageBitmap(),WidgetPreviewContrast.darkBackdrop(pixels,lightPreviewColor,darkPreviewColor))
                 }
             }.getOrNull()
         }
@@ -160,10 +221,15 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Surface(shape = MaterialTheme.shapes.medium, color = scheme.surfaceContainerHigh,
+            val previewBackground=when(preview?.darkBackdrop){
+                true->Color(darkPreviewColor)
+                false->Color(lightPreviewColor)
+                null->scheme.surfaceContainerHigh
+            }
+            Surface(shape = MaterialTheme.shapes.medium, color = previewBackground,
                 modifier = Modifier.fillMaxWidth().height(82.dp)) {
                 Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                    val image = preview
+                    val image = preview?.bitmap
                     if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     else Text("No preview", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
