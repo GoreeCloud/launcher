@@ -620,7 +620,7 @@ def exercise_default_home_items():
     tap(labels[0],"content-desc")
     wait_for("GoreeCloud")
     wait_for("AAA Launcher QA","content-desc")
-    wait_for("Open first app")
+    wait_for("Open first app","content-desc")
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
@@ -1107,7 +1107,16 @@ swipe_workspace("left")
 wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
-print("PASS horizontal home transitions",flush=True)
+# Verify both wrap edges, not just ordinary adjacent transitions.
+swipe_workspace("right")
+wait_for("Page 2 of 2","content-desc")
+swipe_workspace("right")
+wait_for("Page 1 of 2","content-desc")
+swipe_workspace("left")
+wait_for("Page 2 of 2","content-desc")
+swipe_workspace("left")
+wait_for("Page 1 of 2","content-desc")
+print("PASS horizontal home transitions and bidirectional wrap",flush=True)
 def selected_editor_preview(index=None):
     deadline=time.monotonic()+15
     while time.monotonic()<deadline:
@@ -1234,6 +1243,13 @@ run("shell","appwidget","grantbind","--package",PKG,"--user","0")
 open_editor()
 tap("Widgets")
 wait_for("Add or manage widgets")
+# The picker must expose two actionable provider cards side by side.
+deadline=time.monotonic()+20
+while time.monotonic()<deadline:
+    widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
+    if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
+    time.sleep(.4)
+else:raise AssertionError("Widget picker did not expose side-by-side add actions")
 tap("Find widgets")
 touch("text","zzznomatchingwidget")
 touch("keyevent","KEYCODE_BACK")
@@ -1823,7 +1839,7 @@ assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
-tap("Remove")
+tap("Remove","content-desc")
 wait_for("Remove folder?")
 tap("Remove")
 wait_for("Page 2 of 2","content-desc")

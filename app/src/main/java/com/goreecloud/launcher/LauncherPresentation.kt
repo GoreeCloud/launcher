@@ -10,7 +10,7 @@ internal object LauncherPresentation {
     const val PREVIEW_DOCK_DP=34
     // Bound editor-only previews on large windows. Never change workspace cell geometry.
     fun editorPreviewWidth(available:Float):Float =
-        if(available.isFinite()) (available.coerceAtLeast(0f)*.82f).coerceAtMost(420f) else 0f
+        if(available.isFinite()) (available.coerceAtLeast(0f)*.56f).coerceAtMost(360f) else 0f
     fun editorActionColumns(available:Float,fontScale:Float):Int {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
         return if(available>=320f*scale)4 else 2

@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.15 (62) — Home experience redesign, first increment
+
+- Wrap Standard home swipes in both directions using bounded virtual pager positions mapped to existing logical pages. Recenter only when settled, preserve saved shortcut/widget identities, dock geometry and indicator styling.
+- Show wider neighboring Home Editor previews with a dominant selected card; loop editor previews for three or more pages.
+- Full-screen two-column widget catalog with inset-safe scrolling and accessible add actions; retain static previews and explicit widget binding.
+- Compact folder title/count row and accessible glyph actions; keep search, existing folder preferences and removal behavior.
+- Existing page data remains unchanged; centered three-page default, settings and wallpaper redesign still pending. Development candidate only.
+
 ## Unreleased — 0.20.14 (61) — physical UI feedback
 
 - Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists. Explicit Clear restores input focus after returning from search settings, using the dialog-local keyboard controller. Defer the focus request until after the disappearing Clear button is recomposed; retain runtime focus assertion. Hosted hierarchy confirmed actual EditText focus; correct acceptance selector to distinguish its unfocused description wrapper. Keep calculator assertion. Motion passed calculator/conversion, then observed truncated Wi-Fi input; synchronize each Universal Search Clear with actual blank focused editor and assert exact injected query before checking results, without retries. Hosted search and home transitions passed; editor acceptance now identifies the exclusive in-preview delete action by unique containment rather than assuming the Android accessibility selected flag is exported.

@@ -12,8 +12,11 @@ class MotionStabilityTest{
         assertEquals(0f,LauncherPresentation.menuViewportDp(Float.NaN,1,1,false,1f),0f)
     }
     @Test fun editorPreviewAndActionsAdaptToWindowAndType(){
-        assertEquals(295.2f,LauncherPresentation.editorPreviewWidth(360f),.01f)
-        assertEquals(420f,LauncherPresentation.editorPreviewWidth(900f),0f)
+        assertEquals(201.6f,LauncherPresentation.editorPreviewWidth(360f),.01f)
+        // Side previews must have meaningful visible area even after their static scale and spacing.
+        val width=LauncherPresentation.editorPreviewWidth(360f)
+        assertTrue((360f-width)/2-6f-width*.09f>=48f)
+        assertEquals(360f,LauncherPresentation.editorPreviewWidth(900f),0f)
         assertEquals(0f,LauncherPresentation.editorPreviewWidth(Float.NaN),0f)
         assertEquals(0f,LauncherPresentation.editorPreviewWidth(-1f),0f)
         assertEquals(4,LauncherPresentation.editorActionColumns(340f,1f))
