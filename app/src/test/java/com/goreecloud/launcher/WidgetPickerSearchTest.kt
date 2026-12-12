@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetPickerSearchTest {
+    @Test fun secondaryLabelAvoidsDuplicatingProviderName() {
+        assertNull(WidgetPickerSearch.secondaryLabel("Messaging", "Messaging"))
+        assertNull(WidgetPickerSearch.secondaryLabel("Messaging", " messaging "))
+        assertNull(WidgetPickerSearch.secondaryLabel("Clock", ""))
+        assertEquals("Calendar", WidgetPickerSearch.secondaryLabel("Monthly view", "Calendar"))
+    }
     @Test fun blankQueryShowsAll() {
         assertTrue(WidgetPickerSearch.matches("   ", "Calendar monthly", "Calendar", "com.example.calendar"))
     }

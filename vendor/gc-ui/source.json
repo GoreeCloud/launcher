@@ -1,0 +1,9 @@
+{
+  "repository": "GoreeCloud/gc-ui",
+  "commit": "9ed54a850e84b0ded6dfe03d71efe1db07d65e74",
+  "path": "tokens/gc.tokens.json",
+  "sha256": "a9870f105da971ee1567599981a54f87873d37a77365380327150dafc290e29a",
+  "license": "MIT",
+  "accent": "lagoon",
+  "status": "Provisional current-main source adoption; not a released SDK or visual acceptance"
+}

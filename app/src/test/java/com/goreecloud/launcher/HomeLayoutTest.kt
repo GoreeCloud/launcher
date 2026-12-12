@@ -23,6 +23,23 @@ class HomeLayoutTest {
         assertEquals(96,HomeLayout.drawerRowHeight(120,7,48,true,Float.NaN))
         assertEquals(100,HomeLayout.drawerRowHeight(600,6,48,true,1f))
     }
+    @Test fun toolbarReservesActionTargetsAndTitle(){
+        assertTrue(HomeLayout.drawerStackedToolbar(320,1f))
+        assertFalse(HomeLayout.drawerStackedToolbar(360,1f))
+        assertTrue(HomeLayout.drawerStackedToolbar(480,2.5f))
+        assertFalse(HomeLayout.drawerStackedToolbar(480,2f))
+        assertFalse(HomeLayout.drawerStackedToolbar(360,Float.NaN))
+    }
+    @Test fun workspaceUpgradeGeometryRemainsCompatible(){
+        for(labels in listOf(false,true))for(icon in listOf(40,48,56))for(scale in listOf(1f,2f)){
+            val p=HomeLayout.plan(600,5,10,icon,labels,scale,emptyList())
+            assertEquals(maxOf(icon,48)+(24*scale).toInt()+8,p.rowHeight)
+            assertEquals(600-2*p.rowHeight,p.blankHeight)
+            assertFalse(p.scroll)
+        }
+        assertEquals(68,DockLayout.tileHeight(false))
+        assertEquals(84,DockLayout.tileHeight(true))
+    }
     @Test fun widgetsNeverShrinkRows(){
         for(size in listOf(40,48,56)){
             val empty=HomeLayout.plan(650,5,10,size,true,1f,emptyList())

@@ -8,6 +8,12 @@ internal object HomeLayout {
     fun drawerColumns(width:Int,requested:Int,iconSize:Int):Int =
         minOf(requested.coerceIn(HomeDefaults.columnRange),(width.coerceAtLeast(0)/(iconSize.coerceIn(40,56)+8)).coerceAtLeast(1))
 
+    /** Keep all five 48dp actions reachable and allow a readable title on narrow/large-text screens. */
+    fun drawerStackedToolbar(width:Int,fontScale:Float):Boolean {
+        val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)
+        return width<240+ceil(120*scale).toInt()
+    }
+
     /** Drawer rows are allowed to scroll when search, IME or result cards consume space. */
     fun drawerRowHeight(viewport:Int,rows:Int,iconSize:Int,labels:Boolean,fontScale:Float):Int {
         val icon=iconSize.coerceIn(40,56)
