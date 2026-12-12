@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WallpaperCollectionTest {
+    @Test fun categoriesPartitionStableCatalogIndices(){
+        val categories=WallpaperCollection.categories
+        assertEquals(5,categories.size)
+        assertEquals(WallpaperCollection.designs.indices.toList(),WallpaperCollection.indices(null))
+        val grouped=categories.flatMap{WallpaperCollection.indices(it)}
+        assertEquals(WallpaperCollection.designs.indices.toList(),grouped.sorted())
+        assertEquals(grouped.size,grouped.distinct().size)
+        assertTrue(categories.all{WallpaperCollection.indices(it).isNotEmpty()})
+        assertTrue(WallpaperCollection.indices("unknown").isEmpty())
+    }
     @Test fun catalogAppendsTenOriginalDesignsWithoutRenumberingExistingEntries() {
         val designs=WallpaperCollection.designs
         assertEquals(20,designs.size)

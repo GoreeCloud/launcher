@@ -1361,13 +1361,25 @@ class HomeActivity : ComponentActivity() {
                             GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
                             Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("GoreeCloud collection · ${WallpaperCollection.designs.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
                         }
+                        var wallpaperCategory by remember { mutableStateOf<String?>(null) }
                         if(wallpaperChoice<0){
-                            LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
-                                items(WallpaperCollection.designs.size){i->
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                FilterChip(selected=wallpaperCategory==null,onClick={wallpaperCategory=null},label={Text("All")})
+                                WallpaperCollection.categories.forEach{category->FilterChip(selected=wallpaperCategory==category,onClick={wallpaperCategory=category},label={Text(category)})}
+                            }
+                            val wallpaperIndices=WallpaperCollection.indices(wallpaperCategory)
+                            val wallpaperGridState=rememberLazyGridState()
+                            LaunchedEffect(wallpaperCategory){wallpaperGridState.scrollToItem(0)}
+                            LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),state=wallpaperGridState,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
+                                items(wallpaperIndices.size,key={wallpaperIndices[it]}){position->
+                                    val i=wallpaperIndices[position]
                                     val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){value=withContext(Dispatchers.Default){WallpaperCollection.render(i,320,704).asImageBitmap()}}
                                     Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.clickable{wallpaperChoice=i}){
                                         Column{Box(Modifier.fillMaxWidth().aspectRatio(.60f),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[i].name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
-                                            Text(WallpaperCollection.designs[i].name,style=MaterialTheme.typography.titleSmall,modifier=Modifier.padding(12.dp))}
+                                            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                                Text(WallpaperCollection.designs[i].name,style=MaterialTheme.typography.titleSmall)
+                                                Text(WallpaperCollection.category(i),style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
+                                            }}
                                     }
                                 }
                             }

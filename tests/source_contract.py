@@ -270,6 +270,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
         self.assertIn("SettingsRowShape(j,group.entries.size)",settings)
         self.assertIn("LauncherSearchField(query",settings)
+        self.assertIn("SettingsHeader(",settings)
+        self.assertIn("SettingsHeader(title,subtitle)",search)
+        self.assertIn('SearchSettingsGroup("Connected search")',search)
+        self.assertIn("query.isNotBlank()||category==null||it.title==category",settings)
         self.assertIn("Surface(shape=MaterialTheme.shapes.large",search)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices

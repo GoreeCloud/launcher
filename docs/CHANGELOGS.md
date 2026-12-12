@@ -1,12 +1,12 @@
 # Changelogs
 
-## Unreleased — 0.20.15 (62) — Home experience redesign, first increment
+## Unreleased — 0.20.15 (62) — Home experience redesign
 
 - Wrap Standard home swipes in both directions using bounded virtual pager positions mapped to existing logical pages. Recenter only when settled, preserve saved shortcut/widget identities, dock geometry and indicator styling.
 - Show wider neighboring Home Editor previews with a dominant selected card; loop editor previews for three or more pages.
 - Full-screen two-column widget catalog with inset-safe scrolling and accessible add actions; retain static previews and explicit widget binding.
 - Compact folder title/count row and accessible glyph actions; keep search, existing folder preferences and removal behavior.
-- Seed fresh layouts with three pages and a centered main/default page. Existing layouts retain their pages and can explicitly add missing empty neighbors without dropping existing content. Keep primary page identity in backup and page remapping. Settings and wallpaper redesign remain pending. Development candidate only.
+- Seed fresh layouts with three pages and a centered main/default page. Existing layouts retain their pages and can explicitly add missing empty neighbors without dropping existing content. Keep primary page identity in backup and page remapping. Redesign both settings screens using the pinned GoreeCloud native theme, shared settings chrome, launcher category filters and separated local/connected search controls. Rework all twenty local wallpaper palettes and procedural compositions; browse five categories without changing catalog indices or applying anything automatically. Development candidate only.
 
 ## Unreleased — 0.20.14 (61) — physical UI feedback
 
