@@ -271,7 +271,9 @@ def exercise_profiles(required=False):
                     # Use the actual settings search to avoid relying on scroll position
                     # in the expanded settings list. Require the dialog before choosing.
                     tap("Search settings")
-                    touch("text","Home%sapp%sselection")
+                    # Use a strict prefix, not the exact result title: UIAutomator
+                    # otherwise matches the editable query text before the actual row.
+                    touch("text","Home%sapp%sselectio")
                     wait_for("1 matching setting")
                     tap("Home app selection")
                     wait_for("Choose home apps")
