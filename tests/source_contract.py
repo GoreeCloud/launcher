@@ -383,7 +383,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("weight(1f,fill=immersive)",search)
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
-        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched',search)
+        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))',search)
+        self.assertIn('matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))',search)
+        self.assertIn('expandedApps=!expandedApps',search)
+        self.assertIn('prefs.getBoolean(SearchConversions.COMPACT,false)',search)
+        self.assertIn('if(conversionsEnabled)SearchConversions.convert(query) else null',search)
     def test_dedicated_search_settings_and_session_credentials(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()

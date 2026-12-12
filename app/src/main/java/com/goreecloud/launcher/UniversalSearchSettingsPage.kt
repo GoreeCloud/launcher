@@ -36,6 +36,7 @@ internal fun UniversalSearchSettingsPage(
     onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
     webOrigin:String,onWebOrigin:(String)->Unit,
     onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
+    conversions:Boolean,onConversions:(Boolean)->Unit,compactApps:Boolean,onCompactApps:(Boolean)->Unit,autoKeyboard:Boolean,onAutoKeyboard:(Boolean)->Unit,
     onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
 ){
     val scheme=MaterialTheme.colorScheme
@@ -56,11 +57,14 @@ internal fun UniversalSearchSettingsPage(
                 if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
             }
             SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
+            SearchSettingToggle("Unit conversions","Offline length, mass, time, temperature, volume and storage",conversions,onConversions)
             SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
         }
         SearchSettingsGroup("Appearance and results"){
             SearchSettingChoice("Result order",SearchOrder.labels,resultOrder,onResultOrder)
             SearchSettingChoice("Presentation",SearchPresentation.modes,mode,onMode)
+            SearchSettingToggle("Limit apps to one row","Expand typed results when needed",compactApps,onCompactApps)
+            SearchSettingToggle("Open keyboard automatically","Focus the query when Universal Search opens",autoKeyboard,onAutoKeyboard)
             SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
             SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
         }

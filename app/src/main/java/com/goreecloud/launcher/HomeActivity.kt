@@ -2209,16 +2209,17 @@ class HomeActivity : ComponentActivity() {
         if(action.key=="launcher"){close();openSettings()}
         else if(destination!=null)runCatching{startActivity(Intent(destination));close()}.onFailure{toast("Settings screen unavailable")}
     }
-    @Composable private fun SearchExtras(calculation:String?,quickActions:List<UniversalSearch.Action>,onAction:(UniversalSearch.Action)->Unit){
+    @Composable private fun SearchExtras(calculation:String?,conversion:String?,quickActions:List<UniversalSearch.Action>,onAction:(UniversalSearch.Action)->Unit){
         val scheme=MaterialTheme.colorScheme
-        if(calculation!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
+        val instant=calculation?:conversion
+        if(instant!=null)Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)){
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text("Instant result · Calculator",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
-                    Text(calculation,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(if(calculation!=null)"Instant result · Calculator" else "Instant result · Conversion",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                    Text(instant,style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
                 TextButton(onClick={
-                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Calculation",calculation));toast("Result copied")
+                    getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Instant result",instant));toast("Result copied")
                 }){Text("Copy")}
             }
         }
@@ -2299,6 +2300,11 @@ class HomeActivity : ComponentActivity() {
         fun saveSource(key:String,value:Boolean,update:()->Unit){
             if(prefs.edit().putBoolean(key,value).commit()){update();revision++}else toast("Could not save search setting")
         }
+        var conversionsEnabled by remember{mutableStateOf(prefs.getBoolean(SearchConversions.ENABLED,true))}
+        var compactApps by remember{mutableStateOf(prefs.getBoolean(SearchConversions.COMPACT,false))}
+        var autoKeyboard by remember{mutableStateOf(prefs.getBoolean(SearchConversions.KEYBOARD,true))}
+        var expandedApps by remember(query){mutableStateOf(false)}
+        val conversion=remember(query,conversionsEnabled){if(conversionsEnabled)SearchConversions.convert(query) else null}
         var calculatorEnabled by remember{mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
         var actionsEnabled by remember{mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
@@ -2353,7 +2359,7 @@ class HomeActivity : ComponentActivity() {
             aiWebRequested=useWeb
             if(directAi&&!useWeb)requestAnswer(query,false) else aiConsent=query
         }
-        val filterOptions=SearchFilter.options(appsEnabled,contactsEnabled&&contactsGranted,shortcutsEnabled&&shortcutGranted,calculatorEnabled||actionsEnabled,webEnabled||aiEnabled)
+        val filterOptions=SearchFilter.options(appsEnabled,contactsEnabled&&contactsGranted,shortcutsEnabled&&shortcutGranted,calculatorEnabled||conversionsEnabled||actionsEnabled,webEnabled||aiEnabled)
         val effectiveFilter=if(resultFilters&&query.isNotBlank()&&resultFilter in filterOptions)resultFilter else "all"
         val immersive=activeMode=="immersive"
         val pullDown=activeMode==SearchPresentation.PULL_DOWN
@@ -2394,7 +2400,7 @@ class HomeActivity : ComponentActivity() {
                     }
                     LaunchedEffect(Unit){
                         if(pullDown&&!reducedMotion)reveal.animateTo(1f,tween(SearchPresentation.PULL_DURATION_MS,easing=FastOutSlowInEasing))
-                        if(initialSearchFocus){initialSearchFocus=false;focus.requestFocus();keyboard?.show()}
+                        if(initialSearchFocus){initialSearchFocus=false;if(autoKeyboard){focus.requestFocus();keyboard?.show()}}
                     }
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -2433,8 +2439,9 @@ class HomeActivity : ComponentActivity() {
                     }
                     BoxWithConstraints(Modifier.weight(1f,fill=immersive).fillMaxWidth()){
                     val gridColumns=SearchDiscovery.columns(maxWidth.value.toInt(),searchIconSize,LocalDensity.current.fontScale)
-                    // Cap suggestions by actual responsive column count, never typed matches.
-                    val displayed=if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns)) else matched
+                    // Suggestions remain bounded; typed matches are complete unless the user selects compact mode.
+                    val displayed=if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))
+                        else matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))
                     LazyColumn(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier),verticalArrangement=Arrangement.spacedBy(4.dp)){
 
                         if(appsLoading&&allApps.isEmpty())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
@@ -2449,7 +2456,7 @@ class HomeActivity : ComponentActivity() {
                         val hasMatchingResults=(SearchFilter.allowed(effectiveFilter,"apps")&&displayed.isNotEmpty())||
                             (SearchFilter.allowed(effectiveFilter,"contacts")&&contacts.isNotEmpty())||
                             (SearchFilter.allowed(effectiveFilter,"shortcuts")&&shortcuts.isNotEmpty())||
-                            (SearchFilter.allowed(effectiveFilter,"extras")&&(calculation!=null||actions.isNotEmpty()))||
+                            (SearchFilter.allowed(effectiveFilter,"extras")&&(calculation!=null||conversion!=null||actions.isNotEmpty()))||
                             (SearchFilter.allowed(effectiveFilter,"answer")&&aiAnswer.isNotBlank()&&aiAnswerQuery==query)||
                             (effectiveFilter=="online"&&(webEnabled||aiEnabled))
                         if(!hasMatchingResults&&!appsLoading&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
@@ -2467,6 +2474,11 @@ class HomeActivity : ComponentActivity() {
                                             }
                                         }
                                         repeat(gridColumns-minOf(gridColumns,displayed.size-row*gridColumns)){Spacer(Modifier.weight(1f))}
+                                    }
+                                }
+                                if(appsEnabled&&query.isNotBlank()&&compactApps&&matched.size>gridColumns)item{
+                                    TextButton(onClick={expandedApps=!expandedApps},modifier=Modifier.fillMaxWidth()){
+                                        Text(if(expandedApps)"Show fewer apps" else "Show all ${matched.size} apps")
                                     }
                                 }
                             }
@@ -2523,7 +2535,7 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                             "extras"->{
-                                if(query.isNotBlank()&&(calculation!=null||actions.isNotEmpty()))item{SearchExtras(calculation,actions){action->keyboard?.hide();onAction(action)}}
+                                if(query.isNotBlank()&&(calculation!=null||conversion!=null||actions.isNotEmpty()))item{SearchExtras(calculation,conversion,actions){action->keyboard?.hide();onAction(action)}}
                             }
                         }
                     }
@@ -2560,6 +2572,9 @@ class HomeActivity : ComponentActivity() {
                     onBack={keyboard?.hide();searchSettings=false},
                     onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
                     onHistory={value->if(setSearchHistory(value))historyEnabled=value},
+                    conversions=conversionsEnabled,onConversions={v->saveSource(SearchConversions.ENABLED,v){conversionsEnabled=v}},
+                    compactApps=compactApps,onCompactApps={v->saveSource(SearchConversions.COMPACT,v){compactApps=v;expandedApps=false}},
+                    autoKeyboard=autoKeyboard,onAutoKeyboard={v->saveSource(SearchConversions.KEYBOARD,v){autoKeyboard=v}},
                     onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
                     onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")})
             }
