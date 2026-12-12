@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.util.Date
 import java.text.SimpleDateFormat
-import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -30,7 +29,7 @@ internal fun HomeGlance(height:Int,onOptions:()->Unit){
         }
     }
     val context=LocalContext.current
-    val locale=Locale.getDefault()
+    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val date=SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale,"EEE MMM d"),locale).format(Date(now))
     val time=android.text.format.DateFormat.getTimeFormat(context).format(Date(now))
     Surface(Modifier.padding(start=12.dp,top=4.dp,bottom=4.dp).heightIn(min=(height-8).dp)

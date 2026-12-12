@@ -536,6 +536,12 @@ def exercise_default_home_items():
     tap(labels[0],"content-desc")
     wait_for("GoreeCloud")
     wait_for("AAA Launcher QA","content-desc")
+    wait_for("Open first app")
+    tap("Find apps in folder")
+    touch("text","NoSuchFixture987")
+    wait_for("No matching apps")
+    tap("Clear folder search","content-desc")
+    wait_for("AAA Launcher QA","content-desc")
     tap("Close")
     tap(labels[1],"content-desc");wait_for("Productivity");tap("Close")
     for ranking in ("Most used","Recently used"):
@@ -547,6 +553,26 @@ def exercise_default_home_items():
                     and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
     mode("Manual shortcuts")
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Folder appearance");tap("Preview · Grid");tap("First app icon")
+    wait_for("Preview · First app icon");tap("Close")
+    settings_item("Folder window");tap("Scroll · Vertical");tap("Horizontal")
+    wait_for("Scroll · Horizontal");tap("Window · Floating panel");tap("Expanded")
+    wait_for("Window · Expanded");tap("Close")
+    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
+    tap(labels[0],"content-desc");wait_for("AAA Launcher QA","content-desc");wait_for("Next");tap("Close")
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    values={n.get("name"):n.text for n in root}
+    assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
+    # Restore baseline style through the same public controls before unrelated gesture fixtures.
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid");tap("Close")
+    settings_item("Folder window");tap("Scroll · Horizontal");tap("Vertical")
+    tap("Window · Expanded");tap("Floating panel");tap("Close")
+    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
+    print("PASS native folder search, preview, expanded window, horizontal pagination and persisted preferences",flush=True)
     # Explicitly dismiss the defaults, then independently verify persisted removal after restart.
     for label in labels:
         x,y=center(wait_for(label,"content-desc"));touch("swipe",x,y,x,y,850)
