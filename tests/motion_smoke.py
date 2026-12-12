@@ -205,7 +205,7 @@ def exercise_profiles(required=False):
             run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
             wait_for("Page 1 of 2","content-desc")
             swipe_workspace("up")
-            wait_for("All apps")
+            wait_for("All profiles")
             wait_for("Personal")
             tap(profile_tab)
             wait_for(profile_app,"content-desc",timeout=35)
@@ -219,7 +219,7 @@ def exercise_profiles(required=False):
             else:raise AssertionError("Work drawer opened the wrong profile")
             print("PASS dedicated Work drawer launches correct managed-profile app",flush=True)
             run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-            touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All apps" for n in tree()) else None
+            touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All profiles" for n in tree()) else None
             wait_for("Page 1 of 2","content-desc")
             swipe_workspace("down")
             touch("text","AAA")
@@ -244,7 +244,7 @@ def exercise_profiles(required=False):
                         nodes=tree()
                         if any(n.get("content-desc")=="Page 1 of 2" for n in nodes):
                             return
-                        if any(n.get("text")=="All apps" for n in nodes) and not any(n.get("text")=="Drawer sort" for n in nodes):
+                        if any(n.get("text")=="All profiles" for n in nodes) and not any(n.get("text")=="Drawer sort" for n in nodes):
                             touch("keyevent","KEYCODE_BACK")
                             # Wait for the actual workspace instead of rapidly injecting Back.
                             for _ in range(4):
@@ -265,11 +265,11 @@ def exercise_profiles(required=False):
                         time.sleep(.4)
                     raise AssertionError("Expected mixed profile rank "+first+" before "+second)
                 def select_home_rank(label):
-                    swipe_workspace("up");wait_for("All apps");tap("Settings","content-desc");wait_for("Launcher Settings")
+                    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc");wait_for("Launcher Settings")
                     settings_item("Home app selection");tap(label);tap("Save")
-                    tap("Back from settings","content-desc");wait_for("All apps");leave_drawer()
+                    tap("Back from settings","content-desc");wait_for("All profiles");leave_drawer()
                 reopen_home()
-                swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                swipe_workspace("up");wait_for("All profiles");tap("All profiles")
                 wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
                 wait_for("Disposable launcher test application",all_packages=True)
                 root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
@@ -278,7 +278,7 @@ def exercise_profiles(required=False):
                 work=[row for row in records if len(row)==3 and row[0].startswith("profile:") and ":com.goreecloud.launcher.qa/" in row[0]]
                 personal=[row for row in records if len(row)==3 and row[0].startswith("com.goreecloud.launcher.qa/")]
                 assert len(work)==len(personal)==1 and int(work[0][1])==2 and int(personal[0][1])==1 and int(personal[0][2])>int(work[0][2]),"Profile identities or counts were not independent"
-                reopen_home();swipe_workspace("up");wait_for("All apps");tap("All profiles")
+                reopen_home();swipe_workspace("up");wait_for("All profiles");tap("All profiles")
                 tap("Sort","content-desc");tap("Most used");assert_rank(profile_app,"AAA Launcher QA")
                 tap("Sort","content-desc");tap("Most recent");assert_rank("AAA Launcher QA",profile_app)
                 tap("Sort","content-desc");tap("A–Z")
@@ -320,7 +320,7 @@ def exercise_profiles(required=False):
                 wait_for("Page 1 of 2","content-desc")
                 before=saved_page_two()
                 swipe_workspace("up")
-                wait_for("All apps")
+                wait_for("All profiles")
                 tap(profile_tab)
                 work=wait_for(profile_app,"content-desc",timeout=35)
                 x,y=center(work)
@@ -375,7 +375,7 @@ def exercise_profiles(required=False):
         run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
         wait_for("Page 1 of 2","content-desc")
         swipe_workspace("up")
-        wait_for("All apps")
+        wait_for("All profiles")
         # Work remains discoverable even when the older Other profiles tab disappears.
         tap("Work")
         deadline=time.monotonic()+25
@@ -524,12 +524,12 @@ def exercise_interactions():
     fixture="AAA Launcher QA"
     def open_settings_local():
         swipe_workspace("up")
-        wait_for("All apps")
+        wait_for("All profiles")
         tap("Settings","content-desc")
         wait_for("Launcher Settings")
     def leave_settings_local():
         tap("Back from settings","content-desc")
-        wait_for("All apps")
+        wait_for("All profiles")
         touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
     def fixture_node():
@@ -560,7 +560,7 @@ def exercise_interactions():
     dock=wait_for("Dock workspace","content-desc")
     x1,y1,x2,y2=bounds(dock)
     swipe_workspace("up")
-    wait_for("All apps")
+    wait_for("All profiles")
     x,y=center(fixture_node())
     # Verify the popup opens before the finger is released.
     hold=subprocess.Popen(adb+["shell","input","swipe",str(x),str(y),str(x),str(y),"10000"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -597,7 +597,7 @@ def exercise_interactions():
     swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
     left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
     target=(left+(right-left)//5,bottom-min(110,(bottom-top)//4))
-    swipe_workspace("up");wait_for("All apps")
+    swipe_workspace("up");wait_for("All profiles")
     x,y=center(fixture_node())
     touch("draganddrop",x,y,*target,1800)
     wait_for("Page 2 of 2","content-desc")
@@ -613,7 +613,7 @@ def exercise_interactions():
     settings_item("Frequent and Recent enabled · on-device",click=False)
     leave_settings_local()
     assert "search_launch_history" not in prefs() and "local_launch_history" not in prefs(),"Unexpected launch record before fixture launches"
-    swipe_workspace("up");wait_for("All apps");tap(fixture,"content-desc")
+    swipe_workspace("up");wait_for("All profiles");tap(fixture,"content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     stamp=wait_usage(1);reopen();wait_for("Page 1 of 2","content-desc")
     # The fixture is pinned on the dock; its original drag position is on page one.
@@ -676,7 +676,7 @@ def exercise_interactions():
         assert_order(alias+", Standard profile",fixture+", Standard profile")
         tap("Frequent");assert_order(fixture+", Standard profile",alias+", Standard profile")
         tap("Close Universal Search","content-desc")
-        swipe_workspace("up");wait_for("All apps")
+        swipe_workspace("up");wait_for("All profiles")
         tap("Sort","content-desc");tap("Most recent")
         assert_order(alias,fixture)
         assert prefs().get("drawer_sort")=="recent","Recent drawer sort was not persisted"
@@ -692,6 +692,44 @@ def exercise_interactions():
         print("PASS exact launch counts, automatic Home refresh, distinct Recent/Frequent rendered order, drawer sort and revocation",flush=True)
     finally:
         folder_aliases(False)
+    # Real uninstall on this disposable emulator, with existing saved page and dock
+    # references, and retained automatic ranking. Never uninstall on a personal device.
+    folder_aliases(True)
+    reopen();wait_for("Page 1 of 2","content-desc")
+    wait_for(alias,"content-desc")
+    def ranked_home_tiles():
+        l,t,r,b=bounds(wait_for("Home workspace","content-desc"))
+        return {n.get("content-desc") for n in tree() if n.get("content-desc") and n.get("long-clickable")=="true"
+                and (lambda box: box[0]>=l and box[1]>=t and box[2]<=r and box[3]<=b)(bounds(n))}
+    before=prefs()
+    previous_tiles=ranked_home_tiles()
+    assert alias in previous_tiles and len(previous_tiles)>=2,"Missing ranked baseline"
+    assert any(k.startswith(qa+"/") for k in before.get("dock","").splitlines())
+    assert any(k.startswith(qa+"/") for k in before.get("home_page_1","").splitlines())
+    assert any(k.startswith(qa+"/") for k in before.get("local_launch_history","").splitlines())
+    assert run("uninstall",qa).strip()=="Success"
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        after=prefs()
+        if all(not any(line.startswith(qa+"/") for line in after.get(key,"").splitlines())
+               for key in ("home","home_page_1","dock","favorites","local_launch_history","search_launch_history")):
+            break
+        time.sleep(.4)
+    else:raise AssertionError("Uninstalled app references remained in saved layout or history")
+    assert after.get("home_mode")==before.get("home_mode")=="frequent","Uninstall reset automatic Home ranking"
+    assert after.get("dock","").splitlines()==[k for k in before.get("dock","").splitlines() if not k.startswith(qa+"/")],"Uninstall removed unrelated dock pins"
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline:
+        visible=ranked_home_tiles()
+        if alias not in visible and len(visible)==len(previous_tiles) and visible-previous_tiles:break
+        time.sleep(.4)
+    else:raise AssertionError("Ranked Home failed to fill vacated recommendation")
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+    assert not any(n.get("text")=="Unavailable" or n.get("content-desc")==fixture for n in tree()),"Uninstall left a rendered home remnant"
+    swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("up");wait_for("All profiles")
+    assert not any(n.get("content-desc")==fixture for n in tree()),"Uninstalled app remains in ranked drawer"
+    print("PASS actual fixture uninstall removes saved references, retains unrelated pins and automatic ranking",flush=True)
 
 original=home()
 assert "/" in original and PKG not in original
@@ -862,7 +900,7 @@ touch("keyevent","KEYCODE_BACK")
 assert_clean_home()
 print("PASS explicit edit mode; preview, Done and Back return to clean home",flush=True)
 swipe_workspace("up")
-wait_for("All apps")
+wait_for("All profiles")
 wait_for("Sort","content-desc")
 # Use a known installed fixture, not a system app or a long-clickable flag.
 # The merged semantics may expose the label as text or content description.
@@ -876,7 +914,7 @@ x,y=center(fixture)
 touch("swipe",x,y,x,y,800)
 wait_for("App shortcuts")
 tap("Close app shortcuts","content-desc")
-wait_for("All apps")
+wait_for("All profiles")
 print("PASS drawer app context menu",flush=True)
 # Compare the actual uniquely-colored rendered icon, not just the tile's bounds.
 def fixture_icon_pixels(node):
@@ -921,7 +959,9 @@ if not any(n.get("content-desc")=="Page 1 of 2" for n in tree()):
     touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
 swipe_workspace("up")
-title=wait_for("All apps")
+title=wait_for("All profiles")
+assert not any(n.get("text")=="All apps" for n in tree()),"Retired drawer title remains"
+assert bounds(title)[1]<bounds(wait_for("Sort","content-desc"))[1],"Profiles must precede drawer actions"
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")
@@ -978,13 +1018,13 @@ print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 def open_settings():
     swipe_workspace("up")
-    wait_for("All apps")
+    wait_for("All profiles")
     tap("Settings","content-desc")
     wait_for("Launcher Settings")
 
 def back_to_home():
     tap("Back from settings","content-desc")
-    wait_for("All apps")
+    wait_for("All profiles")
     touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
 
@@ -1035,7 +1075,7 @@ wait_for("Page 1 of 2","content-desc")
 assert home()==original
 print("PASS windowed and immersive via home swipe-down only, fresh query on reopen",flush=True)
 swipe_workspace("up")
-wait_for("All apps")
+wait_for("All profiles")
 assert not any(n.get("class")=="android.widget.EditText" for n in tree()),"Drawer search should reset when reopened"
 tap("Search apps","content-desc")
 wait_for("Search apps")
@@ -1065,7 +1105,7 @@ assert not before.get("home_page_1"),"Fresh second page must be empty"
 x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
 target=(x1+(x2-x1)//5,y2-min(110,(y2-y1)//4))
 swipe_workspace("up")
-wait_for("All apps")
+wait_for("All profiles")
 source=center(wait_for("AAA Launcher QA",fixture_key))
 touch("draganddrop",*source,*target,1800)
 wait_for("Page 2 of 2","content-desc")
@@ -1126,7 +1166,7 @@ def fixture_menu():
     wait_for("App shortcuts")
 
 swipe_workspace("up")
-wait_for("All apps")
+wait_for("All profiles")
 fixture_menu()
 tap("Lock")
 wait_for("Lock app")
@@ -1135,7 +1175,7 @@ touch("text","2718")
 tap("Confirm PIN")
 touch("text","2718")
 tap("Lock")
-wait_for("All apps")
+wait_for("All profiles")
 tap("AAA Launcher QA",fixture_key)
 wait_for("Enter app PIN")
 tap("PIN")
@@ -1149,7 +1189,7 @@ wait_for("Unlock app")
 tap("PIN")
 touch("text","2718")
 tap("Unlock")
-wait_for("All apps")
+wait_for("All profiles")
 fixture_menu()
 wait_for("Lock")
 tap("Move app")
@@ -1473,7 +1513,7 @@ back_to_home()
 
 def place_fixture_on_page2(label):
     swipe_workspace("up")
-    wait_for("All apps")
+    wait_for("All profiles")
     tap("Search apps","content-desc")
     wait_for("Search apps")
     touch("text",shlex.quote(label.replace(" ","%s")))

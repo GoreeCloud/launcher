@@ -75,9 +75,9 @@ def settings_item(label,click=True):
         touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
     raise AssertionError("Settings item not found: "+label)
 def settings():
-    workspace("up");find("All apps");tap("Settings","content-desc");find("Launcher Settings")
+    workspace("up");find("Settings","content-desc");tap("Settings","content-desc");find("Launcher Settings")
 def leave_settings():
-    tap("Back from settings","content-desc");find("All apps");touch("keyevent","KEYCODE_BACK")
+    tap("Back from settings","content-desc");find("Settings","content-desc");touch("keyevent","KEYCODE_BACK")
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
 def launch():
@@ -134,7 +134,7 @@ find("Page 2 of 2","content-desc")
 x1,y1,x2,y2=bounds(find("Home workspace","content-desc"))
 target=(x1+(x2-x1)//5,y2-min(110,(y2-y1)//4))
 workspace("up")
-find("All apps")
+find("Settings","content-desc")
 source=center(find(FIXTURE,"content-desc"))
 touch("draganddrop",*source,*target,1800)
 find("Page 2 of 2","content-desc")

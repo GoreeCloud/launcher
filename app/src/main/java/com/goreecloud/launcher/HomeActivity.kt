@@ -394,7 +394,21 @@ class HomeActivity : ComponentActivity() {
     private val profileCallback=object:android.content.pm.LauncherApps.Callback(){
         private fun changed(user:android.os.UserHandle){if(user!=android.os.Process.myUserHandle())profileRevision++}
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle)=changed(user)
-        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle)=changed(user)
+        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){
+            if(user==android.os.Process.myUserHandle()){
+                loadApps()
+            }else{
+                // A related profile can be temporarily inaccessible, or still expose an archived app.
+                // Reconcile only while Android confirms the profile is available and no launcher entry remains.
+                val serial=runCatching{
+                    val launcher=getSystemService(android.content.pm.LauncherApps::class.java)
+                    if(!profileAvailable(launcher,user)||launcher.getActivityList(packageName,user).isNotEmpty())null
+                    else getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(user)
+                }.getOrNull()
+                if(serial!=null&&serial>=0)reconcileRemovedPackage(packageName,serial)
+                changed(user)
+            }
+        }
         override fun onPackageChanged(packageName:String,user:android.os.UserHandle)=changed(user)
         override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
@@ -403,7 +417,13 @@ class HomeActivity : ComponentActivity() {
         override fun onReceive(context:Context,intent:Intent){profileRevision++}
     }
     private val changes = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { loadApps() }
+        override fun onReceive(context: Context, intent: Intent) {
+            if(intent.action==Intent.ACTION_PACKAGE_REMOVED&&RemovedApps.confirmed(intent.getBooleanExtra(Intent.EXTRA_REPLACING,false),
+                Build.VERSION.SDK_INT>=35&&intent.getBooleanExtra(Intent.EXTRA_ARCHIVAL,false))){
+                intent.data?.schemeSpecificPart?.let{reconcileRemovedPackage(it,null)}
+            }
+            loadApps()
+        }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -458,6 +478,14 @@ class HomeActivity : ComponentActivity() {
         unregisterReceiver(profileChanges);unregisterReceiver(changes);super.onDestroy()
     }
     override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
+    private fun reconcileRemovedPackage(packageName:String,serial:Long?){
+        // System package-removal callback, independent of the user-facing edit lock.
+        // Never infer an uninstall from a failed or incomplete catalog query.
+        val updates=RemovedApps.changes(prefs.all,packageName,serial)
+        if(updates.isNotEmpty())prefs.edit{updates.forEach{(key,value)->putString(key,value)}}
+        if(serial==null)apps=apps.filterNot{RemovedApps.matches(it.key,packageName,null)}
+        revision++
+    }
     private fun loadApps() {
         appLoad?.cancel()
         val snapshot=prefs.all
@@ -536,7 +564,8 @@ class HomeActivity : ComponentActivity() {
         if(page!=0||homeMode()=="manual")return manual
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
-        val pinned=manual.filter{it.startsWith("folder:")||ProfileHomePins.valid(it)}
+        val visibleProfiles=SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
+        val pinned=manual.filter{it.startsWith("folder:")||(ProfileHomePins.valid(it)&&it in visibleProfiles)}
         if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned
         return (rankedHome(columns)+pinned).distinct().take(Workspace.MAX_TILES)
     }
@@ -1132,7 +1161,10 @@ class HomeActivity : ComponentActivity() {
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
-            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){(0 until count).map(::pageCells)}
+            val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){
+                val available=apps.map{it.key}.toSet()
+                (0 until count).map{RemovedApps.visibleCells(pageCells(it),hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed),available)}
+            }
             val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
             val showCategories=prefs.getBoolean("drawer_categories",false)
             val showSearch=temporarySearch
@@ -1516,11 +1548,21 @@ class HomeActivity : ComponentActivity() {
                                 if(released&&dragSource==null&&gate.release()==1){keyboard?.hide();closeDrawer()}
                             }
                         }else Modifier
-                        BoxWithConstraints(Modifier.fillMaxWidth().then(dismissSwipe)){
-                            val stacked=HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)
-                            val title:@Composable (Modifier)->Unit={m->
-                                Text(if(favoritesOnly)"Favorites" else "All apps",style=MaterialTheme.typography.titleLarge,modifier=m)
+                        val snapshot=related
+                        val profiles=snapshot?.profiles.orEmpty()
+                        if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
+                        Column(Modifier.fillMaxWidth().then(dismissSwipe)){
+                        if(!favoritesOnly){
+                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                                verticalArrangement=Arrangement.spacedBy(0.dp)){
+                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
+                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
+                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
+                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
+                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
+                                }
                             }
+                        }
                             val actions:@Composable ()->Unit={
                             IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
@@ -1531,17 +1573,8 @@ class HomeActivity : ComponentActivity() {
                             }
                             GlyphButton("Settings","settings"){dialog="settings"}
                             }
-                            if(stacked){
-                                Column(Modifier.fillMaxWidth()){
-                                    title(Modifier.padding(horizontal=4.dp,vertical=4.dp))
-                                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
-                                }
-                            }else{
-                                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically){
-                                    title(Modifier.weight(1f))
-                                    actions()
-                                }
-                            }
+                            FlowRow(Modifier.fillMaxWidth(),
+                                horizontalArrangement=Arrangement.SpaceEvenly,verticalArrangement=Arrangement.Center){actions()}
                         }
                         if(showSearch){
                             OutlinedTextField(value=query,onValueChange={query=it.take(DrawerOrganization.MAX_QUERY)},
@@ -1556,20 +1589,6 @@ class HomeActivity : ComponentActivity() {
                                 colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=scheme.surface,unfocusedContainerColor=scheme.surface,
                                     focusedBorderColor=scheme.primary,unfocusedBorderColor=scheme.outlineVariant))
                             LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
-                        }
-                        val snapshot=related
-                        val profiles=snapshot?.profiles.orEmpty()
-                        if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
-                        if(!favoritesOnly){
-                            FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
-                                verticalArrangement=Arrangement.spacedBy(0.dp)){
-                                FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
-                                FilterChip(selected=drawerProfile==SearchDiscovery.STANDARD,onClick={drawerProfile=SearchDiscovery.STANDARD;drawerCategory=null},label={Text("Personal")})
-                                listOf(SearchDiscovery.WORK,SearchDiscovery.OTHER).filter{it==SearchDiscovery.WORK||it in profiles||it==drawerProfile}.forEach{kind->
-                                    FilterChip(selected=drawerProfile==kind,onClick={drawerProfile=kind;drawerCategory=null;favoritesOnly=false},
-                                        label={Text(if(kind==SearchDiscovery.WORK)"Work" else "Other profiles")},leadingIcon={Glyph(if(kind==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onSurfaceVariant,16.dp)})
-                                }
-                            }
                         }
                         val profileEntries=snapshot?.entries.orEmpty()
                         val visibleProfileKeys=SearchDiscovery.visible(profileEntries.map{it.entry},hidden.toSet()).map{it.key}.toSet()
@@ -2271,17 +2290,25 @@ class HomeActivity : ComponentActivity() {
                     }else Modifier)
                 Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Surface(shape=RoundedCornerShape(18.dp),color=scheme.surfaceContainerHigh){
-                        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                            Glyph("search",scheme.onSurfaceVariant)
-                            TextField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},Modifier.weight(1f).focusRequester(focus).semantics{contentDescription="Universal Search query"},
-                                placeholder={Text("Search your device",maxLines=1,overflow=TextOverflow.Ellipsis)},singleLine=true,
-                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-                                keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
-                                colors=TextFieldDefaults.colors(focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent))
-                            if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                        val compact=maxWidth<340.dp||LocalDensity.current.fontScale>1.3f
+                        val input:@Composable (Modifier)->Unit={m->
+                            LauncherSearchField(query,{val next=it.take(UniversalSearch.MAX_QUERY);if(next!=query){query=next;if(next.isBlank())resultFilter="all";invalidateAi()}},
+                                m.focusRequester(focus).semantics{contentDescription="Universal Search query"},
+                                "Search your device",{Glyph("search",scheme.onSurfaceVariant,20.dp)},
+                                {if(query.isNotEmpty())GlyphButton("Clear search","close"){query="";resultFilter="all";invalidateAi()}},
+                                onSearch={keyboard?.hide()})
+                        }
+                        val actions:@Composable ()->Unit={
                             GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
                             GlyphButton("Close Universal Search","close",dismiss)
+                        }
+                        // Keep a full-width query on compact screens. Controls remain 48dp targets.
+                        if(compact)Column(Modifier.fillMaxWidth()){
+                            input(Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){actions()}
+                        }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            input(Modifier.weight(1f));actions()
                         }
                     }
                     LaunchedEffect(Unit){
@@ -2797,10 +2824,11 @@ class HomeActivity : ComponentActivity() {
         },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
     @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true){
-        AlertDialog(onDismissRequest=close,title={Column{Text(name,style=MaterialTheme.typography.headlineSmall);Text("${members.size} apps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},text={
+        val visible=if(hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))members.filter{app(it)!=null} else members
+        AlertDialog(onDismissRequest=close,title={Column{Text(name,style=MaterialTheme.typography.headlineSmall);Text("${visible.size} apps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},text={
             Column{
                 LazyVerticalGrid(GridCells.Fixed(3),Modifier.fillMaxWidth().heightIn(max=340.dp)){
-                    items(members,key={it}){k->val a=app(k);if(a!=null)AppTile(a,size,true,MaterialTheme.colorScheme.onSurface,{launch(k)},edit,iconShape=shape,tileHeight=84.dp)
+                    items(visible,key={it}){k->val a=app(k);if(a!=null)AppTile(a,size,true,MaterialTheme.colorScheme.onSurface,{launch(k)},edit,iconShape=shape,tileHeight=84.dp)
                         else Text("Unavailable",modifier=Modifier.height(84.dp).padding(8.dp),style=MaterialTheme.typography.bodySmall)}
                 }
                 if(editable){

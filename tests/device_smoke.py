@@ -108,13 +108,13 @@ try:
     expect("Home grid");tap("Home grid columns");expect("Home grid columns")
     tap("Close");tap("Back from settings","content-desc");expect("Home Editor")
     tap("Close Home Editor","content-desc")
-    gesture("Home workspace",True);expect("All apps")
+    gesture("Home workspace",True);expect("All profiles")
     expect("Sort","content-desc");expect("Categorize","content-desc");expect("Search","content-desc");expect("Settings","content-desc")
     assert not matching("Back to home","content-desc"),"Drawer has an explicit back control"
     tap("Settings","content-desc");expect("Launcher Settings");expect("Home screen")
-    tap("Back from settings","content-desc");expect("All apps")
+    tap("Back from settings","content-desc");expect("All profiles")
     # Drag down from the upper visible grid, away from the status bar.
-    n=matching("All apps")[0]
+    n=matching("All profiles")[0]
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     x=(x1+x2)//2;y=y2+80
     run("shell","input","swipe",str(x),str(y),str(x),str(y+460),"450")

@@ -96,7 +96,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)
         self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("val textHeight=ceil(24*",layout)
-        self.assertIn("HomeLayout.drawerStackedToolbar(maxWidth.value.toInt(),LocalDensity.current.fontScale)",activity)
+        self.assertNotIn('else "All apps"',activity)
+        drawer=activity[activity.index('val dismissSwipe='):activity.index('val profileEntries=snapshot?')]
+        self.assertLess(drawer.index('Text("All profiles")'),drawer.index('GlyphButton("Sort"'))
         self.assertIn("FlowRow(Modifier.fillMaxWidth().padding(bottom=4.dp)",activity)
 
     def test_universal_search_local_only(self):
@@ -198,7 +200,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertNotIn("surfaceContainerHigh",search)
+        self.assertIn("SettingsRowShape(j,group.entries.size)",settings)
+        self.assertIn("LauncherSearchField(query",settings)
+        self.assertIn("Surface(shape=MaterialTheme.shapes.large",search)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():
