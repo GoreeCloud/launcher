@@ -41,11 +41,18 @@ internal fun UniversalSearchSettingsPage(
 ){
     val scheme=MaterialTheme.colorScheme
     SearchSettingsScaffold("Universal Search Settings",onBack){
+        Text("Search queries stay on this device unless you choose a connected service.",
+            Modifier.padding(horizontal=14.dp,vertical=4.dp),style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant)
         SearchSettingsGroup("Search options"){
             SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
             SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
             if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp).heightIn(min=48.dp)){Text("Allow contacts access")}
             SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
+            SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
+            SearchSettingToggle("Unit conversions","Offline length, mass, time, temperature, volume and storage",conversions,onConversions)
+            SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
+        }
+        SearchSettingsGroup("Connected search"){
             var serverDraft by remember(webOrigin){mutableStateOf(webOrigin)}
             SearchSettingToggle("Web search",if(webOrigin.isBlank())"Configure your own HTTPS SearXNG server first" else "Explicit browser search only",web){enabled->if(!enabled||webOrigin.isNotBlank())onWeb(enabled)}
             OutlinedTextField(serverDraft,{serverDraft=it.take(253)},Modifier.fillMaxWidth().padding(horizontal=14.dp),
@@ -56,9 +63,6 @@ internal fun UniversalSearchSettingsPage(
                 OutlinedButton(onClick={onWebOrigin(serverDraft)},enabled=WebSearchEngine.origin(serverDraft)!=null&&WebSearchEngine.origin(serverDraft)!=webOrigin){Text("Save server")}
                 if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
             }
-            SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
-            SearchSettingToggle("Unit conversions","Offline length, mass, time, temperature, volume and storage",conversions,onConversions)
-            SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
         }
         SearchSettingsGroup("Appearance and results"){
             SearchSettingChoice("Result order",SearchOrder.labels,resultOrder,onResultOrder)
@@ -91,9 +95,8 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
     val scheme=MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(),color=scheme.background,contentColor=scheme.onBackground){
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick=onBack){Text("Back")}
-                Text(title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
+                SettingsHeader(title){TextButton(onClick=onBack){Text("Back")}}
             }
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
                 Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
@@ -105,9 +108,8 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
 private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
     Column(Modifier.fillMaxWidth()){
         SettingsSectionHeading(title)
-        Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow){
-            Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
-        }
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
+        HorizontalDivider(Modifier.padding(horizontal=14.dp,vertical=6.dp),color=MaterialTheme.colorScheme.outlineVariant)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -165,7 +167,7 @@ private fun SearchSettingChoice(title:String,options:Map<String,String>,selected
     Box(Modifier.fillMaxWidth()){
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable{expanded=true}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-                Text(title,style=MaterialTheme.typography.titleSmall)
+                Text(title,style=MaterialTheme.typography.titleMedium)
                 Text(options[selected].orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("▾",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
@@ -180,13 +182,11 @@ private fun SearchSettingChoice(title:String,options:Map<String,String>,selected
 
 @Composable
 private fun SearchSettingToggle(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit){
-    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer){
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().heightIn(min=64.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp)){
-            Text(title,style=MaterialTheme.typography.titleSmall)
+            Text(title,style=MaterialTheme.typography.titleMedium)
             Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked=checked,onCheckedChange=null)
-    }
     }
 }

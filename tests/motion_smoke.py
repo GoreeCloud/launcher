@@ -4,6 +4,7 @@ Only the disposable emulator may change its default home during the final role t
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -22,12 +23,35 @@ parser.add_argument("--confirm-disposable-emulator",required=True,action="store_
 parser.add_argument("--focused",choices=("setup","profiles","interactions"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
+parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
+                    help="Capture an allowlisted set of non-secret states on the fresh hosted QA runner only")
 args=parser.parse_args()
 assert re.fullmatch(r"emulator-\d+",args.serial), "Emulator serial required"
 adb=["adb","-s",args.serial]
 def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
+VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
+               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder")
+if args.visual_evidence is not None:
+    assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
+    assert args.focused is None and args.serial=="emulator-5554"
+    assert run("emu","avd","name").splitlines()[0].strip()=="launcher_motion_qa"
+    expected=Path(os.environ["RUNNER_TEMP"]).resolve()/"launcher-visual-evidence"
+    assert args.visual_evidence.resolve()==expected and not expected.exists()
+    expected.mkdir(mode=0o700)
+
+def capture_visual(state):
+    if args.visual_evidence is None:return
+    assert state in VISUAL_STATES
+    # Never capture a secure credential window or another application's foreground.
+    assert_secure_window(False)
+    png=subprocess.check_output(adb+["exec-out","screencap","-p"],timeout=20)
+    assert 32<len(png)<=12_000_000 and png[:8]==b"\x89PNG\r\n\x1a\n"
+    assert png[12:16]==b"IHDR" and struct.unpack(">II",png[16:24])==(1080,1920)
+    with (args.visual_evidence/(state+".png")).open("xb") as f:f.write(png)
+    print("Captured synthetic visual state:",state,flush=True)
+
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
 def hierarchy():
     try:
@@ -108,6 +132,23 @@ def swipe_workspace(direction):
         assert x2-x1>160
         start,end=(x2-25,x1+25) if direction=="left" else (x1+25,x2-25)
         touch("swipe",start,y,end,y,350)
+def wait_search_input(expected=None,cleared=False):
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        # Observe the actual editor, not the separate description wrapper.
+        nodes=tree()
+        if focused_search_input(nodes,expected=expected,cleared=cleared):return
+        time.sleep(.3)
+    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
+    raise AssertionError("Universal Search input not ready or query incomplete")
+
+def enter_fresh_search_query(query):
+    # Do not inject input while the pull-down reveal is still acquiring focus.
+    # Wait for the editable node, not its description wrapper or just the dialog.
+    wait_search_input(cleared=True)
+    touch("text",shlex.quote(query.replace(" ","%s")))
+    wait_search_input(expected=query)
+
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
 def settings_item(label,click=True,key="text"):
@@ -226,7 +267,7 @@ def exercise_profiles(required=False):
             touch("keyevent","KEYCODE_BACK") if any(n.get("text")=="All profiles" for n in tree()) else None
             wait_for("Page 1 of 2","content-desc")
             swipe_workspace("down")
-            touch("text","AAA")
+            enter_fresh_search_query("AAA")
             wait_for("AAA Launcher QA, Standard profile","content-desc")
             work=wait_for(profile_app,"content-desc",timeout=35)
             touch("tap",*center(work))
@@ -508,7 +549,7 @@ def exercise_local_file_search():
             run("shell","touch",f)
         run("shell","echo",query,">",root+"/nested/"+nested)
         swipe_workspace("down");wait_for("Universal Search query","content-desc")
-        touch("text",query);tap("Search local files")
+        enter_fresh_search_query(query);tap("Search local files")
         wait_for("Choose folder");wait_for("Select a folder to begin.")
         # Cancellation must leave the app with no selected root.
         tap("Choose folder");picker_node(("Use this folder",))
@@ -620,7 +661,7 @@ def exercise_default_home_items():
     tap(labels[0],"content-desc")
     wait_for("GoreeCloud")
     wait_for("AAA Launcher QA","content-desc")
-    wait_for("Open first app")
+    wait_for("Open first app","content-desc")
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
@@ -781,7 +822,7 @@ def exercise_interactions():
     stamp=wait_usage(3,stamp);reopen()
     # Resume may preserve page two; both pages support Universal Search.
     swipe_workspace("down");wait_for("Universal Search query","content-desc")
-    touch("text","AAA");tap("AAA Launcher QA, Standard profile","content-desc")
+    enter_fresh_search_query("AAA");tap("AAA Launcher QA, Standard profile","content-desc")
     wait_for("Disposable launcher test application",all_packages=True)
     wait_usage(4,stamp)
     # Existing synthetic aliases let us distinguish true ranking from A-Z or mere visibility.
@@ -810,7 +851,7 @@ def exercise_interactions():
         folder_aliases(True)
         reopen();wait_for("Page 1 of 2","content-desc")
         swipe_workspace("down");wait_for("Universal Search query","content-desc")
-        touch("text","ZZZ");tap(alias+", Standard profile","content-desc")
+        enter_fresh_search_query("ZZZ");tap(alias+", Standard profile","content-desc")
         wait_for("Disposable launcher test application",all_packages=True)
         deadline=time.monotonic()+10
         while time.monotonic()<deadline:
@@ -958,6 +999,58 @@ except (AssertionError,subprocess.SubprocessError,ET.ParseError):
         except (subprocess.SubprocessError,OSError):
             print("Startup diagnostic unavailable: "+label,flush=True)
     raise
+def exercise_centered_defaults():
+    # Verify the real fresh layout before using a two-page legacy regression fixture.
+    wait_for("Page 2 of 3","content-desc")
+    def snapshot():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.get("value") if n.get("value") is not None else n.text or "" for n in root}
+    deadline=time.monotonic()+20
+    before=snapshot()
+    while before.get("seeded")!="true" and time.monotonic()<deadline:
+        time.sleep(.25);before=snapshot()
+    assert before.get("seeded")=="true","Fresh home was not seeded"
+    assert before.get("page_count")=="3" and before.get("primary_home_page")=="1" and before.get("default_home_page")=="1",before.keys()
+    assert not before.get("home") and not before.get("home_page_2"),"Fresh neighboring pages are not empty"
+    capture_visual("home-center")
+    for direction,sequence in (("left",(3,1,2)),("right",(1,3,2))):
+        for index in sequence:
+            swipe_workspace(direction)
+            wait_for(f"Page {index} of 3","content-desc")
+    saved_keys=("home","home_page_1","home_page_2","page_count","primary_home_page","default_home_page","dock")
+    after_swipe=snapshot()
+    assert all(after_swipe.get(k)==before.get(k) for k in saved_keys),"Navigation mutated saved page data"
+    x,y=center(wait_for("Home workspace","content-desc"))
+    touch("swipe",x,y,x,y,800)
+    wait_for("Home Editor")
+    def preview(index):
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            nodes=tree()
+            current=active_editor_preview(nodes,index)
+            if current is not None:return current,nodes
+            time.sleep(.35)
+        raise AssertionError(f"Missing selected preview {index}")
+    active,nodes=preview(2)
+    left=next(n for n in nodes if n.get("content-desc")=="Home preview 1")
+    right=next(n for n in nodes if n.get("content-desc")=="Home preview 3")
+    a,b,c=map(bounds,(left,active,right))
+    assert a[0]<b[0] and c[2]>b[2] and a[2]-a[0]>24 and c[2]-c[0]>24,"Editor neighbors not meaningfully visible"
+    capture_visual("home-editor")
+    x1,y1,x2,y2=b
+    touch("swipe",x1+16,(y1+y2)//2,x2-16,(y1+y2)//2,350)
+    preview(1)
+    # Explicitly remove only the empty left page to retain all existing two-page regressions.
+    tap("Delete page","content-desc")
+    wait_for("Delete home screen?")
+    tap("Delete")
+    wait_for("Page 1 of 2","content-desc")
+    after=snapshot()
+    assert after.get("home","")==before.get("home_page_1","") and not after.get("home_page_1"),"Main shortcuts lost on page remap"
+    assert after.get("primary_home_page")=="0" and after.get("default_home_page")=="0"
+    assert after.get("dock")==before.get("dock"),"Page change altered dock"
+    print("PASS centered three-page seed, both wrap directions, editor neighbors and safe legacy fixture remap",flush=True)
+
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
@@ -965,7 +1058,7 @@ if args.focused=="setup":
 if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
-    wait_for("Page 1 of 2","content-desc")
+    exercise_centered_defaults()
     exercise_launcher_layout_modes()
     exercise_default_home_items()
     exercise_local_file_search()
@@ -975,14 +1068,14 @@ if args.focused=="interactions":
 if args.focused=="profiles":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
-    wait_for("Page 1 of 2","content-desc")
+    exercise_centered_defaults()
     exercise_profiles(required=True)
     print("PASS focused work-profile acceptance",flush=True)
     raise SystemExit(0)
 tap("Review recommended settings")
 wait_for("Set as default launcher")
 tap("Finish setup without changing default")
-wait_for("Page 1 of 2","content-desc")
+exercise_centered_defaults()
 print("PASS first-launch review and optional default action",flush=True)
 # The fresh setup must persist the new light recommendation.
 def theme_pref():
@@ -1018,7 +1111,7 @@ def assert_search_has_no_ai_footer():
         action=bounds(wait_for(label,"content-desc"))
         assert query_bounds[0]<=action[0]<action[2]<=query_bounds[2] and query_bounds[1]<=action[1]<action[3]<=query_bounds[3],"Search action outside query bar: "+label
 assert_search_has_no_ai_footer()
-touch("text","AAA")
+enter_fresh_search_query("AAA")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 query_box=bounds(wait_for("Universal Search query","content-desc"))
 assert result[1]>=query_box[3],"Search result overlaps query"
@@ -1034,6 +1127,7 @@ density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
 tap("Universal Search Settings","content-desc")
 wait_for("Universal Search Settings")
+capture_visual("search-settings-light")
 settings_item("Your SearXNG HTTPS origin")
 touch("text","https://search.example")
 settings_item("Save server")
@@ -1061,15 +1155,6 @@ settings_item("Clear server")
 tap("Back")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
-def wait_search_input(expected=None,cleared=False):
-    deadline=time.monotonic()+10
-    while time.monotonic()<deadline:
-        # Observe the actual editor, not the separate description wrapper.
-        nodes=tree()
-        if focused_search_input(nodes,expected=expected,cleared=cleared):return
-        time.sleep(.3)
-    print("Search input diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("text"),n.get("focused"),n.get("bounds")) for n in nodes if n.get("class")=="android.widget.EditText" or n.get("content-desc") in ("Universal Search query","Clear search")],flush=True)
-    raise AssertionError("Universal Search input not ready or query incomplete")
 
 def clear_universal_search():
     tap("Clear search","content-desc")
@@ -1107,7 +1192,16 @@ swipe_workspace("left")
 wait_for("Page 2 of 2","content-desc")
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
-print("PASS horizontal home transitions",flush=True)
+# Verify both wrap edges, not just ordinary adjacent transitions.
+swipe_workspace("right")
+wait_for("Page 2 of 2","content-desc")
+swipe_workspace("right")
+wait_for("Page 1 of 2","content-desc")
+swipe_workspace("left")
+wait_for("Page 2 of 2","content-desc")
+swipe_workspace("left")
+wait_for("Page 1 of 2","content-desc")
+print("PASS horizontal home transitions and bidirectional wrap",flush=True)
 def selected_editor_preview(index=None):
     deadline=time.monotonic()+15
     while time.monotonic()<deadline:
@@ -1160,6 +1254,30 @@ wait_for("Done")
 touch("keyevent","KEYCODE_BACK")
 assert_clean_home()
 print("PASS explicit edit mode; preview, Done and Back return to clean home",flush=True)
+open_editor()
+tap("Wallpapers")
+wait_for("Built-in collection · 20 originals")
+tap("Technology")
+wait_for("Midnight Rack")
+assert not any(n.get("text")=="Blue Hour" for n in tree()),"Wallpaper category leaked other designs"
+if args.visual_evidence is not None:
+    wait_for("Midnight Rack","content-desc")
+    capture_visual("wallpaper-technology")
+tap("Midnight Rack")
+wait_for("Apply to home screen")
+if args.visual_evidence is not None:
+    wait_for("Midnight Rack","content-desc")
+    capture_visual("wallpaper-preview")
+tap("Choose another")
+wait_for("Midnight Rack")
+tap("All")
+wait_for("Blue Hour")
+tap("Back","content-desc")
+wait_for("Home Editor")
+tap("Close Home Editor","content-desc")
+assert_clean_home()
+print("PASS categorized wallpaper catalog and explicit preview without application",flush=True)
+
 swipe_workspace("up")
 wait_for("All profiles")
 wait_for("Sort","content-desc")
@@ -1234,6 +1352,14 @@ run("shell","appwidget","grantbind","--package",PKG,"--user","0")
 open_editor()
 tap("Widgets")
 wait_for("Add or manage widgets")
+# The picker must expose two actionable provider cards side by side.
+deadline=time.monotonic()+20
+while time.monotonic()<deadline:
+    widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
+    if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
+    time.sleep(.4)
+else:raise AssertionError("Widget picker did not expose side-by-side add actions")
+capture_visual("widget-catalog")
 tap("Find widgets")
 touch("text","zzznomatchingwidget")
 touch("keyevent","KEYCODE_BACK")
@@ -1292,6 +1418,7 @@ def back_to_home():
     wait_for("Page 1 of 2","content-desc")
 
 open_settings()
+capture_visual("launcher-settings-light")
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
 settings_item("Launcher theme")
@@ -1303,6 +1430,7 @@ run("shell","am","force-stop",PKG)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
+capture_visual("launcher-settings-dark")
 settings_item("Launcher theme",click=False)
 settings_item("Dark",click=False)
 wait_theme("false")
@@ -1317,7 +1445,7 @@ tap("Windowed")
 back_to_home()
 swipe_workspace("down")
 wait_for("Universal Search query","content-desc")
-touch("text",shlex.quote("2+3*4"))
+enter_fresh_search_query("2+3*4")
 wait_for("14")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1331,7 +1459,7 @@ tap("Immersive")
 back_to_home()
 swipe_workspace("down")
 wait_for("Universal Search query","content-desc")
-touch("text","wifi")
+enter_fresh_search_query("wifi")
 wait_for("Wi-Fi settings")
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
@@ -1520,7 +1648,7 @@ wait_for("Dock page 1 of 3","content-desc")
 print("PASS configured swipeable dock pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
-touch("text","zzqa-no-app-98765")
+enter_fresh_search_query("zzqa-no-app-98765")
 wait_for("No matching results")
 assert_search_has_no_ai_footer()
 tap("Universal Search Settings","content-desc")
@@ -1592,7 +1720,9 @@ wait_for("Private suggestions are off")
 assert "search_launch_history" not in layout_state(),"Disabled suggestion history retained"
 tap("Enable local suggestions")
 wait_for("Apps appear here after you launch them")
-touch("text","AAA")
+# Returning from settings does not promise automatic keyboard focus.
+tap("Universal Search query","content-desc")
+enter_fresh_search_query("AAA")
 tap("AAA Launcher QA, Standard profile","content-desc")
 wait_for("Disposable launcher test application",all_packages=True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
@@ -1674,7 +1804,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("count")
     tap("Close Universal Search","content-desc")
     open_settings()
@@ -1682,7 +1812,7 @@ try:
     tap("Dot")
     back_to_home()
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("dot")
     tap("Close Universal Search","content-desc")
     open_settings()
@@ -1690,7 +1820,7 @@ try:
     tap("Count")
     back_to_home()
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("count")
     # Revocation must clear counts while the launcher remains enabled, and a
     # subsequent user-granted listener must repopulate from existing notifications.
@@ -1703,7 +1833,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("off")
     tap("Close Universal Search","content-desc")
     wait_for("Page 1 of 2","content-desc")
@@ -1726,7 +1856,7 @@ try:
     run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
-    touch("text","AAA")
+    enter_fresh_search_query("AAA")
     wait_badge("off")
     tap("Close Universal Search","content-desc")
     run("shell","am","start","-W","-n",fixture+"/.FixtureActivity","--es","badge_action","clear")
@@ -1823,7 +1953,8 @@ assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
-tap("Remove")
+capture_visual("folder")
+tap("Remove","content-desc")
 wait_for("Remove folder?")
 tap("Remove")
 wait_for("Page 2 of 2","content-desc")

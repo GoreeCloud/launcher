@@ -1,5 +1,17 @@
 # Changelogs
 
+## Unreleased — 0.20.15 (62) — Home experience redesign
+
+- Wrap Standard home swipes in both directions using bounded virtual pager positions mapped to existing logical pages. Recenter only when settled, preserve saved shortcut/widget identities, dock geometry and indicator styling.
+- Show wider neighboring Home Editor previews with a dominant selected card; loop editor previews for three or more pages.
+- Full-screen two-column widget catalog with inset-safe scrolling and accessible add actions; retain static previews and explicit widget binding.
+- Compact folder title/count row and accessible glyph actions; keep search, existing folder preferences and removal behavior.
+- Seed fresh layouts with three pages and a centered main/default page. Existing layouts retain their pages and can explicitly add missing empty neighbors without dropping existing content. Keep primary page identity in backup and page remapping. Redesign both settings screens using the pinned GoreeCloud native theme, shared settings chrome, launcher category filters and separated local/connected search controls. Rework all twenty local wallpaper palettes and procedural compositions; browse five categories without changing catalog indices or applying anything automatically. Development candidate only. Hosted API 34/36 profile tests reached the search overlay with a blank query; synchronize fresh Universal Search input with actual focused editable node and exact query readback, preserving profile and rank assertions.
+
+- Source-level visual-standard remediation: flatten both settings screens, replace the ambiguous launch chevron with an app-launch glyph, distinguish the general built-in collection from technology imagery and replace celestial art at the same three indices with rack, patch-panel and processor illustrations. Actual rendered visual audit and independent VFS acceptance remain required.
+
+- Actual API36 synthetic screenshots exposed white navigation icons on light settings/wallpaper/widget surfaces and low-contrast white Home Editor header over a pale wallpaper. Apply dark system-inset scrims without changing workspace geometry, explicitly select light navigation glyphs and darken only the editor wallpaper backdrop. Select contrasting neutral preview backgrounds for translucent widget artwork without recoloring provider images. Re-capture actual renders before acceptance.
+
 ## Unreleased — 0.20.14 (61) — physical UI feedback
 
 - Keep Universal Search Settings and Close inside the query field on all widths; Clear replaces the magnifier when text exists. Explicit Clear restores input focus after returning from search settings, using the dialog-local keyboard controller. Defer the focus request until after the disappearing Clear button is recomposed; retain runtime focus assertion. Hosted hierarchy confirmed actual EditText focus; correct acceptance selector to distinguish its unfocused description wrapper. Keep calculator assertion. Motion passed calculator/conversion, then observed truncated Wi-Fi input; synchronize each Universal Search Clear with actual blank focused editor and assert exact injected query before checking results, without retries. Hosted search and home transitions passed; editor acceptance now identifies the exclusive in-preview delete action by unique containment rather than assuming the Android accessibility selected flag is exported.

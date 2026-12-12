@@ -16,27 +16,36 @@ import kotlin.random.Random
 internal object WallpaperCollection {
     data class Design(val name:String,val palette:List<String>,val style:Int)
     val designs=listOf(
-        Design("Blue Hour",listOf("#071727","#244c70","#87b3bb","#101f35"),0),
-        Design("Dune Light",listOf("#442520","#b46e4b","#f3c591","#713c30"),1),
-        Design("Northern Lights",listOf("#081822","#164e57","#8bd6ac","#112d42"),2),
-        Design("Midnight Orbit",listOf("#080d1c","#283e64","#9ebce1","#111b32"),3),
-        Design("Glacier",listOf("#132b40","#487d98","#c2e1e5","#254e65"),4),
-        Design("Forest Mist",listOf("#0c292a","#34625b","#9abdab","#173d38"),0),
-        Design("Ocean Current",listOf("#061f39","#125d83","#55c5c3","#0a3454"),2),
-        Design("Copper Fold",listOf("#261917","#925647","#f0ad80","#562b28"),4),
-        Design("Desert Moon",listOf("#1b2032","#765f7c","#efd1a3","#453546"),3),
-        Design("Quiet Horizon",listOf("#28394c","#6f919d","#f1c9a6","#31475a"),1),
-        Design("Obsidian Glass",listOf("#080c13","#273240","#8197ac","#111921"),5),
-        Design("Emerald Canopy",listOf("#08231b","#235b48","#b4c990","#10382b"),0),
-        Design("Solar Bloom",listOf("#2a1726","#a24950","#ffd293","#4a253b"),6),
-        Design("Lavender Drift",listOf("#201a3c","#63538a","#d9c2e9","#38294e"),2),
-        Design("Monochrome Atlas",listOf("#11151b","#46515b","#c7d1d6","#232a30"),7),
-        Design("Coral Coast",listOf("#172b40","#497c88","#ffc2a1","#234e60"),1),
-        Design("Celestial Eclipse",listOf("#090b20","#403e72","#e9c7a2","#1f1a40"),8),
-        Design("Jade Silk",listOf("#112d30","#267a72","#9fe3bd","#183e42"),4),
-        Design("Rain on Slate",listOf("#111c2b","#344c65","#a2c3d9","#203040"),9),
-        Design("Rosewood",listOf("#301a27","#864858","#e9a9a0","#522c40"),5)
+        Design("Blue Hour",listOf("#081426","#2A638B","#F4B895","#14243D"),0),
+        Design("Dune Light",listOf("#251520","#BD7652","#FFDAA0","#573047"),1),
+        Design("Northern Lights",listOf("#07151C","#146E72","#B6FFDA","#203151"),2),
+        Design("Midnight Rack",listOf("#090E22","#34558C","#E4E8FF","#25294F"),3),
+        Design("Glacier",listOf("#102239","#517EA5","#D3F5F7","#1C4265"),4),
+        Design("Forest Mist",listOf("#0A211F","#397C67","#C2DEAC","#173B35"),0),
+        Design("Ocean Current",listOf("#081F42","#087F9B","#91F5E5","#103966"),2),
+        Design("Copper Fold",listOf("#2B171D","#BE7351","#FFD4A2","#552B39"),4),
+        Design("Copper Patchbay",listOf("#24192C","#795478","#FFCE8A","#3C2949"),3),
+        Design("Quiet Horizon",listOf("#182C43","#729FA8","#FFE0BA","#2B4D65"),1),
+        Design("Obsidian Glass",listOf("#0B1019","#34415D","#C0CDE8","#202938"),5),
+        Design("Emerald Canopy",listOf("#0D2E25","#347B54","#DBE9A4","#12392D"),0),
+        Design("Solar Bloom",listOf("#32182B","#BC5370","#FFE2A2","#633452"),6),
+        Design("Lavender Drift",listOf("#231B46","#8063B6","#F0D6FF","#37315A"),2),
+        Design("Monochrome Atlas",listOf("#141C27","#596C7E","#D8E4E9","#263341"),7),
+        Design("Coral Coast",listOf("#173344","#398B9B","#FFD4AF","#2C5261"),1),
+        Design("Silicon Core",listOf("#090D29","#6352AA","#FFCEAF","#23254F"),8),
+        Design("Jade Silk",listOf("#112F37","#2E9584","#C5F7CE","#184954"),4),
+        Design("Rain on Slate",listOf("#101D2D","#4C6A89","#CADCF4","#263A53"),9),
+        Design("Rosewood",listOf("#331D2C","#B06173","#F4BEB0","#532D48"),5)
     )
+    val categories=listOf("Landscapes","Atmosphere","Technology","Sculptural","Graphic")
+    fun category(index:Int)=when(designs[index].style){
+        0,1->"Landscapes"
+        2,9->"Atmosphere"
+        3,8->"Technology"
+        4,5,6->"Sculptural"
+        else->"Graphic"
+    }
+    fun indices(filter:String?):List<Int> = designs.indices.filter{filter==null||category(it)==filter}
     fun render(index:Int,width:Int,height:Int):Bitmap {
         require(index in designs.indices && width in 1..1440 && height in 1..3200)
         val d=designs[index];val colors=d.palette.map(Color::parseColor)
@@ -44,93 +53,167 @@ internal object WallpaperCollection {
         val c=Canvas(b);c.scale(width/1000f,height/2200f)
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         fun gradient(a:Int,b:Int,y0:Float=0f,y1:Float=2200f):Shader=LinearGradient(0f,y0,0f,y1,a,b,Shader.TileMode.CLAMP)
-        p.shader=gradient(colors[0],colors[1]);c.drawRect(0f,0f,1000f,2200f,p)
-        p.shader=RadialGradient(700f,640f,850f, intArrayOf(withAlpha(colors[2],150),withAlpha(colors[2],0)),null,Shader.TileMode.CLAMP)
+        val focalX=if(index%2==0)680f else 320f
+        p.shader=LinearGradient(0f,0f,1000f,2200f,intArrayOf(colors[0],colors[1],colors[3],colors[0]),floatArrayOf(0f,.46f,.82f,1f),Shader.TileMode.CLAMP)
+        c.drawRect(0f,0f,1000f,2200f,p)
+        p.shader=RadialGradient(focalX,640f,760f,intArrayOf(withAlpha(colors[2],135),withAlpha(colors[2],24),withAlpha(colors[2],0)),floatArrayOf(0f,.44f,1f),Shader.TileMode.CLAMP)
         c.drawRect(0f,0f,1000f,1800f,p)
         when(d.style){
-            0 -> { // layered, atmospheric mountain ridgelines
+            0 -> { // layered ridgelines with mist and a low sun
+                p.shader=null;p.color=withAlpha(colors[2],190);c.drawCircle(focalX,650f,66f,p)
                 for(layer in 0..5){
-                    val y=890f+layer*210f
+                    val y=950f+layer*210f
                     val r=Random(900+index*41+layer)
-                    val path=Path().apply{moveTo(-100f,2200f);lineTo(-100f,y)
-                        for(i in 0..10)lineTo(i*120f-100f,y-r.nextFloat()*(290f-layer*22f))
-                        lineTo(1100f,2200f);close()}
-                    p.shader=gradient(mix(colors[1],colors[2],.28f-layer*.04f),mix(colors[3],colors[0],layer*.12f),y-250,y+600)
+                    val points=(0..10).map{j->j*120f-100f to y-r.nextFloat()*(320f-layer*26f)}
+                    val path=Path().apply{
+                        moveTo(-100f,2300f);lineTo(points.first().first,points.first().second)
+                        points.zipWithNext().forEach{(u,v)->quadTo(u.first,u.second,(u.first+v.first)/2,(u.second+v.second)/2)}
+                        lineTo(points.last().first,points.last().second);lineTo(1100f,2300f);close()
+                    }
+                    p.shader=gradient(mix(colors[1],colors[2],.39f-layer*.06f),mix(colors[3],colors[0],layer*.16f),y-300,y+640)
                     c.drawPath(path,p)
                 }
             }
-            1 -> { // sweeping sunlit dune silhouettes
-                for(layer in 0..5){
-                    val y=960f+layer*240
-                    val shift=if(layer%2==0)1f else -1f
-                    val path=Path().apply{moveTo(-100f,y);cubicTo(180f,y-430*shift,580f,y+300*shift,1100f,y-120*shift);lineTo(1100f,2200f);lineTo(-100f,2200f);close()}
-                    p.shader=LinearGradient(0f,y-230,1000f,y+300,intArrayOf(mix(colors[1],colors[2],.48f-layer*.055f),mix(colors[3],colors[0],.07f*layer)),null,Shader.TileMode.CLAMP)
+            1 -> { // sweeping sand and water surfaces, thin specular ridges
+                for(layer in 0..4){
+                    val y=850f+layer*285f
+                    val shift=if((layer+index)%2==0)1f else -1f
+                    val ridge=Path().apply{moveTo(-100f,y);cubicTo(200f,y-420*shift,610f,y+270*shift,1100f,y-150*shift)}
+                    val fill=Path(ridge).apply{lineTo(1100f,2300f);lineTo(-100f,2300f);close()}
+                    p.shader=LinearGradient(50f,y-220,1000f,y+410,intArrayOf(mix(colors[1],colors[2],.67f-layer*.12f),colors[1],mix(colors[3],colors[0],.09f*layer)),null,Shader.TileMode.CLAMP)
+                    c.drawPath(fill,p)
+                    p.shader=null;p.color=withAlpha(colors[2],80-layer*10);p.style=Paint.Style.STROKE;p.strokeWidth=2.2f;c.drawPath(ridge,p);p.style=Paint.Style.FILL
+                }
+            }
+            2 -> { // long luminous ribbons fading into deep sky
+                for(i in 0..7){
+                    val x=-460f+i*145f
+                    val path=Path().apply{moveTo(x,-180f);cubicTo(x+900,460f,x-220,1170f,x+730,1850f);lineTo(x+810,1850f);cubicTo(x-35,1120f,x+1020,460f,x+110,-180f);close()}
+                    p.shader=LinearGradient(x,180f,x+660,1660f,intArrayOf(withAlpha(colors[1],0),withAlpha(colors[2],115-i*9),withAlpha(colors[1],24),withAlpha(colors[2],0)),null,Shader.TileMode.CLAMP)
                     c.drawPath(path,p)
                 }
             }
-            2 -> { // translucent aurora / current ribbons
-                for(i in 0..6){
-                    val y=450f+i*220f
-                    val path=Path().apply{moveTo(-200f,y);cubicTo(300f,y-520f,450f,y+420f,1200f,y-250f);lineTo(1200f,y+120f);cubicTo(600f,y+650f,200f,y-200f,-200f,y+200f);close()}
-                    p.shader=LinearGradient(0f,y-300,1000f,y+400,intArrayOf(withAlpha(colors[1],35),withAlpha(colors[2],100-i*8),withAlpha(colors[3],30)),null,Shader.TileMode.CLAMP)
+            3 -> { // front-plane network equipment: rack units or fiber patch panel
+                val rack=index==3
+                val left=145f;val right=855f;val top=510f;val bottom=1640f
+                p.shader=LinearGradient(left,top,right,bottom,intArrayOf(colors[3],colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(left,top,right,bottom,28f,28f,p)
+                p.shader=null;p.color=mix(colors[3],colors[2],.25f)
+                c.drawRoundRect(left+18,top+18,left+54,bottom-18,8f,8f,p)
+                c.drawRoundRect(right-54,top+18,right-18,bottom-18,8f,8f,p)
+                for(i in 0..22){
+                    p.color=colors[0];val y=top+42+i*47
+                    c.drawCircle(left+36,y,4f,p);c.drawCircle(right-36,y,4f,p)
+                }
+                for(unit in 0..6){
+                    val y=top+65+unit*143f
+                    p.shader=LinearGradient(0f,y,0f,y+126,intArrayOf(mix(colors[3],colors[2],.20f),colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                    c.drawRoundRect(left+66,y,right-66,y+126,9f,9f,p)
+                    p.shader=null
+                    for(port in 0..7){
+                        val x=left+100+port*61f
+                        p.color=mix(colors[0],colors[1],.15f)
+                        c.drawRoundRect(x,y+35,x+46,y+84,4f,4f,p)
+                        p.color=mix(colors[2],colors[1],.28f)
+                        if(rack){
+                            c.drawRect(x+9,y+42,x+37,y+46,p)
+                            p.color=colors[3];c.drawRect(x+10,y+59,x+36,y+74,p)
+                        }else{
+                            c.drawRoundRect(x+10,y+46,x+36,y+71,5f,5f,p)
+                            p.color=colors[0];c.drawRect(x+17,y+51,x+29,y+66,p)
+                        }
+                    }
+                    p.color=colors[2];c.drawCircle(right-88,y+19,3.5f,p)
+                    p.color=withAlpha(colors[2],70);c.drawRect(left+84,y+105,right-84,y+107,p)
+                }
+                if(!rack){
+                    // Each cable originates at a visible patch connector; no fabricated network topology.
+                    for(port in 0..5){
+                        val x=left+123+port*61f
+                        val y=top+65+(port%3)*143f+62
+                        val path=Path().apply{moveTo(x,y);cubicTo(x,y+130,right-100,y+180,right-92,bottom+80+port*28)}
+                        p.style=Paint.Style.STROKE;p.strokeCap=Paint.Cap.ROUND;p.strokeWidth=15f;p.color=colors[0];c.drawPath(path,p)
+                        p.strokeWidth=8f;p.color=mix(colors[1],colors[2],.32f+port*.08f);c.drawPath(path,p)
+                        p.style=Paint.Style.FILL
+                    }
+                }
+            }
+            4 -> { // sculpted silk, narrow light along each fold
+                for(i in 0..5){
+                    val x=-620f+i*300
+                    val path=Path().apply{moveTo(x,-100f);cubicTo(x+890,420f,x-300,1420f,x+620,2300f);lineTo(x+1020,2300f);cubicTo(x+30,1280f,x+1170,420f,x+370,-100f);close()}
+                    p.shader=LinearGradient(x,500f,x+700,1510f,intArrayOf(colors[0],colors[3],colors[1],mix(colors[2],colors[1],.63f),colors[3]),floatArrayOf(0f,.29f,.46f,.57f,1f),Shader.TileMode.CLAMP)
                     c.drawPath(path,p)
                 }
             }
-            3 -> { // luminous planet and restrained starfield
-                p.shader=null;val r=Random(1024+index)
-                repeat(190){p.color=withAlpha(colors[2],40+r.nextInt(150));c.drawCircle(r.nextFloat()*1000,r.nextFloat()*1900,.5f+r.nextFloat()*1.7f,p)}
-                p.shader=RadialGradient(365f,740f,430f,intArrayOf(colors[2],colors[1],colors[0]),floatArrayOf(0f,.58f,1f),Shader.TileMode.CLAMP)
-                c.drawCircle(500f,900f,350f,p)
-                p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.5f;p.color=withAlpha(colors[2],110)
-                c.withSave{rotate(-23f,500f,900f);drawOval(-90f,700f,1090f,1100f,p)};p.style=Paint.Style.FILL
-            }
-            5 -> { // faceted glass planes
-                for(i in 0..6){
-                    val x=-260f+i*230f
-                    val path=Path().apply{moveTo(x,-60f);lineTo(x+600f,360f);lineTo(x+120f,2260f);lineTo(x-420f,1740f);close()}
-                    p.shader=LinearGradient(x,300f,x+480f,1800f,colors[3],mix(colors[1],colors[2],.22f),Shader.TileMode.CLAMP)
+            5 -> { // layered precision-cut glass facets
+                for(i in 0..5){
+                    val x=-400f+i*290f
+                    val path=Path().apply{moveTo(x,-90f);lineTo(x+720f,520f);lineTo(x+120f,2300f);lineTo(x-390f,1600f);close()}
+                    p.shader=LinearGradient(x,280f,x+600f,1720f,intArrayOf(colors[0],mix(colors[1],colors[2],.41f),colors[3]),floatArrayOf(0f,.44f,1f),Shader.TileMode.CLAMP)
                     c.drawPath(path,p)
+                    p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=1.8f;p.color=withAlpha(colors[2],65);c.drawPath(path,p);p.style=Paint.Style.FILL
                 }
             }
-            6 -> { // offset radial petals
-                for(i in 0..8){
-                    val radius=790f-i*68f
-                    p.shader=RadialGradient(720f,820f,radius,intArrayOf(withAlpha(colors[2],92),withAlpha(colors[1],70),withAlpha(colors[3],0)),null,Shader.TileMode.CLAMP)
-                    c.withSave{rotate(i*24f,720f,820f);drawOval(720f-radius,820f-radius*.58f,720f+radius,820f+radius*.58f,p)}
+            6 -> { // translucent radial botanical sculpture
+                for(i in 0..10){
+                    val radius=820f-i*51f
+                    p.shader=RadialGradient(focalX,850f,radius,intArrayOf(withAlpha(colors[2],0),withAlpha(colors[1],105),withAlpha(colors[2],118),withAlpha(colors[3],0)),floatArrayOf(0f,.47f,.71f,1f),Shader.TileMode.CLAMP)
+                    c.withSave{rotate(i*33f,focalX,850f);drawOval(focalX-radius,850f-radius*.39f,focalX+radius,850f+radius*.39f,p)}
                 }
             }
-            7 -> { // topographic contour curves
-                p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f
-                for(i in 0..24){
-                    val y=430f+i*75f
-                    p.color=withAlpha(colors[2],(40+i*3).coerceAtMost(110))
-                    val path=Path().apply{moveTo(-100f,y);cubicTo(230f,y-410f,550f,y+330f,1100f,y-130f)}
+            7 -> { // cartographic relief contours, graphic but quiet
+                p.shader=null;p.style=Paint.Style.STROKE
+                for(i in 0..26){
+                    val y=380f+i*75f
+                    p.strokeWidth=if(i%5==0)3.5f else 1.5f
+                    p.color=withAlpha(colors[2],if(i%5==0)145 else 56)
+                    val path=Path().apply{moveTo(-100f,y);cubicTo(190f,y-360f,580f,y+350f,1100f,y-160f)}
                     c.drawPath(path,p)
                 }
                 p.style=Paint.Style.FILL
             }
-            8 -> { // eclipse with luminous corona
-                p.shader=RadialGradient(510f,850f,520f,intArrayOf(colors[2],colors[1],withAlpha(colors[0],0)),floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
-                c.drawCircle(510f,850f,520f,p)
-                p.shader=null;p.color=colors[0];c.drawCircle(500f,850f,320f,p)
-            }
-            9 -> { // fine diagonal rainfall over soft gradients
-                p.shader=null;val r=Random(713+index)
-                repeat(240){
-                    val x=r.nextFloat()*1100f;val y=r.nextFloat()*2200f;val length=22f+r.nextFloat()*145f
-                    p.color=withAlpha(colors[2],22+r.nextInt(52));p.strokeWidth=1f+r.nextFloat()*2f
-                    c.drawLine(x,y,x- length*.28f,y+length,p)
+            8 -> { // stylized printed circuit board with a single packaged processor
+                val x=500f;val y=1070f
+                p.shader=null;p.style=Paint.Style.STROKE
+                for(side in 0..3)c.withSave{
+                    rotate(side*90f,x,y)
+                    for(pin in 0..11){
+                        val px=x-165+pin*30f
+                        val bend=if(pin<6)-1f else 1f
+                        val end=px+bend*(30+pin%6*17)
+                        val path=Path().apply{moveTo(px,y-215);lineTo(px,y-330-pin%3*26);lineTo(end,y-410-pin%3*26);lineTo(end,y-550-pin%4*18)}
+                        p.strokeWidth=3f;p.color=withAlpha(colors[2],125);drawPath(path,p)
+                        p.style=Paint.Style.FILL;drawCircle(end,y-550-pin%4*18,6f,p)
+                        p.style=Paint.Style.STROKE
+                    }
                 }
+                p.style=Paint.Style.FILL
+                p.shader=LinearGradient(x-245,y-245,x+245,y+245,intArrayOf(colors[3],colors[0],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(x-230,y-230,x+230,y+230,16f,16f,p)
+                p.shader=null;p.color=mix(colors[2],colors[1],.45f)
+                for(side in 0..3)c.withSave{
+                    rotate(side*90f,x,y)
+                    for(pin in 0..11){val px=x-165+pin*30f;drawRect(px-6,y-250,px+6,y-206,p)}
+                }
+                p.shader=LinearGradient(x-175,y-175,x+175,y+175,intArrayOf(colors[2],colors[1],colors[3]),null,Shader.TileMode.CLAMP)
+                c.drawRoundRect(x-180,y-180,x+180,y+180,12f,12f,p)
+                p.shader=null;p.color=withAlpha(colors[0],120)
+                for(row in 0..7)for(col in 0..7)c.drawRect(x-144+col*37,y-144+row*37,x-113+col*37,y-113+row*37,p)
+                p.color=colors[2];c.drawCircle(x-199,y-199,7f,p)
             }
-            else -> { // polished diagonal layered folds
-                for(i in 0..6){
-                    val x=-350f+i*260
-                    val path=Path().apply{moveTo(x,-100f);cubicTo(x+550,550f,x-240,1450f,x+400,2300f);lineTo(x+800,2300f);cubicTo(x+200,1350f,x+900,600f,x+360,-100f);close()}
-                    p.shader=LinearGradient(x,650f,x+560,1250f,intArrayOf(colors[3],colors[1],mix(colors[2],colors[1],.26f),colors[3]),floatArrayOf(0f,.37f,.62f,1f),Shader.TileMode.CLAMP)
-                    c.drawPath(path,p)
+            9 -> { // rain in diagonal motion with fine droplets
+                p.shader=null;val r=Random(713+index)
+                repeat(390){
+                    val x=r.nextFloat()*1100f;val y=r.nextFloat()*2200f;val length=22f+r.nextFloat()*160f
+                    p.color=withAlpha(colors[2],22+r.nextInt(100));p.strokeWidth=.7f+r.nextFloat()*2f
+                    c.drawLine(x,y,x-length*.32f,y+length,p)
                 }
             }
         }
+        // Darken the lower third softly for icon and dock legibility.
+        p.shader=gradient(withAlpha(colors[0],0),withAlpha(colors[0],100),1450f,2200f)
+        c.drawRect(0f,1450f,1000f,2200f,p)
         // Subtle deterministic grain to reduce visible gradient banding.
         p.shader=null;val grain=Random(index+8192)
         repeat(10000){p.color=if(grain.nextBoolean())0x0BFFFFFF else 0x09000000;val x=grain.nextFloat()*1000f;val y=grain.nextFloat()*2200f;c.drawRect(x,y,x+1.5f,y+1.5f,p)}

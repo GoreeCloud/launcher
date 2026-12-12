@@ -56,13 +56,13 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd launcher_motion_qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/launcher-emulator.log" 2>&1 &
           pid=$!
           trap 'rc=$?; if [ "$rc" -ne 0 ]; then tail -100 "$RUNNER_TEMP/launcher-emulator.log" || true; fi; adb -s emulator-5554 shell appwidget revokebind --package com.goreecloud.launcher --user 0 >/dev/null 2>&1 || true; adb -s emulator-5554 emu kill || true; kill "$pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             if ! kill -0 "$pid" 2>/dev/null; then echo "Emulator process exited"; exit 1; fi
             if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
             sleep 2
           done
           test "$(adb -s emulator-5554 get-state)" = device
-          for i in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2
           done
@@ -73,4 +73,25 @@ jobs:
           adb -s emulator-5554 install qa-fixture/build/outputs/apk/debug/qa-fixture-debug.apk
           adb -s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.goreecloud.launcher.qa | grep -F com.goreecloud.launcher.qa/
           adb -s emulator-5554 install app/build/outputs/apk/debug/app-debug.apk
-          python3 tests/motion_smoke.py --serial emulator-5554 --confirm-disposable-emulator
+          python3 tests/motion_smoke.py --serial emulator-5554 --confirm-disposable-emulator --visual-evidence "$RUNNER_TEMP/launcher-visual-evidence"
+          stage="$RUNNER_TEMP/launcher-visual-evidence"
+          printf '%s\n' "$(git rev-parse HEAD)" > "$stage/checked-out-commit.txt"
+          git rev-parse 'HEAD^{tree}' > "$stage/checked-out-tree.txt"
+          printf '%s\n' "$GITHUB_RUN_ID" > "$stage/workflow-run.txt"
+          sha256sum app/build/outputs/apk/debug/app-debug.apk | cut -d ' ' -f1 > "$stage/debug-apk-sha256.txt"
+          printf '%s\n' 'Synthetic API36 debug screenshots, 1080x1920 at density360; not physical-device or VFS acceptance.' > "$stage/STATUS.txt"
+          (
+            cd "$stage"
+            for name in home-center home-editor search-settings-light wallpaper-technology wallpaper-preview widget-catalog launcher-settings-light launcher-settings-dark folder; do test -s "$name.png"; done
+            test "$(find . -maxdepth 1 -name '*.png' -type f | wc -l)" = 9
+            sha256sum -- *.png *.txt > SHA256SUMS
+          )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: goreecloud-launcher-synthetic-visual-evidence
+          path: |
+            ${{ runner.temp }}/launcher-visual-evidence/*.png
+            ${{ runner.temp }}/launcher-visual-evidence/*.txt
+            ${{ runner.temp }}/launcher-visual-evidence/SHA256SUMS
+          retention-days: 1
+          if-no-files-found: error

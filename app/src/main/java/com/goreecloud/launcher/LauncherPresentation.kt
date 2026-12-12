@@ -10,7 +10,7 @@ internal object LauncherPresentation {
     const val PREVIEW_DOCK_DP=34
     // Bound editor-only previews on large windows. Never change workspace cell geometry.
     fun editorPreviewWidth(available:Float):Float =
-        if(available.isFinite()) (available.coerceAtLeast(0f)*.82f).coerceAtMost(420f) else 0f
+        if(available.isFinite()) (available.coerceAtLeast(0f)*.56f).coerceAtMost(360f) else 0f
     fun editorActionColumns(available:Float,fontScale:Float):Int {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
         return if(available>=320f*scale)4 else 2
@@ -20,6 +20,8 @@ internal object LauncherPresentation {
     fun pageScale(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.045f*distance(offset)
     fun pageAlpha(offset:Float,reduceMotion:Boolean=false)=if(reduceMotion)1f else 1f-.18f*distance(offset)
     fun drawerDuration(open:Boolean,reducedMotion:Boolean)=if(reducedMotion)0 else if(open)DRAWER_ENTER_MS else DRAWER_EXIT_MS
+    // White editor chrome must remain legible even over a white wallpaper.
+    fun wallpaperScrimAlpha(overview:Boolean,opaqueOverlay:Boolean)=if(overview&&!opaqueOverlay).60f else .14f
     fun darkStatusIcons(light:Boolean,opaqueOverlay:Boolean,drawerProgress:Float)=light&&(opaqueOverlay||drawerProgress>=.72f)
     // Stable for the lifetime of a menu: reserve the maximum native shortcut count,
     // not the asynchronously loaded count or the current scroll contents.

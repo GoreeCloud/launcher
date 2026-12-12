@@ -1,3 +1,5 @@
+import ast
+import shlex
 import pathlib
 import unittest
 import xml.etree.ElementTree as ET
@@ -5,6 +7,39 @@ from search_focus import focused_search_input
 from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class VisualEvidenceTests(unittest.TestCase):
+    def test_capture_is_optional_allowlisted_and_secure_window_gated(self):
+        import struct,tempfile,types
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        node=next(n for n in source.body if isinstance(n,ast.FunctionDef) and n.name=="capture_visual")
+        events=[]
+        payload=b"\x89PNG\r\n\x1a\n"+struct.pack(">I",13)+b"IHDR"+struct.pack(">II",1080,1920)+b"x"*16
+        with tempfile.TemporaryDirectory() as tmp:
+            args=types.SimpleNamespace(visual_evidence=None)
+            def secure(expected):events.append(("secure",expected))
+            def screenshot(*a,**kw):events.append(("capture",));return payload
+            env={"args":args,"VISUAL_STATES":("home-center",),"assert_secure_window":secure,
+                 "subprocess":types.SimpleNamespace(check_output=screenshot),"struct":struct,"adb":[]}
+            exec(compile(ast.Module(body=[node],type_ignores=[]),"<visual capture>","exec"),env)
+            capture=env["capture_visual"]
+            capture("home-center")
+            self.assertEqual(events,[])
+            args.visual_evidence=pathlib.Path(tmp)
+            with self.assertRaises(AssertionError):capture("credential")
+            self.assertEqual(events,[])
+            def blocked(expected):raise AssertionError("secure window")
+            env["assert_secure_window"]=blocked
+            with self.assertRaises(AssertionError):capture("home-center")
+            self.assertEqual(events,[])
+            env["assert_secure_window"]=secure
+            capture("home-center")
+            self.assertEqual(events,[("secure",False),("capture",)])
+            self.assertEqual((args.visual_evidence/"home-center.png").read_bytes(),payload)
+            with self.assertRaises(FileExistsError):capture("home-center")
+            env["subprocess"].check_output=lambda *a,**kw:b"invalid"
+            with self.assertRaises(AssertionError):capture("home-center")
+            self.assertEqual((args.visual_evidence/"home-center.png").read_bytes(),payload)
+
 class SearchFocusTests(unittest.TestCase):
     def test_actual_focused_editor_with_unfocused_wrapper(self):
         wrapper={"class":"android.view.View","content-desc":"Universal Search query",
@@ -25,6 +60,28 @@ class SearchFocusTests(unittest.TestCase):
         self.assertFalse(focused_search_input([wrapper,editor,{"content-desc":"Clear search"}],cleared=True))
         self.assertTrue(focused_search_input([wrapper,dict(editor,text="wifi")],expected="wifi"))
         self.assertFalse(focused_search_input([wrapper,dict(editor,text="ifi")],expected="wifi"))
+
+    def test_fresh_query_waits_for_focus_and_exact_input_without_retry(self):
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        node=next(n for n in source.body if isinstance(n,ast.FunctionDef) and n.name=="enter_fresh_search_query")
+        events=[]
+        def wait(**kw):events.append(("wait",kw))
+        def touch(*args):events.append(("touch",args))
+        env={"wait_search_input":wait,"touch":touch,"shlex":shlex}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),"<query helper>","exec"),env)
+        env["enter_fresh_search_query"]("1 km to m")
+        self.assertEqual(events,[("wait",{"cleared":True}),("touch",("text","1%skm%sto%sm")),("wait",{"expected":"1 km to m"})])
+        events.clear()
+        def reject(**kw):raise AssertionError("editor not ready")
+        env["wait_search_input"]=reject
+        with self.assertRaises(AssertionError):env["enter_fresh_search_query"]("AAA")
+        self.assertEqual(events,[])
+        def reject_after(**kw):
+            events.append(("wait",kw))
+            if "expected" in kw:raise AssertionError("incomplete input")
+        env["wait_search_input"]=reject_after
+        with self.assertRaises(AssertionError):env["enter_fresh_search_query"]("AAA")
+        self.assertEqual(events,[("wait",{"cleared":True}),("touch",("text","AAA")),("wait",{"expected":"AAA"})])
 
 class EditorPreviewTests(unittest.TestCase):
     def test_exclusive_trash_identifies_active_preview(self):
@@ -101,6 +158,29 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)",wizard)
         self.assertLess(wizard.index("check(wm.setBitmap"),wizard.index("wallpaperApplied=chosen"))
 
+    def test_system_bar_contrast_stays_outside_workspace_geometry(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        widgets=(base/"WidgetPicker.kt").read_text()
+        scrims=(base/"SystemBarContrast.kt").read_text()
+        self.assertIn("navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)",activity)
+        self.assertIn("isAppearanceLightNavigationBars = false",activity)
+        self.assertIn("SystemBarContrastScrims(systemBarSurface,status=!darkStatusIcons)",activity)
+        self.assertIn("LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay)",activity)
+        self.assertIn("DialogWindowProvider",widgets)
+        self.assertIn("isAppearanceLightNavigationBars=false",widgets)
+        self.assertIn("isAppearanceLightStatusBars=false",widgets)
+        self.assertIn("SystemBarContrastScrims(barSurface,status=true)",widgets)
+        for inset in ("windowInsetsTopHeight(WindowInsets.statusBars)","windowInsetsBottomHeight(WindowInsets.navigationBars)",
+                      "windowInsetsStartWidth(WindowInsets.navigationBars)","windowInsetsEndWidth(WindowInsets.navigationBars)"):
+            self.assertIn(inset,scrims)
+        self.assertNotIn("clickable",scrims)
+        self.assertIn("WidgetPreviewContrast.darkBackdrop(pixels,lightPreviewColor,darkPreviewColor)",widgets)
+        self.assertIn("val image = preview?.bitmap",widgets)
+        self.assertIn("null->scheme.surfaceContainerHigh",widgets)
+        self.assertNotIn("context.getColor(",widgets)
+        self.assertIn("colorResource(R.color.gc_dark_surface)",widgets)
+        self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)
@@ -268,9 +348,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertIn("SettingsRowShape(j,group.entries.size)",settings)
+        self.assertNotIn("SettingsRowShape",settings)
+        self.assertNotIn("Surface(",settings)
+        self.assertIn("HorizontalDivider",settings)
         self.assertIn("LauncherSearchField(query",settings)
-        self.assertIn("Surface(shape=MaterialTheme.shapes.large",search)
+        self.assertIn("SettingsHeader(",settings)
+        self.assertIn("SettingsHeader(title)",search)
+        self.assertIn('SearchSettingsGroup("Connected search")',search)
+        self.assertIn("query.isNotBlank()||category==null||it.title==category",settings)
+        group=search[search.index("private fun SearchSettingsGroup"):search.index("internal fun SearchAiCredentialsPage")]
+        toggle=search[search.index("private fun SearchSettingToggle"):]
+        self.assertNotIn("Surface(",group)
+        self.assertNotIn("Surface(",toggle)
+        self.assertIn("HorizontalDivider",group)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():
@@ -320,7 +410,7 @@ class ManifestTests(unittest.TestCase):
     def test_automatic_home_does_not_flash_manual_or_invalidate_stable_profiles(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         display=activity[activity.index("private fun displayedTiles"):activity.index("private fun pageTiles")]
-        self.assertIn('if(page!=0||homeMode()=="manual")return manual',display)
+        self.assertIn('if(page!=primaryHomePage()||homeMode()=="manual")return manual',display)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned",display)
         self.assertNotIn("pendingCatalog(appsLoading,appsLoadFailed))return manual",display)
         resume=activity[activity.index("override fun onResume()"):activity.index("override fun onDestroy()")]
@@ -330,7 +420,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(user!=android.os.Process.myUserHandle())profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
-        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(0)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
+        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
             self.assertIn(guard,activity)
 
     def test_profile_search_grid_and_local_history(self):

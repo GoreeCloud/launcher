@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetPickerSearchTest {
+    @Test fun transparentWidgetPreviewsUseContrastingNeutralSurface(){
+        val light=0xffeeeeee.toInt()
+        val dark=0xff292929.toInt()
+        val white=0xffffffff.toInt()
+        val black=0xff000000.toInt()
+        fun choose(vararg pixels:Int)=WidgetPreviewContrast.darkBackdrop(pixels,light,dark)
+        assertEquals(true,choose(0,0,white,white))
+        assertEquals(false,choose(0,0,black,black))
+        assertEquals(true,choose(0,0,0x99ffffff.toInt()))
+        assertNull(choose(white,white))
+        assertNull(choose(0,0,0))
+        assertNull(choose())
+    }
+
     @Test fun secondaryLabelAvoidsDuplicatingProviderName() {
         assertNull(WidgetPickerSearch.secondaryLabel("Messaging", "Messaging"))
         assertNull(WidgetPickerSearch.secondaryLabel("Messaging", " messaging "))
