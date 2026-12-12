@@ -1,6 +1,6 @@
 # Integrations
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 12, 2026. The last recorded published Stable release is v0.20.3 (50). Build 59 (0.20.12), exact source 148299521d9b45b81c519342c3e380cab697fb52, passed eight hosted checks in draft PR #65. It is a hosted-qualified development candidate, not a published or signed release. Independent review, protected integration, signing and physical acceptance remain open. Governing project decisions remain in OpenCloud; no private operational records or credentials belong in this public repository.
 
 ## Platform and providers
 
@@ -12,13 +12,14 @@ Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0
 
 | System | Current implementation / boundary |
 | --- | --- |
-| GoreeCloud UI | Token subset pinned in [provenance](PROVENANCE.md); native compact UI, approved Focus Grid artwork per README; visual acceptance pending |
-| GoreeShield | Local-first privacy controls, opt-in history and source access, consent and backup exclusions; full formal integration unqualified |
-| Wardveil | Scoped Android permissions, PIN scope limitation, signed release gates and protected custody requirements; full formal integration unqualified |
-| GoreeCloud Mesh | Planned scoped integration; no live contract qualification claimed |
-| GoreeCloud Identity | No account needed for local launcher; authenticated integration requirements remain planned |
+| GoreeCloud UI | Applicable: pinned canonical tokens and upstream native Compose theme integrated; [provenance](PROVENANCE.md). Native hosted checks passed; representative physical visual/accessibility acceptance pending. |
+| GoreeCloud Mesh | Applicable to connected provider orchestration; local contract only, live scoped integration and acceptance pending. |
+| GoreeCloud Identity | Applicable to future authenticated integrations; local Home functions require no account. Approved account/session integration pending. |
+| Open Sync | Applicable to optional cloud application-state synchronization, distinct from file transfer. Scoped account datasets, conflict handling and recovery integration pending. |
+| Wardveil | Applicable: local permission, PIN scope and signed-release safeguards; formal platform integration and full security acceptance pending. |
+| GoreeShield | Applicable: local privacy controls, opt-in history/source access, consent and backup exclusions; formal platform integration pending. |
 
-GitHub is source/CI/release authority, OpenCloud is governing documentation and artifact authority, Vikunja is task authority and Plane is project authority. No secret material in repository documents. Evidence: [Android verification](https://github.com/GoreeCloud/launcher/actions/runs/47653593229), [focused acceptance](https://github.com/GoreeCloud/launcher/actions/runs/47653593135), [synthetic upgrade](https://github.com/GoreeCloud/launcher/actions/runs/47653593209), [full motion](https://github.com/GoreeCloud/launcher/actions/runs/47653593152). All eight jobs passed.
+All six systems require applicable integration and verification before Anchor eligibility. No full MIPS compliance is claimed. GitHub owns source/CI evidence, OpenCloud owns canonical documentation and artifacts, and Plane is the sole active task and project authority. Build 59 evidence: [Android verification](https://github.com/GoreeCloud/launcher/actions/runs/48963518715), [motion](https://github.com/GoreeCloud/launcher/actions/runs/48963518732), [upgrade](https://github.com/GoreeCloud/launcher/actions/runs/48963518654), [PR #65](https://github.com/GoreeCloud/launcher/pull/65). Historical qualification evidence remains in repository history.
 
 
 ## Current owner directive — December 7, 2026
