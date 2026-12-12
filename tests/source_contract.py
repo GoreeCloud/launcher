@@ -199,6 +199,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
         self.assertNotIn("surfaceContainerHigh",search)
+    def test_packaged_license_source_bytes(self):
+        import package_notices as notices
+        for entry,source in notices.NOTICES.items():
+            self.assertEqual((ROOT/"app/src/main"/entry).read_bytes(),(ROOT/source).read_bytes())
     def test_about_uses_installed_version(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
