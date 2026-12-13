@@ -32,7 +32,8 @@ def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
-               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder")
+               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
+               "search-only","glance-weather")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -618,12 +619,23 @@ def exercise_launcher_layout_modes():
     wait_for("Search Only Home","content-desc")
     nodes=tree()
     assert not any(n.get("content-desc") in ("Home workspace","Dock workspace","Default folder GoreeCloud","Default folder Productivity","At a glance","AAA Launcher QA") for n in nodes)
+    assert not any(n.get("content-desc") in ("Home Editor","Launcher Settings") for n in nodes),"Search Only Home exposes toolbar buttons"
+    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
+    sl,st,sr,sb=bounds(wait_for("Search your device"))
+    assert st>=t+(b-t)*.80 and sb>=b-(b-t)*.06,"Search bar is not at the bottom"
+    capture_visual("search-only")
+    touch("swipe",(l+r)//2,t+40,(l+r)//2,t+(b-t)//2,350)
+    wait_for("Universal Search query","content-desc");tap("Close Universal Search","content-desc")
     tap("Search your device");wait_for("Universal Search query","content-desc")
     assert not any("AAA Launcher QA" in (n.get("content-desc") or "") for n in tree()),"Idle search exposed app suggestions"
+    wait_search_input(cleared=True)
     touch("text","AAA%sLauncher%sQA")
+    wait_search_input(expected="AAA Launcher QA")
     wait_for("AAA Launcher QA, Standard profile","content-desc")
     tap("Close Universal Search","content-desc")
-    tap("Home Editor","content-desc")
+    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
+    x=(l+r)//2;y=t+(b-t)//3
+    touch("swipe",x,y,x,y,850);wait_for("Home Editor")
     tap("Launcher layout mode · Search Only Mode");choose("Apps Only Mode")
     wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
     assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
@@ -647,11 +659,11 @@ def exercise_launcher_layout_modes():
 
 def exercise_default_home_items():
     # Test the actual default Home before the independent legacy interaction fixture.
-    labels=("Default folder GoreeCloud","Default folder Productivity","At a glance")
+    labels=("Default folder GoreeCloud","At a glance")
     def assert_defaults():
         boxes=[bounds(wait_for(label,"content-desc")) for label in labels]
-        assert boxes[2][3]<=min(boxes[0][1],boxes[1][1]),"Glance must precede both folders"
-        assert boxes[0][0]<boxes[1][0] and abs(boxes[0][1]-boxes[1][1])<=4,"Default folder order or alignment incorrect"
+        assert boxes[1][3]<=boxes[0][1],"Glance must precede default folder"
+        assert not any(n.get("content-desc")=="Default folder Productivity" for n in tree()),"Productivity should not be implicit"
     def mode(label):
         swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
         wait_for("Launcher Settings");settings_item("Home app selection");tap(label);tap("Save")
@@ -661,19 +673,22 @@ def exercise_default_home_items():
     tap(labels[0],"content-desc")
     wait_for("GoreeCloud")
     wait_for("AAA Launcher QA","content-desc")
-    wait_for("Open first app","content-desc")
+    actions=bounds(wait_for("Folder actions","content-desc"))
+    first=bounds(wait_for("AAA Launcher QA","content-desc"))
+    assert actions[3]<=first[1],"Folder actions must be above app grid"
+    tap("Folder actions","content-desc");wait_for("Open first app")
+    touch("keyevent","KEYCODE_BACK")
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
     tap("Clear folder search","content-desc")
     wait_for("AAA Launcher QA","content-desc")
     tap("Close")
-    tap(labels[1],"content-desc");wait_for("Productivity");tap("Close")
     for ranking in ("Most used","Recently used"):
         mode(ranking);assert_defaults()
         nodes=tree()
         boundary=bounds(wait_for("Page 1 of 2","content-desc"))[1]
-        bottom=max(bounds(wait_for(label,"content-desc"))[3] for label in labels[:2])
+        bottom=bounds(wait_for(labels[0],"content-desc"))[3]
         candidates=[bounds(n) for n in nodes if n.get("long-clickable")=="true" and n.get("content-desc")
                     and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
@@ -709,7 +724,7 @@ def exercise_default_home_items():
     assert not any(n.get("content-desc") in labels for n in tree()),"Removed defaults reappeared after restart"
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     prefs={n.get("name"):n.get("value") for n in root}
-    for key in ("home_default_goreecloud","home_default_productivity","home_default_glance"):
+    for key in ("home_default_goreecloud","home_default_glance"):
         assert prefs.get(key)=="false","Default removal was not persisted"
     print("PASS default folders, glance, ranked ordering and persistent independent removal",flush=True)
 
@@ -1013,6 +1028,33 @@ def exercise_centered_defaults():
     assert before.get("page_count")=="3" and before.get("primary_home_page")=="1" and before.get("default_home_page")=="1",before.keys()
     assert not before.get("home") and not before.get("home_page_2"),"Fresh neighboring pages are not empty"
     capture_visual("home-center")
+    wait_for("At a glance","content-desc")
+    assert any("Set up" in ((n.get("text") or "")+" "+(n.get("content-desc") or "")+" "+(n.get("state-description") or "")) for n in tree()),"Default weather display missing"
+    assert not any(k.startswith("glance_weather_") for k in snapshot()),"Fresh Home has unexpected weather configuration"
+    if args.focused is None or args.focused=="interactions":
+        tap("At a glance","content-desc")
+        tap("Weather settings")
+        wait_for("Glance weather")
+        # Compose exposes these controls as generic accessibility views on this device.
+        # Check actual model-driven state labels and exercise both physical toggle transitions.
+        save=wait_for("Save weather settings: Configuration required","content-desc")
+        toggle=wait_for("Show weather: On","content-desc")
+        touch("tap",*center(toggle))
+        wait_for("Show weather: Off","content-desc")
+        wait_for("Save weather settings: Ready","content-desc")
+        touch("tap",*center(wait_for("Show weather: Off","content-desc")))
+        wait_for("Show weather: On","content-desc")
+        save=wait_for("Save weather settings: Configuration required","content-desc")
+        # Verify denial through behavior, not generic android.view.View attributes.
+        touch("tap",*center(save))
+        wait_for("Glance weather")
+        wait_for("Save weather settings: Configuration required","content-desc")
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Invalid Save persisted weather configuration"
+        capture_visual("glance-weather")
+        tap("Cancel")
+        wait_for("Page 2 of 3","content-desc")
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Cancelled weather setup persisted configuration"
+        print("PASS default weather display, explicit consent gate and cancellation",flush=True)
     for direction,sequence in (("left",(3,1,2)),("right",(1,3,2))):
         for index in sequence:
             swipe_workspace(direction)
@@ -1077,6 +1119,9 @@ wait_for("Set as default launcher")
 tap("Finish setup without changing default")
 exercise_centered_defaults()
 print("PASS first-launch review and optional default action",flush=True)
+# Capture Search Only on the same synthetic device and verify actual gestures
+# before returning to the untouched Standard workspace.
+exercise_launcher_layout_modes()
 # The fresh setup must persist the new light recommendation.
 def theme_pref():
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
@@ -1954,7 +1999,8 @@ assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
 capture_visual("folder")
-tap("Remove","content-desc")
+tap("Folder actions","content-desc")
+tap("Remove")
 wait_for("Remove folder?")
 tap("Remove")
 wait_for("Page 2 of 2","content-desc")

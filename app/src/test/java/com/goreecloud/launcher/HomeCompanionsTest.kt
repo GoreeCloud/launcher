@@ -13,9 +13,10 @@ class HomeCompanionsTest {
         HomeCompanions.Entry(other,"Productivity"),HomeCompanions.Entry(lookalike,"Games"),
         HomeCompanions.Entry(game,"Games"),HomeCompanions.Entry("profile:12:$gc","Productivity"))
     @Test fun defaultItemsAndIndependentDismissal(){
-        assertEquals(HomeCompanions.folderKeys,HomeCompanions.folders(emptyMap<String,Any>()))
+        assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(emptyMap<String,Any>()))
+        assertFalse(HomeCompanions.enabled(emptyMap<String,Any>(),HomeCompanions.PRODUCTIVITY))
         assertTrue(HomeCompanions.enabled(emptyMap<String,Any>(),HomeCompanions.GLANCE))
-        val state=mapOf(HomeCompanions.GC to false,HomeCompanions.GLANCE to false)
+        val state=mapOf(HomeCompanions.GC to false,HomeCompanions.GLANCE to false,HomeCompanions.PRODUCTIVITY to true)
         assertEquals(listOf(HomeCompanions.PRODUCTIVITY),HomeCompanions.folders(state))
         assertFalse(HomeCompanions.enabled(state,HomeCompanions.GLANCE))
         assertFalse(HomeCompanions.enabled(state,"unknown"))

@@ -22,7 +22,7 @@ internal object HomeCompanions {
         "com.microsoft.outlook","com.android.calendar","com.android.email",
         "org.tasks","com.simplemobiletools.notes.pro","com.philkes.notallyx"
     )
-    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&prefs[key]!=false
+    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&((prefs[key] as? Boolean)?: (key!=PRODUCTIVITY))
     fun folders(prefs:Map<String,*>)=folderKeys.filter{enabled(prefs,it)}
     fun members(entries:List<Entry>,hidden:Set<String>,folder:String):List<String>{
         if(folder !in folderKeys)return emptyList()
@@ -36,6 +36,6 @@ internal object HomeCompanions {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(.8f,3f)
         return (if(glance)glanceHeight(scale) else 0)+(if(folders)folderHeight(scale) else 0)
     }
-    fun glanceHeight(scale:Float)=maxOf(64,kotlin.math.ceil(52*scale).toInt()+12)
+    fun glanceHeight(scale:Float)=maxOf(76,kotlin.math.ceil(52*scale).toInt()+24)
     fun folderHeight(scale:Float)=maxOf(88,48+kotlin.math.ceil(32*scale).toInt()+8)
 }
