@@ -17,4 +17,13 @@ class SettingsSearchTest{
         assertFalse(SettingsSearch.matches("dark mode","Appearance","Icon shape","Original"))
         assertFalse(SettingsSearch.matches("notification dots","Home screen","Dock appearance","Solid"))
     }
+    @Test fun categoryCatalogGroupsAndFiltersWithoutDroppingKnownGroups(){
+        val titles=SettingsCatalog.categories.map{it.title}
+        assertEquals(titles.size,titles.distinct().size)
+        val sections=SettingsCatalog.sections(titles.toSet())
+        assertEquals(listOf("Screens","Look & behavior","General"),sections.keys.toList())
+        assertEquals(titles.size,sections.values.flatten().size)
+        assertEquals(listOf("Folders"),SettingsCatalog.sections(setOf("Folders","Unknown")).values.flatten().map{it.title})
+        assertTrue(SettingsCatalog.sections(emptySet()).isEmpty())
+    }
 }

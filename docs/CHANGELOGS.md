@@ -1,5 +1,10 @@
 # Changelogs
 
+## Unreleased — 0.20.17 (64) — founder settings and folder references
+
+- Native category landing page with searchable global settings, accessible grouped tonal rows, circular theme-colored glyphs, individual category navigation, explicit close and an all-settings route. Preserve existing actions and privacy controls. Group Universal Search settings in rounded theme surfaces.
+- Distinguish compact anchored folders from expanded centered folders; larger expanded heading/grid, theme-aware surface, fixed accessible header actions and expanded pagination below the grid. Keep saved preferences, membership, filtering, launch gates and editing restrictions. Reference-inspired native layout only; no generated images, third-party artwork or promotional content. Actual visual and physical-device acceptance remain pending.
+
 ## Unreleased — 0.20.16 (63) — physical-device feedback
 
 - Restore wallpaper-backed Search Only Home, bottom search, full-viewport swipe-down Universal Search and long-press editor access without on-screen buttons. Preserve Standard workspace and approved editor preview geometry.

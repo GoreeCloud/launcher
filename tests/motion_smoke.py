@@ -33,7 +33,7 @@ def run(*parts):
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
                "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
-               "search-only","glance-weather")
+               "search-only","glance-weather","folder-compact","folder-expanded","settings-category")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -157,6 +157,10 @@ def settings_item(label,click=True,key="text"):
     w,h=map(int,size)
     for _ in range(20):
         nodes=tree()
+        all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
+        if all_settings is not None and label!="All settings":
+            touch("tap",*center(all_settings))
+            continue
         n=next((n for n in nodes if n.get(key)==label),None)
         if n is not None:
             if click: touch("tap",*center(n))
@@ -676,6 +680,7 @@ def exercise_default_home_items():
     actions=bounds(wait_for("Folder actions","content-desc"))
     first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert actions[3]<=first[1],"Folder actions must be above app grid"
+    capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")
     tap("Find apps in folder")
@@ -701,7 +706,11 @@ def exercise_default_home_items():
     wait_for("Window · Expanded");tap("Close")
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
-    tap(labels[0],"content-desc");wait_for("AAA Launcher QA","content-desc");wait_for("Next");tap("Close")
+    tap(labels[0],"content-desc");first=bounds(wait_for("AAA Launcher QA","content-desc"))
+    next_button=bounds(wait_for("Next"))
+    assert next_button[1]>=first[3],"Expanded folder pagination must be below the app grid"
+    capture_visual("folder-expanded")
+    tap("Close")
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
@@ -1464,6 +1473,14 @@ def back_to_home():
 
 open_settings()
 capture_visual("launcher-settings-light")
+# Verify the category route, its return affordance and global search.
+tap("Folders");wait_for("Folder appearance");wait_for("Folder window")
+capture_visual("settings-category")
+tap("Back to settings categories","content-desc");wait_for("Home screen")
+tap("Search settings")
+touch("text","dark%smode");wait_for("Launcher theme")
+tap("Clear settings search","content-desc");wait_for("All settings")
+# Choose the actual all-settings route, retaining the existing detailed assertions.
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
 settings_item("Launcher theme")

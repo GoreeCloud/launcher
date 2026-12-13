@@ -3,6 +3,8 @@ package com.goreecloud.launcher
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
@@ -96,7 +98,7 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
     Surface(Modifier.fillMaxSize(),color=scheme.background,contentColor=scheme.onBackground){
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             Box(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){
-                SettingsHeader(title){TextButton(onClick=onBack){Text("Back")}}
+                SettingsHeader(title,back={TextButton(onClick=onBack){Text("Back")}})
             }
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter){
                 Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
@@ -108,8 +110,8 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
 private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
     Column(Modifier.fillMaxWidth()){
         SettingsSectionHeading(title)
-        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
-        HorizontalDivider(Modifier.padding(horizontal=14.dp,vertical=6.dp),color=MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)

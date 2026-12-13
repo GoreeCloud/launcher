@@ -193,9 +193,15 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("Dock workspace",home)
         self.assertIn('val down=if(layoutMode==LauncherLayoutMode.SEARCH)"search"',activity)
         folder=activity[activity.index("private fun FolderContents("):activity.index("private fun FolderEditor(")]
-        self.assertLess(folder.index('GlyphButton("Folder actions"'),folder.index("LazyVerticalGrid("))
+        self.assertLess(folder.index('contentDescription="Folder actions"'),folder.index("LazyVerticalGrid("))
+        self.assertIn('val target=if(expanded)null else anchor',folder)
+        self.assertIn('LauncherPresentation.menuPosition(',folder)
+        self.assertIn('if(!expanded)controls()',folder)
+        self.assertLess(folder.index("HorizontalPager("),folder.index("if(expanded)controls()"))
+        self.assertIn('decorFitsSystemWindows=false',folder)
+        self.assertIn('paneTitle=if(expanded)"Expanded folder" else "Compact folder"',folder)
         self.assertNotIn("FlowRow(",folder)
-        self.assertLess(folder.index('Text("Next")'),folder.index("HorizontalPager("))
+        self.assertLess(folder.index('Text("Next",color=ink'),folder.index("HorizontalPager("))
         self.assertIn("height(gridHeight)",folder)
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
@@ -364,31 +370,38 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('contentDescription="Drawer search query"',activity)
         self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
         self.assertIn('GlyphButton("Close drawer search","close")',activity)
-    def test_continuous_settings_sections_preserve_accessibility(self):
+    def test_categorized_settings_sections_preserve_accessibility(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         settings=(base/"LauncherSettings.kt").read_text()
         search=(base/"UniversalSearchSettingsPage.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("items(group.entries.size)",settings)
         self.assertIn("SettingsSectionHeading(group.title)",settings)
         self.assertIn("semantics{heading()}",settings)
-        self.assertIn("clickable(role=Role.Button)",settings)
+        self.assertIn("clickable(role=Role.Button,onClick=onClick)",settings)
         self.assertIn("if(visible.isNotEmpty())listState.scrollToItem(0)",settings)
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertNotIn("SettingsRowShape",settings)
-        self.assertNotIn("Surface(",settings)
-        self.assertIn("HorizontalDivider",settings)
+        self.assertIn("SettingsCatalog.sections(groups.map{it.title}.toSet())",settings)
+        self.assertIn("SettingsCatalog.ALL",settings)
+        self.assertIn("BackHandler(enabled=!landing)",settings)
+        self.assertIn('category=entry.title',settings)
+        self.assertIn("query.isNotBlank()||category==null||category==SettingsCatalog.ALL||it.title==category",settings)
+        self.assertIn("clip(shape).background(scheme.surfaceContainerHigh)",settings)
+        self.assertIn("categoryGlyph(entry.glyph,colors.second)",settings)
         self.assertIn("LauncherSearchField(query",settings)
         self.assertIn("SettingsHeader(",settings)
-        self.assertIn("SettingsHeader(title)",search)
+        self.assertIn("SettingsHeader(title,back=",search)
         self.assertIn('SearchSettingsGroup("Connected search")',search)
-        self.assertIn("query.isNotBlank()||category==null||it.title==category",settings)
-        group=search[search.index("private fun SearchSettingsGroup"):search.index("internal fun SearchAiCredentialsPage")]
-        toggle=search[search.index("private fun SearchSettingToggle"):]
-        self.assertNotIn("Surface(",group)
-        self.assertNotIn("Surface(",toggle)
-        self.assertIn("HorizontalDivider",group)
+        self.assertIn("clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)",search)
+        # Every existing settings category is exposed once by the landing catalog.
+        import re
+        expected=re.findall(r'SettingGroup\("([^"]+)"',activity)
+        actual=re.findall(r'Category\("([^"]+)"',settings)
+        self.assertCountEqual(expected,actual)
+        self.assertEqual(len(actual),len(set(actual)))
+        self.assertNotIn("Mango PRO",settings)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():
