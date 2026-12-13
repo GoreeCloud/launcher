@@ -1035,15 +1035,20 @@ def exercise_centered_defaults():
         tap("At a glance","content-desc")
         tap("Weather settings")
         wait_for("Glance weather")
-        # Read the explicitly named control, not its child Text node.
-        save=wait_for("Save weather settings","content-desc")
-        toggle=wait_for("Show weather","content-desc")
-        print("Weather control diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("enabled"),n.get("checked"),n.get("clickable"),n.get("bounds")) for n in (save,toggle)],flush=True)
-        assert toggle.get("checked")=="true","Weather not enabled by default"
-        assert save.get("enabled")=="false","Weather Save control is not disabled without configuration"
-        # Independent behavioral denial check: tap the actual button bounds.
+        # Compose exposes these controls as generic accessibility views on this device.
+        # Check actual model-driven state labels and exercise both physical toggle transitions.
+        save=wait_for("Save weather settings: Configuration required","content-desc")
+        toggle=wait_for("Show weather: On","content-desc")
+        touch("tap",*center(toggle))
+        wait_for("Show weather: Off","content-desc")
+        wait_for("Save weather settings: Ready","content-desc")
+        touch("tap",*center(wait_for("Show weather: Off","content-desc")))
+        wait_for("Show weather: On","content-desc")
+        save=wait_for("Save weather settings: Configuration required","content-desc")
+        # Verify denial through behavior, not generic android.view.View attributes.
         touch("tap",*center(save))
         wait_for("Glance weather")
+        wait_for("Save weather settings: Configuration required","content-desc")
         assert not any(k.startswith("glance_weather_") for k in snapshot()),"Invalid Save persisted weather configuration"
         capture_visual("glance-weather")
         tap("Cancel")

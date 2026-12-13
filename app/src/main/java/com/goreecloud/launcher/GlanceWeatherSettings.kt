@@ -25,7 +25,7 @@ internal fun GlanceWeatherSettings(prefs:Map<String,*>,close:()->Unit,save:(Glan
     AlertDialog(onDismissRequest=close,title={Text("Glance weather")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text("Show weather",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it},modifier=Modifier.semantics{contentDescription="Show weather"})
+                Text("Show weather",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it},modifier=Modifier.semantics{contentDescription=if(enabled)"Show weather: On" else "Show weather: Off"})
             }
             Text("Weather is shown by default. To fetch live conditions, enter your own HTTPS Open-Meteo-compatible service and approximate city coordinates. No device location permission is used.")
             OutlinedTextField(origin,{origin=it.take(253)},label={Text("Weather HTTPS origin")},singleLine=true,enabled=enabled)
@@ -35,5 +35,5 @@ internal fun GlanceWeatherSettings(prefs:Map<String,*>,close:()->Unit,save:(Glan
             Text("Saving an enabled configuration allows foreground requests to this service with coordinates rounded to 0.1°. Weather data by Open-Meteo (open-meteo.com). No fallback provider or location history.",style=MaterialTheme.typography.bodySmall)
             TextButton(onClick={save(null,false)}){Text("Disable and forget weather")}
         }
-    },confirmButton={TextButton(enabled=!enabled||config!=null,modifier=Modifier.semantics{contentDescription="Save weather settings"},onClick={if(!enabled||config!=null)save(if(enabled)config else null,enabled)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    },confirmButton={TextButton(enabled=!enabled||config!=null,modifier=Modifier.semantics{contentDescription=if(!enabled||config!=null)"Save weather settings: Ready" else "Save weather settings: Configuration required"},onClick={if(!enabled||config!=null)save(if(enabled)config else null,enabled)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
