@@ -618,12 +618,20 @@ def exercise_launcher_layout_modes():
     wait_for("Search Only Home","content-desc")
     nodes=tree()
     assert not any(n.get("content-desc") in ("Home workspace","Dock workspace","Default folder GoreeCloud","Default folder Productivity","At a glance","AAA Launcher QA") for n in nodes)
+    assert not any(n.get("content-desc") in ("Home Editor","Launcher Settings") for n in nodes),"Search Only Home exposes toolbar buttons"
+    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
+    sl,st,sr,sb=bounds(wait_for("Search your device"))
+    assert st>=t+(b-t)*.80 and sb>=b-(b-t)*.06,"Search bar is not at the bottom"
+    touch("swipe",(l+r)//2,t+40,(l+r)//2,t+(b-t)//2,350)
+    wait_for("Universal Search query","content-desc");tap("Close Universal Search","content-desc")
     tap("Search your device");wait_for("Universal Search query","content-desc")
     assert not any("AAA Launcher QA" in (n.get("content-desc") or "") for n in tree()),"Idle search exposed app suggestions"
     touch("text","AAA%sLauncher%sQA")
     wait_for("AAA Launcher QA, Standard profile","content-desc")
     tap("Close Universal Search","content-desc")
-    tap("Home Editor","content-desc")
+    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
+    x=(l+r)//2;y=t+(b-t)//3
+    touch("swipe",x,y,x,y,850);wait_for("Home Editor")
     tap("Launcher layout mode · Search Only Mode");choose("Apps Only Mode")
     wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
     assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
@@ -647,11 +655,11 @@ def exercise_launcher_layout_modes():
 
 def exercise_default_home_items():
     # Test the actual default Home before the independent legacy interaction fixture.
-    labels=("Default folder GoreeCloud","Default folder Productivity","At a glance")
+    labels=("Default folder GoreeCloud","At a glance")
     def assert_defaults():
         boxes=[bounds(wait_for(label,"content-desc")) for label in labels]
-        assert boxes[2][3]<=min(boxes[0][1],boxes[1][1]),"Glance must precede both folders"
-        assert boxes[0][0]<boxes[1][0] and abs(boxes[0][1]-boxes[1][1])<=4,"Default folder order or alignment incorrect"
+        assert boxes[1][3]<=boxes[0][1],"Glance must precede default folder"
+        assert not any(n.get("content-desc")=="Default folder Productivity" for n in tree()),"Productivity should not be implicit"
     def mode(label):
         swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
         wait_for("Launcher Settings");settings_item("Home app selection");tap(label);tap("Save")
@@ -661,19 +669,22 @@ def exercise_default_home_items():
     tap(labels[0],"content-desc")
     wait_for("GoreeCloud")
     wait_for("AAA Launcher QA","content-desc")
-    wait_for("Open first app","content-desc")
+    actions=bounds(wait_for("Folder actions","content-desc"))
+    first=bounds(wait_for("AAA Launcher QA","content-desc"))
+    assert actions[3]<=first[1],"Folder actions must be above app grid"
+    tap("Folder actions","content-desc");wait_for("Open first app")
+    touch("keyevent","KEYCODE_BACK")
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
     tap("Clear folder search","content-desc")
     wait_for("AAA Launcher QA","content-desc")
     tap("Close")
-    tap(labels[1],"content-desc");wait_for("Productivity");tap("Close")
     for ranking in ("Most used","Recently used"):
         mode(ranking);assert_defaults()
         nodes=tree()
         boundary=bounds(wait_for("Page 1 of 2","content-desc"))[1]
-        bottom=max(bounds(wait_for(label,"content-desc"))[3] for label in labels[:2])
+        bottom=bounds(wait_for(labels[0],"content-desc"))[3]
         candidates=[bounds(n) for n in nodes if n.get("long-clickable")=="true" and n.get("content-desc")
                     and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
@@ -709,7 +720,7 @@ def exercise_default_home_items():
     assert not any(n.get("content-desc") in labels for n in tree()),"Removed defaults reappeared after restart"
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     prefs={n.get("name"):n.get("value") for n in root}
-    for key in ("home_default_goreecloud","home_default_productivity","home_default_glance"):
+    for key in ("home_default_goreecloud","home_default_glance"):
         assert prefs.get(key)=="false","Default removal was not persisted"
     print("PASS default folders, glance, ranked ordering and persistent independent removal",flush=True)
 

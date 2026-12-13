@@ -13,6 +13,9 @@ internal object UsageRank {
             else->order
         }
     }
+    /** Select from current eligible identities before taking capacity; removed or pinned apps never consume a slot. */
+    fun recommendations(eligible:List<String>,excluded:Set<String>,records:Map<String,Record>,mode:String,capacity:Int):List<String> =
+        rank(eligible.filterNot{it in excluded},records,mode).take(capacity.coerceAtLeast(0))
     fun next(records:Map<String,Record>,key:String,now:Long):Map<String,Record>{
         val copy=records.toMutableMap()
         val old=copy[key]
