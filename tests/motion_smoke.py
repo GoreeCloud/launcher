@@ -1035,9 +1035,16 @@ def exercise_centered_defaults():
         tap("At a glance","content-desc")
         tap("Weather settings")
         wait_for("Glance weather")
-        save=wait_for("Save")
-        assert save.get("enabled")=="false","Weather can be enabled without configured origin and coordinates"
-        assert any(n.get("class")=="android.widget.Switch" and n.get("checked")=="true" for n in tree()),"Weather not enabled by default"
+        # Read the explicitly named control, not its child Text node.
+        save=wait_for("Save weather settings","content-desc")
+        toggle=wait_for("Show weather","content-desc")
+        print("Weather control diagnostic:",[(n.get("class"),n.get("content-desc"),n.get("enabled"),n.get("checked"),n.get("clickable"),n.get("bounds")) for n in (save,toggle)],flush=True)
+        assert toggle.get("checked")=="true","Weather not enabled by default"
+        assert save.get("enabled")=="false","Weather Save control is not disabled without configuration"
+        # Independent behavioral denial check: tap the actual button bounds.
+        touch("tap",*center(save))
+        wait_for("Glance weather")
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Invalid Save persisted weather configuration"
         capture_visual("glance-weather")
         tap("Cancel")
         wait_for("Page 2 of 3","content-desc")

@@ -7,6 +7,9 @@ class GlanceWeatherTest {
     @Test fun defaultShownWithoutNetworkConfiguration(){
         assertTrue(GlanceWeather.enabled(emptyMap<String,Any>()))
         assertNull(GlanceWeather.from(emptyMap<String,Any>()))
+        assertNull(GlanceWeather.configuration("","","",false))
+        assertNull(GlanceWeather.configuration("https://example.invalid","","",false))
+        assertNull(GlanceWeather.configuration("https://example.invalid","10","",false))
         assertNull(GlanceWeather.from(mapOf(GlanceWeather.ENABLED to false,GlanceWeather.ORIGIN to "https://example.invalid",GlanceWeather.LATITUDE to "10",GlanceWeather.LONGITUDE to "20")))
         val saved=mapOf(GlanceWeather.ORIGIN to "https://example.invalid",GlanceWeather.LATITUDE to "10",GlanceWeather.LONGITUDE to "20")
         assertNull(GlanceWeather.from(saved))
