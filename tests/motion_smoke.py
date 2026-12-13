@@ -32,7 +32,8 @@ def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
-               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder")
+               "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
+               "search-only","glance-weather")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -622,11 +623,14 @@ def exercise_launcher_layout_modes():
     l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
     sl,st,sr,sb=bounds(wait_for("Search your device"))
     assert st>=t+(b-t)*.80 and sb>=b-(b-t)*.06,"Search bar is not at the bottom"
+    capture_visual("search-only")
     touch("swipe",(l+r)//2,t+40,(l+r)//2,t+(b-t)//2,350)
     wait_for("Universal Search query","content-desc");tap("Close Universal Search","content-desc")
     tap("Search your device");wait_for("Universal Search query","content-desc")
     assert not any("AAA Launcher QA" in (n.get("content-desc") or "") for n in tree()),"Idle search exposed app suggestions"
+    wait_search_input(cleared=True)
     touch("text","AAA%sLauncher%sQA")
+    wait_search_input(expected="AAA Launcher QA")
     wait_for("AAA Launcher QA, Standard profile","content-desc")
     tap("Close Universal Search","content-desc")
     l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
@@ -1024,6 +1028,21 @@ def exercise_centered_defaults():
     assert before.get("page_count")=="3" and before.get("primary_home_page")=="1" and before.get("default_home_page")=="1",before.keys()
     assert not before.get("home") and not before.get("home_page_2"),"Fresh neighboring pages are not empty"
     capture_visual("home-center")
+    wait_for("At a glance","content-desc")
+    assert any("Set up" in ((n.get("text") or "")+" "+(n.get("content-desc") or "")+" "+(n.get("state-description") or "")) for n in tree()),"Default weather display missing"
+    assert not any(k.startswith("glance_weather_") for k in snapshot()),"Fresh Home has unexpected weather configuration"
+    if args.focused is None or args.focused=="interactions":
+        tap("At a glance","content-desc")
+        tap("Weather settings")
+        wait_for("Glance weather")
+        save=wait_for("Save")
+        assert save.get("enabled")=="false","Weather can be enabled without configured origin and coordinates"
+        assert any(n.get("class")=="android.widget.Switch" and n.get("checked")=="true" for n in tree()),"Weather not enabled by default"
+        capture_visual("glance-weather")
+        tap("Cancel")
+        wait_for("Page 2 of 3","content-desc")
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Cancelled weather setup persisted configuration"
+        print("PASS default weather display, explicit consent gate and cancellation",flush=True)
     for direction,sequence in (("left",(3,1,2)),("right",(1,3,2))):
         for index in sequence:
             swipe_workspace(direction)
@@ -1088,6 +1107,9 @@ wait_for("Set as default launcher")
 tap("Finish setup without changing default")
 exercise_centered_defaults()
 print("PASS first-launch review and optional default action",flush=True)
+# Capture Search Only on the same synthetic device and verify actual gestures
+# before returning to the untouched Standard workspace.
+exercise_launcher_layout_modes()
 # The fresh setup must persist the new light recommendation.
 def theme_pref():
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
@@ -1965,7 +1987,8 @@ assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[
 tap("Folder Folder","content-desc")
 wait_for("3 apps")
 capture_visual("folder")
-tap("Remove","content-desc")
+tap("Folder actions","content-desc")
+tap("Remove")
 wait_for("Remove folder?")
 tap("Remove")
 wait_for("Page 2 of 2","content-desc")
