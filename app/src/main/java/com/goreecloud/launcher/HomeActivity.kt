@@ -1300,9 +1300,7 @@ class HomeActivity : ComponentActivity() {
                                 val now=android.os.SystemClock.elapsedRealtime()
                                 val ticket=weatherSession.begin(config,now)
                                 if(ticket!=null){
-                                    val result=withContext(Dispatchers.IO){
-                                        try{GlanceWeather.fetch(config)}catch(e:CancellationException){throw e}catch(e:Exception){null}
-                                    }
+                                    val result=GlanceWeather.fetch(config)
                                     weatherSession.finish(ticket,result)
                                 }
                                 value=weatherSession.reading(config,android.os.SystemClock.elapsedRealtime())

@@ -2,6 +2,19 @@ package com.goreecloud.launcher
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.net.URL
+import java.security.cert.Certificate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class GlanceWeatherTest {
     @Test fun defaultShownWithoutNetworkConfiguration(){
@@ -48,5 +61,62 @@ class GlanceWeatherTest {
         val reading=GlanceWeather.parse(fixture,100100)!!
         assertEquals("Partly cloudy",reading.description());assertEquals("69°F",reading.temperature(true))
         for(raw in listOf(fixture.replace("20.5","\"20.5\""),fixture.replace("20.5","200"),fixture.replace("\"weather_code\":2","\"weather_code\":100"),fixture.replace("\"is_day\":1","\"is_day\":2"),fixture.replace("100000","1"),fixture.replace("°C","°F"),"{}","not json"))assertNull(GlanceWeather.parse(raw,100100))
+    }
+    private class FixtureConnection(private val waitForAbort:Boolean):HttpsURLConnection(URL("https://example.invalid")){
+        val entered=CountDownLatch(1)
+        val disconnected=CountDownLatch(1)
+        val reads=AtomicInteger()
+        override fun connect()=Unit
+        override fun disconnect(){disconnected.countDown()}
+        override fun usingProxy()=false
+        override fun getCipherSuite()="fixture"
+        override fun getLocalCertificates():Array<Certificate>?=null
+        override fun getServerCertificates():Array<Certificate> = emptyArray()
+        override fun getResponseCode():Int{
+            entered.countDown()
+            if(waitForAbort){
+                check(disconnected.await(5,TimeUnit.SECONDS))
+                return 200
+            }
+            return 200
+        }
+        override fun getInputStream():ByteArrayInputStream{
+            reads.incrementAndGet()
+            val now=System.currentTimeMillis()/1000
+            return ByteArrayInputStream(("{\"current_units\":{\"temperature_2m\":\"°C\"},"+
+                "\"current\":{\"temperature_2m\":20.0,\"weather_code\":0,\"is_day\":1,\"time\":$now}}").toByteArray(Charsets.UTF_8))
+        }
+    }
+    @Test fun transportAcceptsSyntheticResponseAndDisconnects()=runBlocking{
+        val config=GlanceWeather.configuration("https://example.invalid","1","2",false)!!
+        val connection=FixtureConnection(false)
+        val result=GlanceWeather.Transport().fetch(config){connection}
+        assertNotNull(result)
+        assertEquals("20°C",result!!.temperature(false))
+        assertFalse(connection.instanceFollowRedirects)
+        assertEquals(5000,connection.connectTimeout)
+        assertEquals(5000,connection.readTimeout)
+        assertEquals(1,connection.reads.get())
+        assertEquals(0L,connection.disconnected.count)
+    }
+    @Test fun cancellationDisconnectsAndConcurrentRequestIsNotQueued()=runBlocking{
+        val config=GlanceWeather.configuration("https://example.invalid","1","2",false)!!
+        val connection=FixtureConnection(true)
+        val transport=GlanceWeather.Transport()
+        val returned=AtomicInteger()
+        val opens=AtomicInteger()
+        val job=launch{
+            transport.fetch(config){opens.incrementAndGet();connection}
+            returned.incrementAndGet()
+        }
+        try{
+            assertTrue(withContext(Dispatchers.IO){connection.entered.await(5,TimeUnit.SECONDS)})
+            assertNull(withTimeout(1000L){transport.fetch(config){opens.incrementAndGet();FixtureConnection(false)}})
+            assertEquals(1,opens.get())
+            withTimeout(2000L){job.cancelAndJoin()}
+            assertTrue(withContext(Dispatchers.IO){connection.disconnected.await(2,TimeUnit.SECONDS)})
+            assertEquals(0,returned.get())
+            assertEquals(0,connection.reads.get())
+        }finally{job.cancelAndJoin()}
     }
 }

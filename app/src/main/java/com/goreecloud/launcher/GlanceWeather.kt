@@ -4,6 +4,15 @@ import java.net.Proxy
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONObject
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -83,29 +92,82 @@ internal object GlanceWeather {
         require(observed==observed.toLong().toDouble()&&observed in (nowSeconds-10800).toDouble()..(nowSeconds+3600).toDouble())
         Reading(temp,code.toInt(),day==1.0,observed.toLong())
     }.getOrNull()
-    /** Called only in a resumed, visible Home scope with explicit saved configuration. */
-    fun fetch(config:Config):Reading?{
-        val connection=URI(url(config)).toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
-        try{
-            connection.requestMethod="GET";connection.instanceFollowRedirects=false
-            connection.connectTimeout=5000;connection.readTimeout=5000;connection.useCaches=false
-            connection.setRequestProperty("Accept","application/json")
-            connection.setRequestProperty("Accept-Encoding","identity")
-            if(connection.responseCode!=200)return null
-            if(connection.contentLengthLong>MAX_BYTES)return null
-            val deadline=System.nanoTime()+15_000_000_000L
-            val raw=connection.inputStream.use{input->
-                val output=ByteArrayOutputStream();val buffer=ByteArray(4096)
-                while(true){
-                    if(System.nanoTime()>deadline)return null
-                    val n=input.read(buffer)
-                    if(n<0)break
-                    if(output.size()+n>MAX_BYTES)return null
-                    output.write(buffer,0,n)
+    /**
+     * One active request, no queued requests. Cancellation releases the caller promptly
+     * and asks a separate bounded worker to disconnect the transport off the UI thread.
+     * Platform DNS/TLS/stream interruption is best effort; data already sent cannot be recalled.
+     */
+    internal class Transport {
+        private fun worker(name:String)=ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,SynchronousQueue<Runnable>(),
+            { task->Thread(task,name).apply{isDaemon=true} })
+        private val requests=worker("launcher-weather")
+        private val aborts=worker("launcher-weather-abort")
+
+        suspend fun fetch(config:Config,open:(String)->HttpsURLConnection):Reading?=withTimeoutOrNull(20_000L){
+            suspendCancellableCoroutine<Reading?>{continuation->
+                val active=AtomicReference<HttpsURLConnection?>()
+                continuation.invokeOnCancellation{
+                    active.get()?.let{connection->
+                        try{aborts.execute{runCatching{connection.disconnect()}}}
+                        catch(_:RejectedExecutionException){/* bounded worker; request finally still disconnects */}
+                    }
                 }
-                output.toString("UTF-8")
+                try{
+                    requests.execute{
+                        val checkActive={
+                            if(!continuation.isActive)throw CancellationException("Weather request canceled")
+                        }
+                        val result=try{
+                            checkActive()
+                            val connection=open(url(config))
+                            active.set(connection)
+                            try{
+                                checkActive()
+                                read(connection,checkActive)
+                            }finally{
+                                try{connection.disconnect()}finally{active.set(null)}
+                            }
+                        }catch(_:Exception){null}
+                        if(continuation.isActive)continuation.resume(result)
+                    }
+                }catch(_:RejectedExecutionException){
+                    if(continuation.isActive)continuation.resume(null)
+                }
             }
-            return parse(raw,System.currentTimeMillis()/1000)
-        }finally{connection.disconnect()}
+        }
+    }
+
+    private val transport=Transport()
+
+    /** Called only in a resumed, visible Home scope with explicit saved configuration. */
+    suspend fun fetch(config:Config):Reading?=transport.fetch(config){
+        URI(it).toURL().openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+    }
+
+    private fun read(connection:HttpsURLConnection,checkActive:()->Unit):Reading?{
+        connection.requestMethod="GET";connection.instanceFollowRedirects=false
+        connection.connectTimeout=5000;connection.readTimeout=5000;connection.useCaches=false
+        connection.setRequestProperty("Accept","application/json")
+        connection.setRequestProperty("Accept-Encoding","identity")
+        checkActive()
+        if(connection.responseCode!=200)return null
+        checkActive()
+        if(connection.contentLengthLong>MAX_BYTES)return null
+        val deadline=System.nanoTime()+15_000_000_000L
+        val raw=connection.inputStream.use{input->
+            val output=ByteArrayOutputStream();val buffer=ByteArray(4096)
+            while(true){
+                checkActive()
+                if(System.nanoTime()>deadline)return null
+                val n=input.read(buffer)
+                checkActive()
+                if(n<0)break
+                if(output.size()+n>MAX_BYTES)return null
+                output.write(buffer,0,n)
+            }
+            output.toString("UTF-8")
+        }
+        checkActive()
+        return parse(raw,System.currentTimeMillis()/1000)
     }
 }

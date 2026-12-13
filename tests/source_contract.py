@@ -204,6 +204,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("instanceFollowRedirects=false",weather)
         self.assertIn("output.size()+n>MAX_BYTES",weather)
         self.assertIn("Lifecycle.State.RESUMED",activity)
+        self.assertIn("continuation.invokeOnCancellation",weather)
+        self.assertIn("SynchronousQueue<Runnable>()",weather)
+        self.assertIn("withTimeoutOrNull(20_000L)",weather)
+        self.assertIn("aborts.execute{runCatching{connection.disconnect()}}",weather)
 
     def test_home_editor_does_not_show_legacy_bottom_panel(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()

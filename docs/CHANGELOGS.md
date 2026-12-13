@@ -6,6 +6,8 @@
 - Restore transparent/translucent wallpaper status protection instead of solid dark inset; retain navigation contrast. Remove Productivity as an implicit default while preserving explicit user preferences. Move folder actions and optional pagination above the app grid, size the viewport to actual rows, and put Apps Only pagination above its icons. Improve date/time Glance presentation.
 - Refresh personal catalog on launcher callbacks and select ranked recommendations after excluding explicit pins, dock and hidden entries. Prefer actual app artwork if activity lacks an icon. Glance weather display defaults on, requests only a manually configured HTTPS Open-Meteo-compatible service with explicit save and rounded coordinates; no automatic location, fallback, new permission or portable location backup. Foreground requests are memory-throttled across visibility transitions; revocation clears cached state. Product-owned missing artwork and live weather service admission remain separate qualification work; no invented weather or icons.
 
+- Bound Glance weather to one active transport worker with no queued requests. On visibility or consent cancellation, request off-UI-thread disconnect, reject stale response delivery and bound caller wait to 20 seconds. Synthetic transport tests cover response parsing, cancellation, disconnect and concurrent-request denial; actual platform interruption and live provider qualification remain pending.
+
 ## Unreleased — 0.20.15 (62) — Home experience redesign
 
 - Wrap Standard home swipes in both directions using bounded virtual pager positions mapped to existing logical pages. Recenter only when settled, preserve saved shortcut/widget identities, dock geometry and indicator styling.
