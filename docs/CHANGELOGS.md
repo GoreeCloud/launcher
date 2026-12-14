@@ -7,6 +7,8 @@
 
 - Founder refinement: omit the redundant membership count from both folder headers, tighten the header/search/grid spacing, and verify visible fixture members, persisted membership, absent count, and search placement in emulator acceptance. No membership, editing, privacy or launch behavior changed. Exact runtime and visual acceptance pending.
 
+- QA correction: the full API 36 motion run 49238425447 completed the reported interaction checkpoints but did not execute the compact/expanded folder scenario, although the artifact gate requires both screenshots. Execute the existing scenario in the full suite, preserve the default Home fixture and retain the focused removal/restart checks. Add a source-contract regression for both entry paths and captures. No runtime or permission changes; exact hosted acceptance and all 14 visual artifacts remain required.
+
 ## Unreleased — 0.20.16 (63) — physical-device feedback
 
 - Restore wallpaper-backed Search Only Home, bottom search, full-viewport swipe-down Universal Search and long-press editor access without on-screen buttons. Preserve Standard workspace and approved editor preview geometry.
