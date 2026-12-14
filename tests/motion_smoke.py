@@ -667,7 +667,7 @@ def exercise_launcher_layout_modes():
     assert stored_layout()==before,"Mode switch rewrote Standard workspace"
     print("PASS mode selectors, search-only idle privacy, apps-only pages, restart and Standard layout restoration",flush=True)
 
-def exercise_default_home_items():
+def exercise_default_home_items(*, remove_defaults=True):
     # Test the actual default Home before the independent legacy interaction fixture.
     labels=("Default folder GoreeCloud","At a glance")
     def assert_defaults():
@@ -730,6 +730,10 @@ def exercise_default_home_items():
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     print("PASS native folder search, preview, expanded window, horizontal pagination and persisted preferences",flush=True)
+    if not remove_defaults:
+        # The full motion suite still needs its original default Home items.
+        assert_defaults()
+        return
     # Explicitly dismiss the defaults, then independently verify persisted removal after restart.
     for label in labels:
         x,y=center(wait_for(label,"content-desc"));touch("swipe",x,y,x,y,850)
@@ -1139,6 +1143,9 @@ print("PASS first-launch review and optional default action",flush=True)
 # Capture Search Only on the same synthetic device and verify actual gestures
 # before returning to the untouched Standard workspace.
 exercise_launcher_layout_modes()
+# The full visual-evidence gate requires both folder modes as well as the
+# independent user-created folder. Keep the default Home fixture intact.
+exercise_default_home_items(remove_defaults=False)
 # The fresh setup must persist the new light recommendation.
 def theme_pref():
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
