@@ -3188,14 +3188,10 @@ class HomeActivity : ComponentActivity() {
                             val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)
                             val tileHeight=maxOf(if(expanded)96 else 76,size+kotlin.math.ceil(36*LocalDensity.current.fontScale).toInt()).dp
                             var actionsOpen by remember(name){mutableStateOf(false)}
-                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(expanded)10.dp else 4.dp)){
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(expanded)6.dp else 2.dp)){
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f)){
-                                        Text(name,color=ink,style=if(expanded)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-                                            fontWeight=if(expanded)FontWeight.Normal else FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                        Text(if(visible.size==1)"1 app" else "${visible.size} apps",
-                                            color=ink,style=MaterialTheme.typography.labelMedium)
-                                    }
+                                    Text(name,color=ink,style=if(expanded)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                                        fontWeight=if(expanded)FontWeight.Normal else FontWeight.SemiBold,modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
                                     if(editable&&!live)IconButton(onClick=edit,modifier=Modifier.semantics{contentDescription="Edit folder apps"}){Glyph("plus",ink)}
                                     if(visible.isNotEmpty()||editable)Box{
                                         IconButton(onClick={actionsOpen=true},modifier=Modifier.semantics{contentDescription="Folder actions"}){Glyph("more",ink)}

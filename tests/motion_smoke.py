@@ -115,6 +115,12 @@ def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     assert x2>x1 and y2>y1
     return x1,y1,x2,y2
+def assert_folder_header(first):
+    actions=bounds(wait_for("Folder actions","content-desc"))
+    search=bounds(wait_for("Find apps in folder"))
+    assert actions[3]<=search[1] and search[3]<=first[1],"Folder search must sit between header actions and app grid"
+    assert not any(re.fullmatch(r"\d+ apps?",n.get("text") or "") for n in tree()),"Folder must not display a membership count"
+
 def center(n):
     x1,y1,x2,y2=bounds(n)
     return ((x1+x2)//2,(y1+y2)//2)
@@ -680,6 +686,7 @@ def exercise_default_home_items():
     actions=bounds(wait_for("Folder actions","content-desc"))
     first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert actions[3]<=first[1],"Folder actions must be above app grid"
+    assert_folder_header(first)
     capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")
@@ -707,6 +714,7 @@ def exercise_default_home_items():
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     tap(labels[0],"content-desc");first=bounds(wait_for("AAA Launcher QA","content-desc"))
+    assert_folder_header(first)
     next_button=bounds(wait_for("Next"))
     assert next_button[1]>=first[3],"Expanded folder pagination must be below the app grid"
     capture_visual("folder-expanded")
@@ -2014,7 +2022,9 @@ hover_drop("ZZZ Folder C QA","Folder Folder")
 assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
-wait_for("3 apps")
+for label in ("AAA Launcher QA","ZZZ Folder B QA","ZZZ Folder C QA"):
+    wait_for(label,"content-desc")
+assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")))
 capture_visual("folder")
 tap("Folder actions","content-desc")
 tap("Remove")
