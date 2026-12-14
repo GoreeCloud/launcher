@@ -8,6 +8,35 @@ from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
 class VisualEvidenceTests(unittest.TestCase):
+    def test_full_motion_runs_both_folder_visual_states(self):
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        def direct_calls(body,name):
+            return [n.value for n in body if isinstance(n,ast.Expr)
+                    and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name)
+                    and n.value.func.id==name]
+        full=direct_calls(source.body,"exercise_default_home_items")
+        self.assertEqual(len(full),1,"Full motion must execute the folder acceptance scenario")
+        self.assertEqual(full[0].args,[])
+        self.assertEqual([(k.arg,ast.literal_eval(k.value)) for k in full[0].keywords],
+                         [("remove_defaults",False)])
+        focused=next(n for n in source.body if isinstance(n,ast.If)
+                     and ast.unparse(n.test)=="args.focused == 'interactions'")
+        self.assertEqual(len(direct_calls(focused.body,"exercise_default_home_items")),1)
+        self.assertEqual(direct_calls(focused.body,"exercise_default_home_items")[0].keywords,[])
+        helper=next(n for n in source.body if isinstance(n,ast.FunctionDef)
+                    and n.name=="exercise_default_home_items")
+        self.assertEqual([a.arg for a in helper.args.kwonlyargs],["remove_defaults"])
+        self.assertTrue(ast.literal_eval(helper.args.kw_defaults[0]))
+        captures=[ast.literal_eval(c.args[0]) for c in direct_calls(helper.body,"capture_visual")]
+        self.assertEqual(captures,["folder-compact","folder-expanded"])
+        guard=next(n for n in helper.body if isinstance(n,ast.If)
+                   and ast.unparse(n.test)=="not remove_defaults")
+        self.assertTrue(any(isinstance(n,ast.Return) for n in guard.body))
+        removal=next(n for n in helper.body if isinstance(n,ast.For)
+                     and any(isinstance(c,ast.Constant) and c.value=="Remove from Home" for c in ast.walk(n)))
+        self.assertLess(guard.lineno,removal.lineno)
+        self.assertLess(max(c.lineno for c in direct_calls(helper.body,"capture_visual")),guard.lineno)
+
     def test_capture_is_optional_allowlisted_and_secure_window_gated(self):
         import struct,tempfile,types
         source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
