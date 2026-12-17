@@ -583,6 +583,40 @@ class ManifestTests(unittest.TestCase):
         for data,invalid in ((source+b" ",lock),(source,lock|{"commit":"main"}),(source,lock|{"repository":"wrong"})):
             with self.assertRaises(ValueError):
                 t.render(data,invalid)
+    def test_gc_ui_native_module_rejects_incomplete_or_modified_import(self):
+        import gc_ui_tokens as t
+        import json
+        import shutil
+        import tempfile
+        from unittest.mock import patch
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            vendor=Path(tmp)/"gc-ui"
+            shutil.copytree(t.VENDOR,vendor,ignore=shutil.ignore_patterns("build",".gradle"))
+            lock_path=vendor/"native-module-lock.json"
+            original=lock_path.read_text()
+            lock=json.loads(original)
+            theme="src/main/java/com/goreecloud/ui/material3/GoreeCloudExpressiveTheme.kt"
+            with patch.object(t,"VENDOR",vendor):
+                t.verify_native_module()
+                for invalid in (lock|{"commit":"0"*40},
+                                lock|{"files":{k:v for k,v in lock["files"].items() if k!=theme}}):
+                    lock_path.write_text(json.dumps(invalid))
+                    with self.assertRaises(ValueError):
+                        t.verify_native_module()
+                lock_path.write_text(original)
+                target=vendor/"gc-ui-compose"/theme
+                data=target.read_bytes()
+                target.write_bytes(data+b"\n")
+                with self.assertRaises(ValueError):
+                    t.verify_native_module()
+                target.write_bytes(data)
+                extra=target.with_name("Unexpected.kt")
+                extra.write_text("// unexpected source")
+                with self.assertRaises(ValueError):
+                    t.verify_native_module()
+                extra.unlink()
+                t.verify_native_module()
     def test_selection_palette_text_contrast(self):
         colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
         def rgb(hex):
