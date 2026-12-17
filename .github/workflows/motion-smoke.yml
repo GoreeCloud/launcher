@@ -3,11 +3,16 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'app/src/main/**'
-      - 'app/build.gradle.kts'
-      - 'tests/motion_smoke.py'
+      - 'app/**'
+      - 'vendor/gc-ui/**'
       - 'qa-fixture/**'
+      - 'build.gradle.kts'
       - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tests/**'
       - '.github/workflows/motion-smoke.yml'
 permissions:
   contents: read

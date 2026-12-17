@@ -7,6 +7,26 @@ from search_focus import focused_search_input
 from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class RuntimeWorkflowCoverageTests(unittest.TestCase):
+    def test_runtime_workflows_cover_consumer_sources_and_build_inputs(self):
+        import re
+        required = {
+            "app/**", "vendor/gc-ui/**", "qa-fixture/**",
+            "build.gradle.kts", "settings.gradle.kts", "gradle.properties",
+            "gradle/**", "gradlew", "gradlew.bat", "tests/**",
+        }
+        for name in ("focused-smoke", "motion-smoke", "upgrade-acceptance"):
+            with self.subTest(workflow=name):
+                path=f".github/workflows/{name}.yml"
+                workflow=(ROOT/path).read_text()
+                trigger=workflow.split("permissions:",1)[0]
+                match=re.search(r"(?m)^  pull_request:\n    paths:\n((?:      - '[^'\n]+'\n)+)",trigger)
+                self.assertIsNotNone(match, "Expected explicit pull-request path rules")
+                actual=re.findall(r"(?m)^      - '([^']+)'$",match.group(1))
+                self.assertEqual(set(actual),required|{path})
+                self.assertEqual(len(actual),len(set(actual)))
+                self.assertIn("  workflow_dispatch:\n",trigger)
+
 class VisualEvidenceTests(unittest.TestCase):
     def test_full_motion_runs_both_folder_visual_states(self):
         source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
