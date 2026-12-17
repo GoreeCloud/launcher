@@ -1497,7 +1497,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
-                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)})
+                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)},categoryGlyph={kind,ink->Glyph(kind,ink)})
                     }else if(overview) {
                         val editorLoops=count>=3
                         val editorPager=key(count){rememberPagerState(
@@ -1906,9 +1906,10 @@ class HomeActivity : ComponentActivity() {
                                     }
                                     if(companions.isNotEmpty())Row(Modifier.fillMaxWidth().height(companionHeight.dp),horizontalArrangement=Arrangement.Start){
                                         companions.forEach{folder->
-                                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                                            var folderAnchor by remember(folder){mutableStateOf<Rect?>(null)}
+                                            Box(Modifier.weight(1f).onGloballyPositioned{folderAnchor=it.boundsInWindow()},contentAlignment=Alignment.Center){
                                                 CompanionFolderTile(folder,companionMembers(folder),companionHeight,
-                                                    {companionTarget=folder;dialog="companionFolder"},
+                                                    {companionTarget=folder;menuAnchor=folderAnchor;dialog="companionFolder"},
                                                     {companionTarget=folder;dialog="companionOptions"})
                                             }
                                         }
@@ -2104,7 +2105,7 @@ class HomeActivity : ComponentActivity() {
                 "companionFolder" -> {
                     val members=companionMembers(companionTarget)
                     FolderContents(HomeCompanions.titles.getValue(companionTarget),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
-                        {},{},{setHomeCompanion(companionTarget,false);dialog=""},null,editable=!layoutLocked,live=true)
+                        {},{},{setHomeCompanion(companionTarget,false);dialog=""},null,editable=!layoutLocked,live=true,anchor=menuAnchor)
                 }
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},buildList<Pair<String,()->Unit>>{
                     PageOrder.withNeighbors(count,defaultHomePage)?.let{order->
@@ -2317,7 +2318,7 @@ class HomeActivity : ComponentActivity() {
                 "folder" -> {
                     val k=selected;val members=list("members_$k")
                     FolderContents(prefs.getString("name_$k","Folder").orEmpty(),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
-                        {if(allowLayoutEdit())dialog="editFolder"},{if(allowLayoutEdit())dialog="folderOrder"},{if(allowLayoutEdit())dialog="removeFolder"},if(count>1&&!layoutLocked){{dialog="movePage"}}else null,editable=!layoutLocked)
+                        {if(allowLayoutEdit())dialog="editFolder"},{if(allowLayoutEdit())dialog="folderOrder"},{if(allowLayoutEdit())dialog="removeFolder"},if(count>1&&!layoutLocked){{dialog="movePage"}}else null,editable=!layoutLocked,anchor=menuAnchor)
                 }
                 "folderOrder" -> Menu("Reorder folder",{dialog="folder"},list("members_$selected").mapIndexed{index,key->
                     "${index+1}. ${app(key)?.label?:"Unavailable app"} · move up" to {val old=list("members_$selected");if(index>0)put("members_$selected",Workspace.move(old,index,index-1))}
@@ -2902,6 +2903,10 @@ class HomeActivity : ComponentActivity() {
         val vector=remember(kind){ImageVector.Builder(kind,24.dp,24.dp,24f,24f).apply{
             path(fill=null,stroke=SolidColor(Color.Black),strokeLineWidth=1.8f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round){
                 when(kind){
+                     "home"->{moveTo(3f,11f);lineTo(12f,3f);lineTo(21f,11f);moveTo(5f,10f);lineTo(5f,21f);lineTo(10f,21f);lineTo(10f,15f);lineTo(14f,15f);lineTo(14f,21f);lineTo(19f,21f);lineTo(19f,10f)}
+                    "folder"->{moveTo(3f,6f);lineTo(9f,6f);lineTo(11f,9f);lineTo(21f,9f);lineTo(21f,20f);lineTo(3f,20f);close()}
+                    "notification"->{moveTo(4f,17f);lineTo(7f,13f);lineTo(7f,8f);curveTo(7f,2f,17f,2f,17f,8f);lineTo(17f,13f);lineTo(20f,17f);close();moveTo(10f,20f);lineTo(14f,20f)}
+                    "shield"->{moveTo(12f,3f);lineTo(20f,6f);lineTo(20f,12f);curveTo(20f,16f,16f,20f,12f,22f);curveTo(8f,20f,4f,16f,4f,12f);lineTo(4f,6f);close();moveTo(8f,12f);lineTo(11f,15f);lineTo(16f,9f)}
                     "star"->{moveTo(12f,3f);lineTo(14.8f,9f);lineTo(21.5f,9.8f);lineTo(16.6f,14.5f);lineTo(18f,21f);lineTo(12f,17.5f);lineTo(6f,21f);lineTo(7.4f,14.5f);lineTo(2.5f,9.8f);lineTo(9.2f,9f);close()}
                     "plus"->{moveTo(12f,5f);lineTo(12f,19f);moveTo(5f,12f);lineTo(19f,12f)}
                     "up"->{moveTo(5f,15f);lineTo(12f,8f);lineTo(19f,15f)}
@@ -3154,7 +3159,7 @@ class HomeActivity : ComponentActivity() {
         },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false){
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false,anchor:Rect?=null){
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
@@ -3162,66 +3167,102 @@ class HomeActivity : ComponentActivity() {
         var query by remember(name){mutableStateOf("")}
         val filtered=FolderPreferences.filtered(visible,names,query)
         val expanded=settings.window=="expanded"
-        Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=!expanded)){
-            Surface(shape=MaterialTheme.shapes.extraLarge,color=scheme.surfaceContainer,
-                modifier=if(expanded)Modifier.fillMaxWidth().heightIn(max=540.dp).padding(12.dp) else Modifier.fillMaxWidth()){
-                BoxWithConstraints(Modifier.padding(horizontal=12.dp,vertical=6.dp)){
-                    val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)
-                    val tileHeight=maxOf(72, size+kotlin.math.ceil(30*LocalDensity.current.fontScale).toInt()).dp
-                    var actionsOpen by remember(name){mutableStateOf(false)}
-                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text("${visible.size} apps",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=4.dp))
-                            if(visible.isNotEmpty()||editable)Box{
-                                GlyphButton("Folder actions","more"){actionsOpen=true}
-                                DropdownMenu(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
-                                    if(editable&&!live){
-                                        DropdownMenuItem(text={Text("Edit apps")},onClick={actionsOpen=false;edit()})
-                                        DropdownMenuItem(text={Text("Reorder")},onClick={actionsOpen=false;reorder()})
-                                    }
-                                    if(editable&&move!=null)DropdownMenuItem(text={Text("Move page")},onClick={actionsOpen=false;move()})
-                                    if(visible.isNotEmpty())DropdownMenuItem(text={Text("Open first app")},onClick={actionsOpen=false;launch(visible.first())})
-                                    if(editable)DropdownMenuItem(text={Text(if(live)"Remove from Home" else "Remove",color=scheme.error)},onClick={actionsOpen=false;remove()})
-                                }
-                            }
-                            TextButton(onClick=close){Text("Close")}
-                        }
-                        LauncherSearchField(query,{query=it.take(120)},Modifier.fillMaxWidth(),"Find apps in folder",
-                            {Glyph("search",scheme.onSurfaceVariant,20.dp)},{GlyphButton("Clear folder search","close"){query=""}})
-                        if(filtered.isEmpty())Text(if(query.isBlank())"No matching installed apps" else "No matching apps",Modifier.padding(vertical=12.dp))
-                        else if(settings.scroll=="horizontal"){
-                            val rows=minOf(2,maxOf(1,(filtered.size+columns-1)/columns))
-                            val pages=rememberPagerState(pageCount={(filtered.size+columns*rows-1)/(columns*rows)})
-                            val scope=rememberCoroutineScope()
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                                TextButton(enabled=pages.currentPage>0,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage-1)}}){Text("Previous")}
-                                Text("${pages.currentPage+1} / ${pages.pageCount}")
-                                TextButton(enabled=pages.currentPage+1<pages.pageCount,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage+1)}}){Text("Next")}
-                            }
-                            HorizontalPager(state=pages,modifier=Modifier.fillMaxWidth().height(tileHeight*rows).weight(1f,fill=false)){
-                                pageIndex->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                    filtered.drop(pageIndex*columns*rows).take(columns*rows).chunked(columns).forEach{row->
-                                        Row(Modifier.fillMaxWidth()){
-                                            row.forEach{k->Box(Modifier.weight(1f)){app(k)?.let{a->AppTile(a,size,settings.labels,scheme.onSurface,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}}
-                                            repeat(columns-row.size){Spacer(Modifier.weight(1f))}
+        // Full-window dialog keeps native modal focus/Back handling. Compact content is placed
+        // beside the originating tile, clamped to the safe viewport; expanded content is centered.
+        Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)){
+            val provider=androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
+            SideEffect{provider?.window?.setDimAmount(if(expanded).38f else .12f)}
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+                val viewportHeight=maxHeight
+                val viewportWidth=maxWidth
+                val panelWidth=minOf(viewportWidth,if(expanded)480.dp else 336.dp)
+                val panelColor=when(settings.tone){"dark"->Color(0xFF14222C);"light"->Color(0xFFF1F5F7);else->scheme.surfaceContainerHigh}
+                val ink=when(settings.tone){"dark"->Color.White;"light"->Color.Black;else->scheme.onSurface}
+                val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
+                val content:@Composable ()->Unit={
+                    Surface(shape=RoundedCornerShape(30.dp),color=panelColor.copy(alpha=if(expanded).96f else .98f),contentColor=ink,
+                        shadowElevation=if(expanded)2.dp else 8.dp,
+                        modifier=Modifier.width(panelWidth).heightIn(max=viewportHeight.coerceAtLeast(1.dp))
+                            .semantics{paneTitle=if(expanded)"Expanded folder" else "Compact folder";isTraversalGroup=true}){
+                        BoxWithConstraints(Modifier.padding(horizontal=12.dp,vertical=10.dp)){
+                            val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)
+                            val tileHeight=maxOf(if(expanded)96 else 76,size+kotlin.math.ceil(36*LocalDensity.current.fontScale).toInt()).dp
+                            var actionsOpen by remember(name){mutableStateOf(false)}
+                            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(if(expanded)6.dp else 2.dp)){
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                    Text(name,color=ink,style=if(expanded)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                                        fontWeight=if(expanded)FontWeight.Normal else FontWeight.SemiBold,modifier=Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    if(editable&&!live)IconButton(onClick=edit,modifier=Modifier.semantics{contentDescription="Edit folder apps"}){Glyph("plus",ink)}
+                                    if(visible.isNotEmpty()||editable)Box{
+                                        IconButton(onClick={actionsOpen=true},modifier=Modifier.semantics{contentDescription="Folder actions"}){Glyph("more",ink)}
+                                        DropdownMenu(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
+                                            if(editable&&!live){
+                                                DropdownMenuItem(text={Text("Edit apps")},onClick={actionsOpen=false;edit()})
+                                                DropdownMenuItem(text={Text("Reorder")},onClick={actionsOpen=false;reorder()})
+                                            }
+                                            if(editable&&move!=null)DropdownMenuItem(text={Text("Move page")},onClick={actionsOpen=false;move()})
+                                            if(visible.isNotEmpty())DropdownMenuItem(text={Text("Open first app")},onClick={actionsOpen=false;launch(visible.first())})
+                                            if(editable)DropdownMenuItem(text={Text(if(live)"Remove from Home" else "Remove",color=scheme.error)},onClick={actionsOpen=false;remove()})
                                         }
                                     }
+                                    TextButton(onClick=close){Text("Close",color=ink)}
+                                }
+                                LauncherSearchField(query,{query=it.take(120)},Modifier.fillMaxWidth(),"Find apps in folder",
+                                    {Glyph("search",scheme.onSurfaceVariant,20.dp)},{GlyphButton("Clear folder search","close"){query=""}})
+                                if(filtered.isEmpty())Text(if(query.isBlank())"No matching installed apps" else "No matching apps",Modifier.padding(vertical=12.dp),color=ink)
+                                else if(settings.scroll=="horizontal"){
+                                    val rows=minOf(if(expanded)4 else 2,maxOf(1,(filtered.size+columns-1)/columns))
+                                    val pages=rememberPagerState(pageCount={(filtered.size+columns*rows-1)/(columns*rows)})
+                                    val scope=rememberCoroutineScope()
+                                    val controls:@Composable ()->Unit={
+                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                            TextButton(enabled=pages.currentPage>0,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage-1)}}){Text("Previous",color=ink.copy(alpha=if(pages.currentPage>0)1f else .45f))}
+                                            Text("${pages.currentPage+1} / ${pages.pageCount}",color=ink,style=MaterialTheme.typography.labelMedium)
+                                            TextButton(enabled=pages.currentPage+1<pages.pageCount,onClick={scope.launch{pages.animateScrollToPage(pages.currentPage+1)}}){Text("Next",color=ink.copy(alpha=if(pages.currentPage+1<pages.pageCount)1f else .45f))}
+                                        }
+                                    }
+                                    if(!expanded)controls()
+                                    HorizontalPager(state=pages,modifier=Modifier.fillMaxWidth().height(tileHeight*rows).weight(1f,fill=false)
+                                        .clip(RoundedCornerShape(22.dp)).background(ink.copy(alpha=.035f))){
+                                        pageIndex->Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                            filtered.drop(pageIndex*columns*rows).take(columns*rows).chunked(columns).forEach{row->
+                                                Row(Modifier.fillMaxWidth()){
+                                                    row.forEach{k->Box(Modifier.weight(1f)){app(k)?.let{a->AppTile(a,size,settings.labels,ink,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}}
+                                                    repeat(columns-row.size){Spacer(Modifier.weight(1f))}
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if(expanded)controls()
+                                }else {
+                                    val gridRows=(filtered.size+columns-1)/columns
+                                    val gridHeight=(tileHeight*gridRows).coerceAtMost(if(expanded)viewportHeight*.72f else 320.dp)
+                                    LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().height(gridHeight).weight(1f,fill=false)
+                                        .clip(RoundedCornerShape(22.dp)).background(ink.copy(alpha=.035f))){
+                                        items(filtered,key={it}){k->app(k)?.let{a->AppTile(a,size,settings.labels,ink,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}
+                                    }
                                 }
                             }
-                        }else {
-                            val gridRows=(filtered.size+columns-1)/columns
-                            val gridHeight=(tileHeight*gridRows).coerceAtMost(if(expanded)440.dp else 320.dp)
-                            LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().height(gridHeight).weight(1f,fill=false)){
-                                items(filtered,key={it}){k->app(k)?.let{a->AppTile(a,size,settings.labels,scheme.onSurface,{launch(k)},{},iconShape=shape,tileHeight=tileHeight)}}
-                            }
                         }
-
                     }
+                }
+                Box(Modifier.matchParentSize().clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close).clearAndSetSemantics{})
+                var origin by remember{mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)}
+                Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
+                    val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
+                    val w=constraints.maxWidth;val h=constraints.maxHeight
+                    val offset=origin
+                    val target=if(expanded)null else anchor
+                    val (x,y)=LauncherPresentation.menuPosition(w,h,child.width,child.height,gapPx,
+                        offset?.let{target?.center?.x?.minus(it.x)?.toInt()},
+                        offset?.let{target?.top?.minus(it.y)?.toInt()},
+                        offset?.let{target?.bottom?.minus(it.y)?.toInt()})
+                    layout(w,h){if(offset!=null)child.place(x,y)}
                 }
             }
         }
     }
+
     @Composable private fun FolderEditor(title:String,initial:String,initialMembers:List<String>,close:()->Unit,save:(String,List<String>)->Unit) {
         var name by remember{mutableStateOf(initial)}
         var members by remember{mutableStateOf(initialMembers)}

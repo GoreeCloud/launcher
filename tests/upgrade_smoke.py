@@ -68,7 +68,12 @@ def workspace(direction):
 def settings_item(label,click=True):
     w,h=map(int,re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1])
     for _ in range(20):
-        n=next((n for n in tree() if n.get("text")==label),None)
+        nodes=tree()
+        all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
+        if all_settings is not None and label!="All settings":
+            touch("tap",*center(all_settings))
+            continue
+        n=next((n for n in nodes if n.get("text")==label),None)
         if n is not None:
             if click:touch("tap",*center(n))
             return n

@@ -3,11 +3,16 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'app/src/main/**'
-      - 'app/build.gradle.kts'
-      - 'tests/motion_smoke.py'
+      - 'app/**'
+      - 'vendor/gc-ui/**'
       - 'qa-fixture/**'
+      - 'build.gradle.kts'
       - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'tests/**'
       - '.github/workflows/motion-smoke.yml'
 permissions:
   contents: read
@@ -82,8 +87,8 @@ jobs:
           printf '%s\n' 'Synthetic API36 debug screenshots, 1080x1920 at density360; not physical-device or VFS acceptance.' > "$stage/STATUS.txt"
           (
             cd "$stage"
-            for name in home-center home-editor search-settings-light wallpaper-technology wallpaper-preview widget-catalog launcher-settings-light launcher-settings-dark folder search-only glance-weather; do test -s "$name.png"; done
-            test "$(find . -maxdepth 1 -name '*.png' -type f | wc -l)" = 11
+            for name in home-center home-editor search-settings-light wallpaper-technology wallpaper-preview widget-catalog launcher-settings-light launcher-settings-dark folder search-only glance-weather folder-compact folder-expanded settings-category; do test -s "$name.png"; done
+            test "$(find . -maxdepth 1 -name '*.png' -type f | wc -l)" = 14
             sha256sum -- *.png *.txt > SHA256SUMS
           )
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

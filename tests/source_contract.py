@@ -7,7 +7,56 @@ from search_focus import focused_search_input
 from editor_preview import active_editor_preview
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NS = "{http://schemas.android.com/apk/res/android}"
+class RuntimeWorkflowCoverageTests(unittest.TestCase):
+    def test_runtime_workflows_cover_consumer_sources_and_build_inputs(self):
+        import re
+        required = {
+            "app/**", "vendor/gc-ui/**", "qa-fixture/**",
+            "build.gradle.kts", "settings.gradle.kts", "gradle.properties",
+            "gradle/**", "gradlew", "gradlew.bat", "tests/**",
+        }
+        for name in ("focused-smoke", "motion-smoke", "upgrade-acceptance"):
+            with self.subTest(workflow=name):
+                path=f".github/workflows/{name}.yml"
+                workflow=(ROOT/path).read_text()
+                trigger=workflow.split("permissions:",1)[0]
+                match=re.search(r"(?m)^  pull_request:\n    paths:\n((?:      - '[^'\n]+'\n)+)",trigger)
+                self.assertIsNotNone(match, "Expected explicit pull-request path rules")
+                actual=re.findall(r"(?m)^      - '([^']+)'$",match.group(1))
+                self.assertEqual(set(actual),required|{path})
+                self.assertEqual(len(actual),len(set(actual)))
+                self.assertIn("  workflow_dispatch:\n",trigger)
+
 class VisualEvidenceTests(unittest.TestCase):
+    def test_full_motion_runs_both_folder_visual_states(self):
+        source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
+        def direct_calls(body,name):
+            return [n.value for n in body if isinstance(n,ast.Expr)
+                    and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name)
+                    and n.value.func.id==name]
+        full=direct_calls(source.body,"exercise_default_home_items")
+        self.assertEqual(len(full),1,"Full motion must execute the folder acceptance scenario")
+        self.assertEqual(full[0].args,[])
+        self.assertEqual([(k.arg,ast.literal_eval(k.value)) for k in full[0].keywords],
+                         [("remove_defaults",False)])
+        focused=next(n for n in source.body if isinstance(n,ast.If)
+                     and ast.unparse(n.test)=="args.focused == 'interactions'")
+        self.assertEqual(len(direct_calls(focused.body,"exercise_default_home_items")),1)
+        self.assertEqual(direct_calls(focused.body,"exercise_default_home_items")[0].keywords,[])
+        helper=next(n for n in source.body if isinstance(n,ast.FunctionDef)
+                    and n.name=="exercise_default_home_items")
+        self.assertEqual([a.arg for a in helper.args.kwonlyargs],["remove_defaults"])
+        self.assertTrue(ast.literal_eval(helper.args.kw_defaults[0]))
+        captures=[ast.literal_eval(c.args[0]) for c in direct_calls(helper.body,"capture_visual")]
+        self.assertEqual(captures,["folder-compact","folder-expanded"])
+        guard=next(n for n in helper.body if isinstance(n,ast.If)
+                   and ast.unparse(n.test)=="not remove_defaults")
+        self.assertTrue(any(isinstance(n,ast.Return) for n in guard.body))
+        removal=next(n for n in helper.body if isinstance(n,ast.For)
+                     and any(isinstance(c,ast.Constant) and c.value=="Remove from Home" for c in ast.walk(n)))
+        self.assertLess(guard.lineno,removal.lineno)
+        self.assertLess(max(c.lineno for c in direct_calls(helper.body,"capture_visual")),guard.lineno)
+
     def test_capture_is_optional_allowlisted_and_secure_window_gated(self):
         import struct,tempfile,types
         source=ast.parse((ROOT/"tests/motion_smoke.py").read_text())
@@ -193,9 +242,18 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("Dock workspace",home)
         self.assertIn('val down=if(layoutMode==LauncherLayoutMode.SEARCH)"search"',activity)
         folder=activity[activity.index("private fun FolderContents("):activity.index("private fun FolderEditor(")]
-        self.assertLess(folder.index('GlyphButton("Folder actions"'),folder.index("LazyVerticalGrid("))
+        self.assertLess(folder.index('contentDescription="Folder actions"'),folder.index("LazyVerticalGrid("))
+        self.assertIn('val target=if(expanded)null else anchor',folder)
+        self.assertIn('LauncherPresentation.menuPosition(',folder)
+        self.assertIn('if(!expanded)controls()',folder)
+        self.assertLess(folder.index("HorizontalPager("),folder.index("if(expanded)controls()"))
+        self.assertIn('decorFitsSystemWindows=false',folder)
+        self.assertIn('paneTitle=if(expanded)"Expanded folder" else "Compact folder"',folder)
+        self.assertNotIn('${visible.size} apps',folder)
+        self.assertNotIn('Text(if(visible.size==1)',folder)
+        self.assertIn('Arrangement.spacedBy(if(expanded)6.dp else 2.dp)',folder)
         self.assertNotIn("FlowRow(",folder)
-        self.assertLess(folder.index('Text("Next")'),folder.index("HorizontalPager("))
+        self.assertLess(folder.index('Text("Next",color=ink'),folder.index("HorizontalPager("))
         self.assertIn("height(gridHeight)",folder)
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
@@ -364,31 +422,38 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('contentDescription="Drawer search query"',activity)
         self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
         self.assertIn('GlyphButton("Close drawer search","close")',activity)
-    def test_continuous_settings_sections_preserve_accessibility(self):
+    def test_categorized_settings_sections_preserve_accessibility(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         settings=(base/"LauncherSettings.kt").read_text()
         search=(base/"UniversalSearchSettingsPage.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("items(group.entries.size)",settings)
         self.assertIn("SettingsSectionHeading(group.title)",settings)
         self.assertIn("semantics{heading()}",settings)
-        self.assertIn("clickable(role=Role.Button)",settings)
+        self.assertIn("clickable(role=Role.Button,onClick=onClick)",settings)
         self.assertIn("if(visible.isNotEmpty())listState.scrollToItem(0)",settings)
         self.assertIn("SettingsSectionHeading(title)",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertNotIn("SettingsRowShape",settings)
-        self.assertNotIn("Surface(",settings)
-        self.assertIn("HorizontalDivider",settings)
+        self.assertIn("SettingsCatalog.sections(groups.map{it.title}.toSet())",settings)
+        self.assertIn("SettingsCatalog.ALL",settings)
+        self.assertIn("BackHandler(enabled=!landing)",settings)
+        self.assertIn('category=entry.title',settings)
+        self.assertIn("query.isNotBlank()||category==null||category==SettingsCatalog.ALL||it.title==category",settings)
+        self.assertIn("clip(shape).background(scheme.surfaceContainerHigh)",settings)
+        self.assertIn("categoryGlyph(entry.glyph,colors.second)",settings)
         self.assertIn("LauncherSearchField(query",settings)
         self.assertIn("SettingsHeader(",settings)
-        self.assertIn("SettingsHeader(title)",search)
+        self.assertIn("SettingsHeader(title,back=",search)
         self.assertIn('SearchSettingsGroup("Connected search")',search)
-        self.assertIn("query.isNotBlank()||category==null||it.title==category",settings)
-        group=search[search.index("private fun SearchSettingsGroup"):search.index("internal fun SearchAiCredentialsPage")]
-        toggle=search[search.index("private fun SearchSettingToggle"):]
-        self.assertNotIn("Surface(",group)
-        self.assertNotIn("Surface(",toggle)
-        self.assertIn("HorizontalDivider",group)
+        self.assertIn("clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)",search)
+        # Every existing settings category is exposed once by the landing catalog.
+        import re
+        expected=re.findall(r'SettingGroup\("([^"]+)"',activity)
+        actual=re.findall(r'Category\("([^"]+)"',settings)
+        self.assertCountEqual(expected,actual)
+        self.assertEqual(len(actual),len(set(actual)))
+        self.assertNotIn("Mango PRO",settings)
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():
@@ -538,6 +603,40 @@ class ManifestTests(unittest.TestCase):
         for data,invalid in ((source+b" ",lock),(source,lock|{"commit":"main"}),(source,lock|{"repository":"wrong"})):
             with self.assertRaises(ValueError):
                 t.render(data,invalid)
+    def test_gc_ui_native_module_rejects_incomplete_or_modified_import(self):
+        import gc_ui_tokens as t
+        import json
+        import shutil
+        import tempfile
+        from unittest.mock import patch
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            vendor=Path(tmp)/"gc-ui"
+            shutil.copytree(t.VENDOR,vendor,ignore=shutil.ignore_patterns("build",".gradle"))
+            lock_path=vendor/"native-module-lock.json"
+            original=lock_path.read_text()
+            lock=json.loads(original)
+            theme="src/main/java/com/goreecloud/ui/material3/GoreeCloudExpressiveTheme.kt"
+            with patch.object(t,"VENDOR",vendor):
+                t.verify_native_module()
+                for invalid in (lock|{"commit":"0"*40},
+                                lock|{"files":{k:v for k,v in lock["files"].items() if k!=theme}}):
+                    lock_path.write_text(json.dumps(invalid))
+                    with self.assertRaises(ValueError):
+                        t.verify_native_module()
+                lock_path.write_text(original)
+                target=vendor/"gc-ui-compose"/theme
+                data=target.read_bytes()
+                target.write_bytes(data+b"\n")
+                with self.assertRaises(ValueError):
+                    t.verify_native_module()
+                target.write_bytes(data)
+                extra=target.with_name("Unexpected.kt")
+                extra.write_text("// unexpected source")
+                with self.assertRaises(ValueError):
+                    t.verify_native_module()
+                extra.unlink()
+                t.verify_native_module()
     def test_selection_palette_text_contrast(self):
         colors={n.attrib["name"]:n.text for n in ET.parse(ROOT/"app/src/main/res/values/gc_colors.xml").getroot()}
         def rgb(hex):

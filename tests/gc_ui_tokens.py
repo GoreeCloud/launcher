@@ -49,12 +49,29 @@ def verify_native_module():
     ):
         raise ValueError("Native UI module source mismatch")
     root = VENDOR / "gc-ui-compose"
-    prefix = "src/main/java/com/goreecloud/ui/material3/"
-    expected = {"build.gradle.kts", "src/main/AndroidManifest.xml",
-                prefix + "GeneratedGoreePalettes.kt",
-                prefix + "GoreeCloudExpressiveTheme.kt",
-                prefix + "GoreeFloatingNavigationBar.kt",
-                "src/test/java/com/goreecloud/ui/material3/GeneratedGoreePalettesTest.kt"}
+    expected = {
+        "build.gradle.kts",
+        "src/main/AndroidManifest.xml",
+        "src/main/java/com/goreecloud/ui/material3/GeneratedGoreePalettes.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeAdaptiveNavigation.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeCloudExpressiveTheme.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeCustomColors.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeExpressiveControls.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeExpressiveMenus.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeExpressiveTextControls.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeExpressiveTypography.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeFloatingNavigationBar.kt",
+        "src/main/java/com/goreecloud/ui/material3/GoreeMotion.kt",
+        "src/test/java/com/goreecloud/ui/material3/CanonicalColorSchemeTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GeneratedGoreePalettesTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeAdaptiveNavigationTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeCustomColorsTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeExpressiveControlsTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeExpressiveMenusTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeExpressiveTextControlsTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeExpressiveTypographyTest.kt",
+        "src/test/java/com/goreecloud/ui/material3/GoreeMotionTest.kt",
+    }
     if set(lock["files"]) != expected:
         raise ValueError("Unexpected native module manifest")
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
