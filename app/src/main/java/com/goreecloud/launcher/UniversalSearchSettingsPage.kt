@@ -25,71 +25,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** General settings never receive credentials. The independent secure editor owns secret input. */
-@OptIn(ExperimentalLayoutApi::class)
+/** A scoped editor, not a second settings catalog. Saving a server never grants web consent. */
 @Composable
-internal fun UniversalSearchSettingsPage(
-    mode:String,history:Boolean,calculator:Boolean,actions:Boolean,aiEnabled:Boolean,busy:Boolean,
-    apps:Boolean,contacts:Boolean,shortcuts:Boolean,web:Boolean,contactsGranted:Boolean,shortcutGranted:Boolean,
-    resultOrder:String,onResultOrder:(String)->Unit,
-    standardBadges:Boolean,onStandardBadges:(Boolean)->Unit,
-    resultFilters:Boolean,onResultFilters:(Boolean)->Unit,
-    directAi:Boolean,onDirectAi:(Boolean)->Unit,
-    onApps:(Boolean)->Unit,onContacts:(Boolean)->Unit,onShortcuts:(Boolean)->Unit,onWeb:(Boolean)->Unit,onContactPermission:()->Unit,
-    webOrigin:String,onWebOrigin:(String)->Unit,
-    onConfigure:()->Unit,onBack:()->Unit,onMode:(String)->Unit,onHistory:(Boolean)->Unit,
-    conversions:Boolean,onConversions:(Boolean)->Unit,compactApps:Boolean,onCompactApps:(Boolean)->Unit,autoKeyboard:Boolean,onAutoKeyboard:(Boolean)->Unit,
-    onCalculator:(Boolean)->Unit,onActions:(Boolean)->Unit
-){
-    val scheme=MaterialTheme.colorScheme
-    SearchSettingsScaffold("Universal Search Settings",onBack){
-        Text("Search queries stay on this device unless you choose a connected service.",
-            Modifier.padding(horizontal=14.dp,vertical=4.dp),style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant)
-        SearchSettingsGroup("Search options"){
-            SearchSettingToggle("Apps","Installed visible apps",apps,onApps)
-            SearchSettingToggle("Contacts",if(contactsGranted)"Device contacts · local only" else "Android permission required",contacts,onContacts)
-            if(contacts&&!contactsGranted)TextButton(onClick=onContactPermission,modifier=Modifier.padding(horizontal=8.dp).heightIn(min=48.dp)){Text("Allow contacts access")}
-            SearchSettingToggle("App shortcuts",if(shortcutGranted)"Native app actions" else "Requires default launcher access",shortcuts,onShortcuts)
-            SearchSettingToggle("Calculator","Offline arithmetic",calculator,onCalculator)
-            SearchSettingToggle("Unit conversions","Offline length, mass, time, temperature, volume and storage",conversions,onConversions)
-            SearchSettingToggle("Device actions","Android settings shortcuts",actions,onActions)
-        }
-        SearchSettingsGroup("Connected search"){
-            var serverDraft by remember(webOrigin){mutableStateOf(webOrigin)}
-            SearchSettingToggle("Web search",if(webOrigin.isBlank())"Configure your own HTTPS SearXNG server first" else "Explicit browser search only",web){enabled->if(!enabled||webOrigin.isNotBlank())onWeb(enabled)}
-            OutlinedTextField(serverDraft,{serverDraft=it.take(253)},Modifier.fillMaxWidth().padding(horizontal=14.dp),
-                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,shape=MaterialTheme.shapes.large,
+internal fun SearchServerEditor(origin:String,close:()->Unit,save:(String)->Unit){
+    var draft by remember(origin){mutableStateOf(origin)}
+    AlertDialog(onDismissRequest=close,title={Text("SearXNG server")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            OutlinedTextField(draft,{draft=it.take(253)},Modifier.fillMaxWidth(),
+                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-            Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",Modifier.padding(horizontal=14.dp,vertical=6.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                OutlinedButton(onClick={onWebOrigin(serverDraft)},enabled=WebSearchEngine.origin(serverDraft)!=null&&WebSearchEngine.origin(serverDraft)!=webOrigin){Text("Save server")}
-                if(webOrigin.isNotBlank())TextButton(onClick={serverDraft="";onWebOrigin("")}){Text("Clear server")}
-            }
+            Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",style=MaterialTheme.typography.bodySmall)
+            if(origin.isNotBlank())TextButton(onClick={save("")}){Text("Clear server")}
         }
-        SearchSettingsGroup("Appearance and results"){
-            SearchSettingChoice("Result order",SearchOrder.labels,resultOrder,onResultOrder)
-            SearchSettingChoice("Presentation",SearchPresentation.modes,mode,onMode)
-            SearchSettingToggle("Limit apps to one row","Expand typed results when needed",compactApps,onCompactApps)
-            SearchSettingToggle("Open keyboard automatically","Focus the query when Universal Search opens",autoKeyboard,onAutoKeyboard)
-            SearchSettingToggle("Result filters","Filter typed searches by category",resultFilters,onResultFilters)
-            SearchSettingToggle("Personal app badges","Off by default · Work badges always shown",standardBadges,onStandardBadges)
-        }
-        SearchSettingsGroup("Suggestions and privacy"){
-            SearchSettingToggle("Local suggestions","Frequent and Recent · on-device",history,onHistory)
-            Text("Turning off clears search-suggestion history only. Home and drawer use separate local launch counts. Searches are not saved or automatically sent.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        }
-        SearchSettingsGroup("AI Support"){
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=!busy,onClick=onConfigure).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){
-                    Text("Configure AI Support",style=MaterialTheme.typography.titleSmall)
-                    Text(if(aiEnabled)"Configured" else "Disabled",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-                }
-                Text("›",style=MaterialTheme.typography.titleLarge,color=scheme.primary)
-            }
-            SearchSettingToggle("Send AI questions directly","Skip confirmation only when you tap Ask OpenRouter. Web AI still asks.",directAi,onDirectAi)
-            Text("Credential entry is protected from screenshots. AI uses only the question you choose to send.",Modifier.padding(start=14.dp,end=14.dp,bottom=12.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-        }
-    }
+    },confirmButton={TextButton(onClick={save(draft)},enabled=WebSearchEngine.origin(draft)!=null&&WebSearchEngine.origin(draft)!=origin){Text("Save server")}},
+        dismissButton={TextButton(onClick=close){Text("Cancel")}})
 }
 
 @Composable
@@ -104,14 +53,6 @@ private fun SearchSettingsScaffold(title:String,onBack:()->Unit,content:@Composa
                 Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
             }
         }
-    }
-}
-@Composable
-private fun SearchSettingsGroup(title:String,content:@Composable ColumnScope.()->Unit){
-    Column(Modifier.fillMaxWidth()){
-        SettingsSectionHeading(title)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
@@ -163,25 +104,6 @@ internal fun SearchAiCredentialsPage(config:SearchAi.Config?,busy:Boolean,rememb
         Text("Saving is local. Checking the key contacts OpenRouter. Web-assisted AI always requires confirmation. Direct Ask OpenRouter is optional in general settings.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
     }
 }
-@Composable
-private fun SearchSettingChoice(title:String,options:Map<String,String>,selected:String,onSelect:(String)->Unit){
-    var expanded by remember{mutableStateOf(false)}
-    Box(Modifier.fillMaxWidth()){
-        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable{expanded=true}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Text(title,style=MaterialTheme.typography.titleMedium)
-                Text(options[selected].orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text("▾",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-        }
-        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-            options.forEach{(id,label)->
-                DropdownMenuItem(text={Text(label)},onClick={onSelect(id);expanded=false},trailingIcon={if(id==selected)Text("✓")})
-            }
-        }
-    }
-}
-
 @Composable
 private fun SearchSettingToggle(title:String,description:String,checked:Boolean,onChange:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=64.dp).toggleable(value=checked,role=Role.Switch,onValueChange=onChange).semantics{contentDescription=title}.padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){

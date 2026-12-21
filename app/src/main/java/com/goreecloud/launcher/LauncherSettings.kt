@@ -48,7 +48,7 @@ internal object SettingsCatalog {
 
 @Composable
 internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGlyph:@Composable ()->Unit,searchGlyph:@Composable ()->Unit,clearGlyph:@Composable ()->Unit,
-    categoryGlyph:@Composable (String,Color)->Unit) {
+    categoryGlyph:@Composable (String,Color)->Unit,initialGroup:String?=null) {
     var query by remember { mutableStateOf("") }
     val visible=SettingsCatalog.ordered(groups).map{group->
         group.copy(entries=group.entries.filter{SettingsSearch.matches(query,group.title,it.title,it.detail)})
@@ -58,7 +58,12 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
     val scheme=MaterialTheme.colorScheme
     fun up(){keyboard?.hide();if(query.isNotBlank())query="" else back()}
     BackHandler(enabled=query.isNotBlank()){up()}
-    LaunchedEffect(query){if(visible.isNotEmpty())listState.scrollToItem(0)}
+    LaunchedEffect(query){
+        if(visible.isNotEmpty()){
+            val index=if(query.isBlank()&&initialGroup!=null)visible.takeWhile{it.title!=initialGroup}.sumOf{1+it.entries.size} else 0
+            listState.scrollToItem(index.takeIf{it<visible.sumOf{1+it.entries.size}}?:0)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         SettingsHeader("Launcher Settings",back={
             IconButton(onClick={up()},modifier=Modifier.semantics{contentDescription=if(query.isBlank())"Back from settings" else "Clear search and return to settings"}){backGlyph()}

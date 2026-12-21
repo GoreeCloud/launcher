@@ -101,7 +101,13 @@ def search_settings():
     workspace("down")
     find("Universal Search query","content-desc")
     tap("Universal Search Settings","content-desc")
-    find("Universal Search Settings")
+    end=time.monotonic()+25
+    while time.monotonic()<end:
+        titles={n.get("text") for n in tree()}
+        if "Launcher Settings" in titles:return True
+        if "Universal Search Settings" in titles:return False
+        time.sleep(.3)
+    raise AssertionError("Neither legacy nor unified settings opened")
 def configure_synthetic_key():
     search_settings()
     settings_item("Configure AI Support")
@@ -113,13 +119,14 @@ def configure_synthetic_key():
     tap("Close Universal Search","content-desc")
     find("Page 1 of 2","content-desc")
 def assert_vault_configured():
-    search_settings()
+    unified=search_settings()
     settings_item("Configure AI Support")
     find("AI Support configuration")
     find("Configured")
     tap("Back")
-    find("Universal Search Settings")
-    tap("Back")
+    find("Launcher Settings" if unified else "Universal Search Settings")
+    if unified:tap("Back from settings","content-desc")
+    else:tap("Back")
     find("Universal Search query","content-desc")
     tap("Close Universal Search","content-desc")
     find("Page 1 of 2","content-desc")

@@ -254,6 +254,8 @@ class HomeActivity : ComponentActivity() {
     private fun cancelCapturedDrag(){touchTarget=null;dragHooks?.cancel();dragCaptured=false;iconHoldActive=false;resetIconSwipe()}
     private val pinStore by lazy{AppPinStore(this)}
     private val openRouterVault by lazy{OpenRouterVault(this)}
+    private var searchSessionAi by mutableStateOf<SearchAi.Config?>(null)
+    private var aiConfigVersion by mutableIntStateOf(0)
     private data class PinRequest(val key:String,val mode:String)
     private var pinRequest by mutableStateOf<PinRequest?>(null)
     private val manager by lazy { AppWidgetManager.getInstance(this) }
@@ -829,7 +831,7 @@ class HomeActivity : ComponentActivity() {
         return true
     }
     /** Local, non-credential preferences share the main settings catalog. */
-    private fun localSearchSettings():List<SettingEntry>{
+    private fun localSearchSettings(open:(String)->Unit):List<SettingEntry>{
         fun toggleEntry(title:String,detail:String,key:String,default:Boolean=true):SettingEntry{
             val enabled=prefs.getBoolean(key,default)
             return SettingEntry(title,(if(enabled)"On" else "Off")+" · "+detail){
@@ -846,7 +848,21 @@ class HomeActivity : ComponentActivity() {
             toggleEntry("Search device actions","Android settings shortcuts","search_actions_enabled"),
             toggleEntry("Search result filters","Filter typed searches by category","search_result_filters"),
             toggleEntry("Limit search apps to one row","Expand results when needed",SearchConversions.COMPACT,false),
-            toggleEntry("Search keyboard automatically","Focus query when opening search",SearchConversions.KEYBOARD)
+            toggleEntry("Search keyboard automatically","Focus query when opening search",SearchConversions.KEYBOARD),
+            SettingEntry("Search result order",SearchOrder.labels.getValue(SearchOrder.sanitize(prefs.getString("search_result_order",null)))){open("searchResultOrder")},
+            SettingEntry("Allow contacts access",if(NativeSearchSources.contactsGranted(this))"Allowed · manage in Android settings" else "Android permission required"){
+                if(!NativeSearchSources.contactsGranted(this))contactPermission.launch(android.Manifest.permission.READ_CONTACTS)
+                else runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+packageName)))}
+            },
+            SettingEntry("SearXNG server","Configure an authorized HTTPS origin; saving disables web search"){open("searchServer")},
+            SettingEntry("Web search",if(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))==null)"Off · configure server first"
+                else if(prefs.getBoolean(WebSearchEngine.ENABLED_KEY,false))"On · explicit browser search only" else "Off · tap to enable"){
+                if(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))==null)open("searchServer")
+                else if(prefs.edit().putBoolean(WebSearchEngine.ENABLED_KEY,!prefs.getBoolean(WebSearchEngine.ENABLED_KEY,false)).commit())revision++
+                else toast("Could not save web search preference")
+            },
+            SettingEntry("Configure AI Support","OpenRouter · encrypted or one search session"){open("searchAiCredentials")},
+            toggleEntry("Send AI questions directly","Explicit Ask OpenRouter only · web AI always asks","search_ai_direct",false)
         )
     }
     private fun searchRecords():Map<String,UsageRank.Record>{
@@ -1629,7 +1645,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
                                 item("Home swipe-down","Universal Search opens only with this home gesture"){dialog="swipe_down"},
                                 item("Search suggestions",if(searchHistoryEnabled())"Frequent and Recent enabled · on-device" else "Frequent and Recent history off"){setSearchHistory(!searchHistoryEnabled())},
-                                item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})+localSearchSettings()),
+                                item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})+localSearchSettings{dialog=it}),
                             SettingGroup("Appearance",listOf(
                                 item("Wallpapers","${WallpaperCollection.designs.size} built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
                                 item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
@@ -1645,7 +1661,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
                             SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
                                 if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
-                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)},categoryGlyph={kind,ink->Glyph(kind,ink)})
+                        ),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)},categoryGlyph={kind,ink->Glyph(kind,ink)},initialGroup=if(searchOverlay!=null)"Universal Search" else null)
                     }else if(overview) {
                         val editorLoops=count>=3
                         val editorPager=key(count){rememberPagerState(
@@ -2153,7 +2169,7 @@ class HomeActivity : ComponentActivity() {
             }
             searchOverlay?.let{mode->
                 key(mode){
-                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},searchOnly=layoutMode==LauncherLayoutMode.SEARCH,
+                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},searchOnly=layoutMode==LauncherLayoutMode.SEARCH,suspended=settingsOpen,onSettings={settingsOpen=true},
                         onLaunch={appKey->searchOverlay=null;launchApp(appKey)},
                         onAction={action->performSearchAction(action,{searchOverlay=null},{settingsOpen=true})})
                 }
@@ -2306,6 +2322,18 @@ class HomeActivity : ComponentActivity() {
                 "moveShortcut" -> Menu("Move app",{dialog="app"},
                     (0 until count).map{p->"Home page ${p+1}" to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))
+                "searchServer" -> SearchServerEditor(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).orEmpty(),{dialog=""}){raw->
+                    val next=WebSearchEngine.origin(raw)
+                    if(raw.isNotBlank()&&next==null)toast("Enter a valid HTTPS server origin")
+                    else if(prefs.edit().putString(WebSearchEngine.ORIGIN_KEY,next).putBoolean(WebSearchEngine.ENABLED_KEY,false).commit()){
+                        revision++;dialog=""
+                    }else toast("Could not save search server")
+                }
+                "searchAiCredentials" -> SearchCredentialEditor({dialog=""},{dialog="";if(searchOverlay!=null)settingsOpen=false})
+                "searchResultOrder" -> Menu("Search result order",{dialog=""},SearchOrder.labels.map{(v,label)->label to {
+                    if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){revision++;dialog=""}
+                    else toast("Could not save search setting")
+                }})
                 "searchMode" -> Menu("Search presentation",{dialog="settings"},SearchPresentation.modes.map{(value,label)->
                     (label+if(value==searchMode)" (selected)" else "") to {prefs.edit{putString("search_mode",value)};revision++;dialog="settings"}})
                 "deletePage" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
@@ -2544,7 +2572,25 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
-    @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,searchOnly:Boolean=false,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
+    @Composable private fun SearchCredentialEditor(close:()->Unit,enabled:()->Unit){
+        val saved=remember(aiConfigVersion){openRouterVault.load()}
+        val config=searchSessionAi?:saved
+        val keyboard=LocalSoftwareKeyboardController.current
+        Dialog(onDismissRequest={keyboard?.hide();close()},
+            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
+                securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
+            SearchAiCredentialsPage(config,false,saved!=null,onBack={keyboard?.hide();close()},
+                onEnable={config,rememberKey->
+                    val ok=if(rememberKey)openRouterVault.save(config) else openRouterVault.clear()
+                    if(ok){searchSessionAi=if(rememberKey)null else config;aiConfigVersion++;revision++;keyboard?.hide();enabled()}
+                    else toast("Secure credential storage unavailable; no configuration applied")
+                },onDisable={
+                    if(openRouterVault.clear()){searchSessionAi=null;aiConfigVersion++;revision++}
+                    else toast("Could not clear stored credentials; retry")
+                })
+        }
+    }
+    @Composable private fun UniversalSearchOverlay(mode:String,allApps:List<InstalledApp>,hidden:Set<String>,close:()->Unit,searchOnly:Boolean=false,suspended:Boolean=false,onSettings:()->Unit,onLaunch:(String)->Unit,onAction:(UniversalSearch.Action)->Unit){
         val scheme=MaterialTheme.colorScheme
         // No saveable state: a closed search or a recreated activity starts with a fresh query.
         var query by remember{mutableStateOf("")}
@@ -2560,7 +2606,7 @@ class HomeActivity : ComponentActivity() {
             catalog.filter{it.entry.key in permitted}
         }
         var tab by remember{mutableStateOf(if(searchHistoryEnabled()&&searchRecords().isNotEmpty())"Frequent" else "New/Updated")}
-        var historyEnabled by remember{mutableStateOf(searchHistoryEnabled())}
+        var historyEnabled by remember(revision){mutableStateOf(searchHistoryEnabled())}
         val records=remember(historyEnabled,revision){searchRecords()}
         val rankingRecords=remember(revision){localUsageRecords()}
         val matched=remember(query,visible,hidden,tab,records,rankingRecords){
@@ -2570,61 +2616,55 @@ class HomeActivity : ComponentActivity() {
             keys.mapNotNull{byKey[it]}
         }
         val searchIconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
-        var appsEnabled by remember{mutableStateOf(prefs.getBoolean("search_apps_enabled",true))}
-        var standardBadges by remember{mutableStateOf(prefs.getBoolean("search_standard_badges",false))}
-        var resultFilters by remember{mutableStateOf(prefs.getBoolean("search_result_filters",true))}
+        var appsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_apps_enabled",true))}
+        var standardBadges by remember(revision){mutableStateOf(prefs.getBoolean("search_standard_badges",false))}
+        var resultFilters by remember(revision){mutableStateOf(prefs.getBoolean("search_result_filters",true))}
         var resultFilter by remember{mutableStateOf("all")}
         var filterMenu by remember{mutableStateOf(false)}
-        var contactsEnabled by remember{mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
-        var shortcutsEnabled by remember{mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
-        var webOrigin by remember{mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))}
-        var webRequested by remember{mutableStateOf(prefs.getBoolean(WebSearchEngine.ENABLED_KEY,false))}
+        var contactsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
+        var shortcutsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
+        var webOrigin by remember(revision){mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))}
+        var webRequested by remember(revision){mutableStateOf(prefs.getBoolean(WebSearchEngine.ENABLED_KEY,false))}
         val webEnabled = webOrigin != null && webRequested
         val contactsGranted=remember(revision){NativeSearchSources.contactsGranted(this)}
         val shortcutGranted=remember(revision){NativeSearchSources.shortcutsGranted(this)}
         val blockedPackages=remember(hidden,revision){hidden.mapNotNull{packageOf(it)}.toSet()}
         val shortcutLabels=remember(allApps,blockedPackages,revision){allApps.filter{!it.key.startsWith("profile:")&&!appLocked(it.key)&&packageOf(it.key) !in blockedPackages}.mapNotNull{a->packageOf(a.key)?.let{it to a.label}}.toMap()}
         val shortcutPackages=shortcutLabels.keys
-        val contactResult by produceState("" to emptyList<NativeSearchSources.Contact>(),query,contactsEnabled,contactsGranted){
+        val contactResult by produceState("" to emptyList<NativeSearchSources.Contact>(),query,contactsEnabled,contactsGranted,suspended){
             val q=query
             value=q to emptyList()
-            if(contactsEnabled&&contactsGranted&&q.trim().length>=2){
+            if(!suspended&&contactsEnabled&&contactsGranted&&q.trim().length>=2){
                 delay(180)
                 value=q to withContext(Dispatchers.IO){NativeSearchSources.contacts(this@HomeActivity,q)}
             }
         }
-        val shortcutResult by produceState("" to emptyList<NativeSearchSources.Shortcut>(),query,shortcutsEnabled,shortcutGranted,shortcutPackages){
+        val shortcutResult by produceState("" to emptyList<NativeSearchSources.Shortcut>(),query,shortcutsEnabled,shortcutGranted,shortcutPackages,suspended){
             val q=query
             value=q to emptyList()
-            if(shortcutsEnabled&&shortcutGranted&&q.trim().length>=2){
+            if(!suspended&&shortcutsEnabled&&shortcutGranted&&q.trim().length>=2){
                 delay(180)
                 value=q to withContext(Dispatchers.IO){NativeSearchSources.shortcuts(this@HomeActivity,q,shortcutPackages,appLabels=shortcutLabels)}
             }
         }
         val contacts=if(contactsEnabled&&contactsGranted&&contactResult.first==query)contactResult.second else emptyList()
         val shortcuts=if(shortcutsEnabled&&shortcutGranted&&shortcutResult.first==query)shortcutResult.second.filter{it.pkg in shortcutPackages} else emptyList()
-        fun saveSource(key:String,value:Boolean,update:()->Unit){
-            if(prefs.edit().putBoolean(key,value).commit()){update();revision++}else toast("Could not save search setting")
-        }
-        var conversionsEnabled by remember{mutableStateOf(prefs.getBoolean(SearchConversions.ENABLED,true))}
-        var compactApps by remember{mutableStateOf(prefs.getBoolean(SearchConversions.COMPACT,false))}
-        var autoKeyboard by remember{mutableStateOf(prefs.getBoolean(SearchConversions.KEYBOARD,true))}
+        var conversionsEnabled by remember(revision){mutableStateOf(prefs.getBoolean(SearchConversions.ENABLED,true))}
+        var compactApps by remember(revision){mutableStateOf(prefs.getBoolean(SearchConversions.COMPACT,false))}
+        var autoKeyboard by remember(revision){mutableStateOf(prefs.getBoolean(SearchConversions.KEYBOARD,true))}
         var expandedApps by remember(query){mutableStateOf(false)}
         val conversion=remember(query,conversionsEnabled){if(conversionsEnabled)SearchConversions.convert(query) else null}
-        var calculatorEnabled by remember{mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
-        var actionsEnabled by remember{mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
+        var calculatorEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
+        var actionsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
         val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
-        var activeMode by remember{mutableStateOf(mode)}
-        var resultOrder by remember{mutableStateOf(SearchOrder.sanitize(prefs.getString("search_result_order",null)))}
-        val savedAi=remember{openRouterVault.load()}
-        var aiRemembered by remember{mutableStateOf(savedAi!=null)}
-        var aiEnabled by remember{mutableStateOf(savedAi!=null)}
-        var searchSettings by remember{mutableStateOf(false)}
+        val activeMode=SearchPresentation.mode(prefs.getString("search_mode",mode))
+        var resultOrder by remember(revision){mutableStateOf(SearchOrder.sanitize(prefs.getString("search_result_order",null)))}
+        val savedAi=remember(aiConfigVersion){openRouterVault.load()}
+        val aiConfig=searchSessionAi?:savedAi
+        val aiEnabled=aiConfig!=null
         var fileSearch by remember{mutableStateOf(false)}
-        var aiCredentialSettings by remember{mutableStateOf(false)}
-        var aiModel by remember{mutableStateOf(savedAi?.model?:SearchAi.DEFAULT_MODEL)}
-        var aiToken by remember{mutableStateOf(savedAi?.token.orEmpty())}
+        DisposableEffect(Unit){onDispose{searchSessionAi=null}}
         var aiAnswer by remember{mutableStateOf("")}
         var aiAnswerQuery by remember{mutableStateOf("")}
         var aiSources by remember{mutableStateOf(emptyList<SearchAi.Source>())}
@@ -2636,17 +2676,14 @@ class HomeActivity : ComponentActivity() {
         fun invalidateAi(){
             aiGate.invalidate();aiConsent=null;aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=""
         }
-        fun disableAi(){
-            if(!openRouterVault.clear()){toast("Could not clear stored credentials; retry");return}
-            aiRemembered=false;aiEnabled=false;aiToken="";aiModel=SearchAi.DEFAULT_MODEL;invalidateAi()
-        }
+        LaunchedEffect(aiConfigVersion,suspended){if(suspended||aiConfigVersion>0)invalidateAi()}
         val aiScope=rememberCoroutineScope()
         var expandedAnswer by remember{mutableStateOf(false)}
         var initialSearchFocus by remember{mutableStateOf(true)}
         fun requestAnswer(question:String,useWeb:Boolean){
             if(aiBusy||!aiEnabled||question.isBlank()||question!=query)return
             val ticket=aiGate.begin()?:return
-            val config=SearchAi.Config(aiModel.trim(),aiToken.trim())
+            val config=aiConfig?:return
             aiConsent=null;aiBusy=true;aiAnswer="";aiSources=emptyList();aiDetails="";aiAnswerQuery=question
             aiScope.launch{
                 val result=withContext(Dispatchers.IO){runCatching{SearchAi.ask(config,question,true,useWeb)}}
@@ -2659,7 +2696,7 @@ class HomeActivity : ComponentActivity() {
                 }.onFailure{aiAnswer="AI request failed. Check your OpenRouter key, model, credit limit and connection."}
             }
         }
-        var directAi by remember{mutableStateOf(prefs.getBoolean("search_ai_direct",false))}
+        var directAi by remember(revision){mutableStateOf(prefs.getBoolean("search_ai_direct",false))}
         fun openAi(useWeb:Boolean){
             keyboard?.hide()
             aiWebRequested=useWeb
@@ -2672,7 +2709,7 @@ class HomeActivity : ComponentActivity() {
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        if(!searchSettings&&!expandedAnswer&&!fileSearch)Dialog(onDismissRequest=dismiss,
+        if(!suspended&&!expandedAnswer&&!fileSearch)Dialog(onDismissRequest=dismiss,
             properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
@@ -2698,7 +2735,7 @@ class HomeActivity : ComponentActivity() {
                         }
                             else Glyph("search",scheme.onSurfaceVariant,20.dp)},
                         {Row(verticalAlignment=Alignment.CenterVertically){
-                            GlyphButton("Universal Search Settings","settings"){keyboard?.hide();searchSettings=true}
+                            GlyphButton("Universal Search Settings","settings"){keyboard?.hide();invalidateAi();onSettings()}
                             GlyphButton("Close Universal Search","close",dismiss)
                         }},onSearch={searchKeyboard?.hide()},alwaysShowTrailing=true)
                     LaunchedEffect(clearFocusRequest){
@@ -2854,60 +2891,8 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
-        if(fileSearch)LocalFileSearchPanel(query){fileSearch=false}
-        if(searchSettings&&!aiCredentialSettings){
-            Dialog(onDismissRequest={keyboard?.hide();searchSettings=false},
-                properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
-                    securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOff)){
-                UniversalSearchSettingsPage(activeMode,historyEnabled,calculatorEnabled,actionsEnabled,
-                    aiEnabled,aiBusy,appsEnabled,contactsEnabled,shortcutsEnabled,webEnabled,contactsGranted,shortcutGranted,
-                    resultOrder=resultOrder,onResultOrder={v->if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){resultOrder=SearchOrder.sanitize(v);revision++}else toast("Could not save search setting")},
-                    standardBadges=standardBadges,onStandardBadges={v->saveSource("search_standard_badges",v){standardBadges=v}},
-                    resultFilters=resultFilters,onResultFilters={v->saveSource("search_result_filters",v){resultFilters=v;resultFilter="all"}},
-                    directAi=directAi,onDirectAi={v->saveSource("search_ai_direct",v){directAi=v}},
-                    onApps={v->saveSource("search_apps_enabled",v){appsEnabled=v}},
-                    onContacts={v->saveSource("search_contacts_enabled",v){contactsEnabled=v}},
-                    onShortcuts={v->saveSource("search_shortcuts_enabled",v){shortcutsEnabled=v}},
-                    webOrigin=webOrigin.orEmpty(),
-                    onWebOrigin={raw->
-                        val next=WebSearchEngine.origin(raw)
-                        if(raw.isNotBlank()&&next==null)toast("Enter a valid HTTPS server origin")
-                        else if(prefs.edit().putString(WebSearchEngine.ORIGIN_KEY,next).putBoolean(WebSearchEngine.ENABLED_KEY,false).commit()){
-                            webOrigin=next;webRequested=false;revision++
-                        }else toast("Could not save search server")
-                    },
-                    onWeb={v->if(!v||webOrigin!=null)saveSource(WebSearchEngine.ENABLED_KEY,v){webRequested=v}},
-                    onContactPermission={contactPermission.launch(android.Manifest.permission.READ_CONTACTS)},
-                    onConfigure={aiCredentialSettings=true},
-                    onBack={keyboard?.hide();searchSettings=false},
-                    onMode={value->if(prefs.edit().putString("search_mode",value).commit()){activeMode=value;revision++}else toast("Could not save search setting")},
-                    onHistory={value->if(setSearchHistory(value))historyEnabled=value},
-                    conversions=conversionsEnabled,onConversions={v->saveSource(SearchConversions.ENABLED,v){conversionsEnabled=v}},
-                    compactApps=compactApps,onCompactApps={v->saveSource(SearchConversions.COMPACT,v){compactApps=v;expandedApps=false}},
-                    autoKeyboard=autoKeyboard,onAutoKeyboard={v->saveSource(SearchConversions.KEYBOARD,v){autoKeyboard=v}},
-                    onCalculator={value->if(prefs.edit().putBoolean("search_calculator_enabled",value).commit()){calculatorEnabled=value;revision++}else toast("Could not save search setting")},
-                    onActions={value->if(prefs.edit().putBoolean("search_actions_enabled",value).commit()){actionsEnabled=value;revision++}else toast("Could not save search setting")})
-            }
-        }
-        if(searchSettings&&aiCredentialSettings){
-            Dialog(onDismissRequest={keyboard?.hide();aiCredentialSettings=false},
-                properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false,
-                    securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)){
-                SearchAiCredentialsPage(
-                    if(aiEnabled)SearchAi.Config(aiModel,aiToken) else null,
-                    aiBusy,aiRemembered,
-                    onBack={keyboard?.hide();aiCredentialSettings=false},
-                    onEnable={config,rememberKey->
-                        val ok=if(rememberKey)openRouterVault.save(config) else openRouterVault.clear()
-                        if(ok){
-                            aiModel=config.model;aiToken=config.token;aiRemembered=rememberKey
-                            aiEnabled=true;invalidateAi();keyboard?.hide();aiCredentialSettings=false;searchSettings=false
-                        }else toast("Secure credential storage unavailable; no configuration applied")
-                    },
-                    onDisable={disableAi();aiConsent=null})
-            }
-        }
-        if(expandedAnswer){
+        if(!suspended&&fileSearch)LocalFileSearchPanel(query){fileSearch=false}
+        if(!suspended&&expandedAnswer){
             Dialog(onDismissRequest={expandedAnswer=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
                 Surface(Modifier.fillMaxSize(),color=scheme.background){
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)){
@@ -2931,7 +2916,7 @@ class HomeActivity : ComponentActivity() {
                 }
             }
         }
-        aiConsent?.let{question->
+        if(!suspended)aiConsent?.let{question->
             AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask with web?" else "Send to OpenRouter?")},text={
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Surface(shape=RoundedCornerShape(12.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
