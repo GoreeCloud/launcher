@@ -108,10 +108,26 @@ def search_settings():
         if "Universal Search Settings" in titles:return False
         time.sleep(.3)
     raise AssertionError("Neither legacy nor unified settings opened")
-def configure_synthetic_key():
-    search_settings()
-    settings_item("Configure AI Support")
+def open_ai_credentials(unified):
+    if unified:
+        # Use the actual searchable catalog, not a coordinate scroll across
+        # a long group whose partially visible title can be clipped by chrome.
+        find("Launcher Settings")
+        tap("Search settings")
+        touch("text","Configure%sAI%sSuppor")
+        find("1 matching setting")
+        find("Launcher Settings")
+        result=find("Configure AI Support")
+        header=bounds(find("Launcher Settings"))
+        assert bounds(result)[1]>=header[3],"AI settings result overlaps header"
+        touch("tap",*center(result))
+    else:
+        settings_item("Configure AI Support")
     find("AI Support configuration")
+
+def configure_synthetic_key():
+    unified=search_settings()
+    open_ai_credentials(unified)
     tap("OpenRouter API key")
     touch("text","gc-disposable-qa-key-never-send")
     settings_item("Save and enable AI")
@@ -120,12 +136,14 @@ def configure_synthetic_key():
     find("Page 1 of 2","content-desc")
 def assert_vault_configured():
     unified=search_settings()
-    settings_item("Configure AI Support")
-    find("AI Support configuration")
+    open_ai_credentials(unified)
     find("Configured")
     tap("Back")
     find("Launcher Settings" if unified else "Universal Search Settings")
-    if unified:tap("Back from settings","content-desc")
+    if unified:
+        tap("Clear settings search","content-desc")
+        find("Launcher Settings")
+        tap("Back from settings","content-desc")
     else:tap("Back")
     find("Universal Search query","content-desc")
     tap("Close Universal Search","content-desc")
