@@ -1021,6 +1021,39 @@ class HomeActivity : ComponentActivity() {
     }
     private fun widgetId(page:Int,slot:Int=0)=prefs.getInt(WidgetSlots.idKey(page,slot),-1)
     private fun widgetIds(page:Int)=List(WidgetSlots.CAPACITY){widgetId(page,it)}
+    private fun validWidget(target:WidgetTarget)=target.page in 0 until pages()&&target.matches(widgetId(target.page,target.slot))
+    private fun repositionWidget(target:WidgetTarget,bottom:Boolean):Boolean{
+        if(!allowLayoutEdit()||!validWidget(target)||prefs.getInt("pending_widget",-1)>=0)return false
+        val key="widget_bottom_"+target.page
+        if(WidgetSlots.bottom(target.slot,prefs.getBoolean(key,false))==bottom)return false
+        if(!prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).commit()){toast("Could not move widget");return false}
+        revision++;return true
+    }
+    private fun moveWidgetToPage(target:WidgetTarget,destination:Int):Boolean{
+        if(!allowLayoutEdit()||!validWidget(target)||destination !in 0 until pages()||prefs.getInt("pending_widget",-1)>=0)return false
+        val slot=WidgetSlots.transferSlot(target,widgetIds(target.page),widgetIds(destination),destination,
+            prefs.getBoolean("widget_bottom_"+destination,false))?:run{toast("No free widget position");return false}
+        val height=prefs.getInt(WidgetSlots.heightKey(target.page,target.slot),120).coerceIn(80,240)
+        val editor=prefs.edit().remove(WidgetSlots.idKey(target.page,target.slot)).remove(WidgetSlots.heightKey(target.page,target.slot))
+            .putInt(WidgetSlots.idKey(destination,slot),target.id).putInt(WidgetSlots.heightKey(destination,slot),height)
+        if(!editor.commit()){toast("Could not move widget");return false}
+        revision++;return true
+    }
+    private fun widgetDrag(target:WidgetTarget,dx:Float,dy:Float){
+        if(!validWidget(target))return
+        val bottom=WidgetSlots.bottom(target.slot,prefs.getBoolean("widget_bottom_"+target.page,false))
+        val destination=WidgetSlots.dragDestination(bottom,dx,dy,48f*resources.displayMetrics.density)?:return
+        if(repositionWidget(target,destination))toast(if(destination)"Widget moved to bottom" else "Widget moved to top")
+    }
+    private fun resizeWidget(target:WidgetTarget,delta:Int):Boolean{
+        if(!allowLayoutEdit()||!validWidget(target)||delta !in listOf(-40,40))return false
+        val key=WidgetSlots.heightKey(target.page,target.slot)
+        val height=prefs.getInt(key,120).coerceIn(80,240)
+        val next=(height+delta).coerceIn(80,240)
+        if(next==height)return false
+        if(!prefs.edit().putInt(key,next).commit()){toast("Could not resize widget");return false}
+        revision++;return true
+    }
     private fun clearPending(delete: Boolean) {
         val id=prefs.getInt("pending_widget",-1)
         if (delete && id >= 0) runCatching { widgetHost.deleteAppWidgetId(id) }
@@ -2429,48 +2462,13 @@ class HomeActivity : ComponentActivity() {
                     "${index+1}. ${app(key)?.label?:"Unavailable app"} · move up" to {val old=list("members_$selected");if(index>0)put("members_$selected",Workspace.move(old,index,index-1))}
                 })
                 "removeFolder" -> AlertDialog(onDismissRequest={dialog="folder"},title={Text("Remove folder?")},text={Text("Only the folder shortcut is removed. Installed apps remain available.")},confirmButton={TextButton(onClick={removeFolder(selectedPage,selected);dialog=""}){Text("Remove")}},dismissButton={TextButton(onClick={dialog="folder"}){Text("Cancel")}})
-                "widgets" -> {
-                    val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
-                    val slots=widgetIds(selectedPage)
-                    val free=WidgetSlots.freeSlot(slots)
-                    val actions=slots.flatMapIndexed{slot,id->if(id<0)emptyList() else {
-                        val position=if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_$selectedPage",false)))"bottom" else "top"
-                        val heightKey=WidgetSlots.heightKey(selectedPage,slot)
-                        val preferred=prefs.getInt(heightKey,120).coerceIn(80,240)
-                        buildList<Pair<String,()->Unit>>{
-                            if(preferred>80)add("Shorter $position widget" to {prefs.edit{putInt(heightKey,(preferred-40).coerceAtLeast(80))};revision++})
-                            if(preferred<240)add("Taller $position widget" to {prefs.edit{putInt(heightKey,(preferred+40).coerceAtMost(240))};revision++})
-                            add("Move $position widget" to {prefs.edit{putBoolean("widget_bottom_$selectedPage",!prefs.getBoolean("widget_bottom_$selectedPage",false))};revision++})
-                            add("Remove $position widget" to {widgetTarget=WidgetTarget(selectedPage,slot,id);widgetReturn="widgets";dialog="removeWidget"})
-                        }
-                    }}
-                    WidgetPickerDialog(providers,actions,free!=null,close={dialog=""},add={info->
-                        if(allowLayoutEdit()&&WidgetSlots.freeSlot(widgetIds(selectedPage))!=null){
-                            dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)
-                        }
-                    })
-                }
-                "widgetOptions" -> {
-                    val target=widgetTarget
-                    if(target==null||!target.matches(widgetId(target.page,target.slot))){
-                        LaunchedEffect(target){dialog="";widgetTarget=null}
-                    }else{
-                        val heightKey=WidgetSlots.heightKey(target.page,target.slot)
-                        val preferred=prefs.getInt(heightKey,120).coerceIn(80,240)
-                        val bottom=WidgetSlots.bottom(target.slot,prefs.getBoolean("widget_bottom_${target.page}",false))
-                        val valid={target.matches(widgetId(target.page,target.slot))}
-                        AlertDialog(onDismissRequest={dialog="";widgetTarget=null},title={Text("Widget options")},
-                            text={Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                Text("Manage this widget without changing your apps.",style=MaterialTheme.typography.bodySmall)
-                                TextButton(enabled=preferred>80,onClick={if(valid()){prefs.edit{putInt(heightKey,(preferred-40).coerceAtLeast(80))};revision++};dialog=""}){Text("Shorter")}
-                                TextButton(enabled=preferred<240,onClick={if(valid()){prefs.edit{putInt(heightKey,(preferred+40).coerceAtMost(240))};revision++};dialog=""}){Text("Taller")}
-                                TextButton(onClick={if(valid()){prefs.edit{putBoolean("widget_bottom_${target.page}",!prefs.getBoolean("widget_bottom_${target.page}",false))};revision++};dialog=""}){Text(if(bottom)"Move to top" else "Move to bottom")}
-                                HorizontalDivider()
-                                TextButton(onClick={widgetReturn="widgetOptions";dialog="removeWidget"}){Text("Remove widget",color=scheme.error)}
-                            }},
-                            confirmButton={TextButton(onClick={dialog="";widgetTarget=null}){Text("Done")}})
-                    }
-                }
+                "widgets" -> WidgetCatalog(selectedPage,{dialog=""},{target->
+                    widgetTarget=target;widgetReturn="widgets";dialog="removeWidget"
+                },{info->dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)})
+                "widgetOptions" -> WidgetOptionsRoute(widgetTarget,count>1,{dialog="";widgetTarget=null},
+                    {dialog="widgetMovePage"},{widgetReturn="widgetOptions";dialog="removeWidget"})
+                "widgetMovePage" -> WidgetPageMenu(widgetTarget,primaryHomePage,{dialog="widgetOptions"},
+                    {dialog="";widgetTarget=null;requestedPage=it},{dialog="";widgetTarget=null})
                 "removeWidget" -> AlertDialog(onDismissRequest={dialog=widgetReturn},title={Text("Remove widget?")},text={Text("The widget will be removed from this home screen. The installed app stays unchanged.")},
                     confirmButton={TextButton(onClick={
                         val target=widgetTarget
@@ -3240,6 +3238,73 @@ class HomeActivity : ComponentActivity() {
             if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
+    @Composable private fun WidgetCatalog(page:Int,close:()->Unit,remove:(WidgetTarget)->Unit,add:(AppWidgetProviderInfo)->Unit){
+        val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
+        val slots=widgetIds(page)
+        val free=WidgetSlots.freeSlot(slots)
+        val actions=slots.flatMapIndexed{slot,id->if(id<0)emptyList() else {
+            val position=if(WidgetSlots.bottom(slot,prefs.getBoolean("widget_bottom_"+page,false)))"bottom" else "top"
+            val preferred=prefs.getInt(WidgetSlots.heightKey(page,slot),120).coerceIn(80,240)
+            val target=WidgetTarget(page,slot,id)
+            buildList<Pair<String,()->Unit>>{
+                if(preferred>80)add("Shorter $position widget" to {resizeWidget(target,-40)})
+                if(preferred<240)add("Taller $position widget" to {resizeWidget(target,40)})
+                add("Move $position widget" to {repositionWidget(target,position=="top")})
+                add("Remove $position widget" to {remove(target)})
+            }
+        }}
+        WidgetPickerDialog(providers,actions,free!=null,close=close,add={info->
+            if(allowLayoutEdit()&&WidgetSlots.freeSlot(widgetIds(page))!=null)add(info)
+        })
+    }
+    @Composable private fun WidgetOptionsRoute(target:WidgetTarget?,hasOtherPages:Boolean,close:()->Unit,movePage:()->Unit,remove:()->Unit){
+        if(target==null||!target.matches(widgetId(target.page,target.slot))||!validWidget(target)){
+            LaunchedEffect(target){close()}
+        }else WidgetOptionsPanel(target,hasOtherPages,close,movePage,remove)
+    }
+    @Composable private fun WidgetPageMenu(target:WidgetTarget?,primaryHomePage:Int,back:()->Unit,moved:(Int)->Unit,invalid:()->Unit){
+        if(target==null||!validWidget(target)){
+            LaunchedEffect(target){invalid()}
+        }else Menu("Move widget to page",back,(0 until pages()).filter{it!=target.page&&WidgetSlots.freeSlot(widgetIds(it))!=null}.map{destination->
+            HomePageSettings.title(destination,prefs.getString(HomePageSettings.nameKey(destination),null),primaryHomePage) to {
+                if(moveWidgetToPage(target,destination))moved(destination)
+            }
+        })
+    }
+    @Composable private fun WidgetOptionsPanel(target:WidgetTarget,hasOtherPages:Boolean,close:()->Unit,movePage:()->Unit,remove:()->Unit){
+        val scheme=MaterialTheme.colorScheme
+        val height=prefs.getInt(WidgetSlots.heightKey(target.page,target.slot),120).coerceIn(80,240)
+        val bottom=WidgetSlots.bottom(target.slot,prefs.getBoolean("widget_bottom_"+target.page,false))
+        val title=runCatching{manager.getAppWidgetInfo(target.id)?.loadLabel(packageManager)}.getOrNull()?.takeIf{it.isNotBlank()}?:"Widget"
+        val otherFree=hasOtherPages&&(0 until pages()).any{it!=target.page&&WidgetSlots.freeSlot(widgetIds(it))!=null}
+        AlertDialog(onDismissRequest=close,title={
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Surface(shape=RoundedCornerShape(12.dp),color=scheme.secondaryContainer){Box(Modifier.size(42.dp),contentAlignment=Alignment.Center){Glyph("widgets",scheme.onSecondaryContainer)}}
+                Column(Modifier.weight(1f)){Text("Widget options",style=MaterialTheme.typography.titleLarge);Text(title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)}
+            }
+        },text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Page "+(target.page+1)+" · "+if(bottom)"Bottom" else "Top",style=MaterialTheme.typography.labelMedium,color=scheme.onSurfaceVariant)
+                Text("Hold, then drag vertically to move between positions.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+                WidgetMenuAction("Shorter","minus",height>80,{if(resizeWidget(target,-40))close()})
+                WidgetMenuAction("Taller","plus",height<240,{if(resizeWidget(target,40))close()})
+                HorizontalDivider()
+                WidgetMenuAction(if(bottom)"Move to top" else "Move to bottom",if(bottom)"up" else "down",true,{if(repositionWidget(target,!bottom))close()})
+                if(hasOtherPages)WidgetMenuAction("Move to another page","move",otherFree,movePage)
+                HorizontalDivider()
+                WidgetMenuAction("Remove widget","trash",true,remove,destructive=true)
+            }
+        },confirmButton={IconButton(onClick=close,modifier=Modifier.semantics{contentDescription="Close widget options"}){Glyph("close",scheme.onSurface)}})
+    }
+    @Composable private fun WidgetMenuAction(label:String,glyph:String,enabled:Boolean,action:()->Unit,destructive:Boolean=false){
+        val scheme=MaterialTheme.colorScheme
+        val ink=if(!enabled)scheme.onSurface.copy(alpha=.38f) else if(destructive)scheme.error else scheme.onSurface
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled=enabled,onClick=action).padding(horizontal=10.dp,vertical=6.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Glyph(glyph,ink);Text(label,color=ink,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        }
+    }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int,onOptions:(Int)->Unit) {
         val id=widgetId(page,slot);val info=manager.getAppWidgetInfo(id)
@@ -3251,7 +3316,10 @@ class HomeActivity : ComponentActivity() {
             val width=maxWidth.value.toInt().coerceAtLeast(1)
             if(info==null)Text("Widget unavailable. Hold to manage.",color=Color.White,modifier=Modifier.fillMaxSize().combinedClickable(onClick={currentOptions(id)},onLongClick={currentOptions(id)}))
             else key(id){AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxSize(),update={view->
-                (view as? LauncherWidgetView)?.options={currentOptions(id)}
+                (view as? LauncherWidgetView)?.apply{
+                    options={currentOptions(id)}
+                    reposition={dx,dy->widgetDrag(WidgetTarget(page,slot,id),dx,dy)}
+                }
                 if(Build.VERSION.SDK_INT>=31)view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat())))else view.updateAppWidgetSize(null,width,height,width,height)
             })}
         }

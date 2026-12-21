@@ -1472,6 +1472,48 @@ widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
 x,y=center(widget)
 touch("swipe",x,y,x,y,900)
 wait_for("Widget options")
+tap("Move to bottom")
+wait_for("Page 1 of 2","content-desc")
+assert widget_ids()==bound,"Moving widget changed host ID"
+def widget_bottom():
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    return next((n.get("value")=="true" for n in root if n.get("name")=="widget_bottom_0"),False)
+assert widget_bottom(),"Menu move did not persist bottom position"
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+x,y=center(widget)
+touch("draganddrop",x,y,x,max(80,y-350),1600)
+deadline=time.monotonic()+10
+while widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
+assert not widget_bottom(),"Hold-and-drag did not move widget to top"
+assert widget_ids()==bound,"Widget drag changed host ID"
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+x,y=center(widget)
+touch("swipe",x,y,x,y,900)
+wait_for("Widget options")
+tap("Move to another page")
+wait_for("Move widget to page")
+page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+assert len(page_choices)==1,"Expected one available destination page"
+touch("tap",*center(page_choices[0]))
+wait_for("Page 2 of 2","content-desc")
+moved=widget_ids()
+assert list(moved.values())==list(bound.values()) and set(moved)!=set(bound),"Widget page move changed or lost ID"
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+x,y=center(widget)
+touch("swipe",x,y,x,y,900)
+wait_for("Widget options")
+tap("Move to another page")
+wait_for("Move widget to page")
+page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+assert len(page_choices)==1,"Expected one available return page"
+touch("tap",*center(page_choices[0]))
+wait_for("Page 1 of 2","content-desc")
+assert list(widget_ids().values())==list(bound.values()),"Widget return changed host ID"
+bound=widget_ids()
+widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+x,y=center(widget)
+touch("swipe",x,y,x,y,900)
+wait_for("Widget options")
 tap("Remove widget")
 wait_for("Remove widget?")
 tap("Cancel")
