@@ -20,7 +20,8 @@ jobs:
   motion:
     runs-on: ubuntu-latest
     # Full regression includes onboarding, managed profiles and interaction checks.
-    timeout-minutes: 45
+    # Allow the complete expanded suite and evidence upload to finish on slower runners.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
