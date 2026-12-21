@@ -38,6 +38,20 @@ class FolderPreferencesTest {
         assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
         assertEquals(5,FolderPreferences.effectiveColumns(5,600,Float.NaN))
     }
+    @Test fun folderLabelsAreOptInAndExplicitChoicesSurviveBackup(){
+        assertFalse(FolderPreferences().labels)
+        assertFalse(FolderPreferences.from(emptyMap<String,Any>()).labels)
+        assertFalse(FolderPreferences.from(mapOf("folder_labels" to "true")).labels)
+        assertTrue(FolderPreferences.from(mapOf("folder_labels" to true)).labels)
+        assertFalse(FolderPreferences.from(mapOf("folder_labels" to false)).labels)
+        val base=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "")
+        for(enabled in listOf(true,false)){
+            val saved=base+("folder_labels" to enabled)
+            assertEquals(enabled,FolderPreferences.from(LayoutBackup.decode(LayoutBackup.encode(saved))).labels)
+        }
+        assertFalse(FolderPreferences.from(LayoutBackup.decode(LayoutBackup.encode(base))).labels)
+        assertTrue(FolderPreferences.from(emptyMap<String,Any>()).title)
+    }
     @Test fun folderLabelsHaveTwoLineSpaceAndResponsiveColumns(){
         assertEquals(98,FolderPreferences.tileHeight(48,true,false,1f))
         assertEquals(76,FolderPreferences.tileHeight(48,false,false,1f))

@@ -722,7 +722,10 @@ def exercise_default_home_items(*, remove_defaults=True):
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
     mode("Manual shortcuts")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Folder appearance");tap("Preview · Grid");tap("First app icon")
+    settings_item("Folder appearance")
+    wait_for("App labels · Hidden")
+    tap("App labels · Hidden");wait_for("App labels · Shown")
+    tap("Preview · Grid");tap("First app icon")
     wait_for("Preview · First app icon")
     tap("Surface · White");wait_for("Folder surface")
     tap("Folder opacity 90 percent","content-desc")
@@ -747,11 +750,15 @@ def exercise_default_home_items(*, remove_defaults=True):
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
+    assert next(n.get("value") for n in root if n.get("name")=="folder_labels")=="true","Folder labels opt-in not saved"
     assert values.get("folder_tone")=="frosted","Folder surface not saved"
     assert next(n.get("value") for n in root if n.get("name")=="folder_opacity")=="90","Folder opacity not saved"
     # Restore baseline style through the same public controls before unrelated gesture fixtures.
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid")
+    settings_item("Folder appearance")
+    wait_for("App labels · Shown")
+    tap("App labels · Shown");wait_for("App labels · Hidden")
+    tap("Preview · First app icon");tap("Grid")
     tap("Surface · Frosted");wait_for("Folder surface")
     # Horizontal opacity chips may be clipped on a narrow dialog.
     for _ in range(4):

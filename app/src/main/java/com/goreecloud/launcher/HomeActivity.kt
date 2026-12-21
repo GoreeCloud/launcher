@@ -2272,7 +2272,10 @@ class HomeActivity : ComponentActivity() {
                         "Shape · ${FolderPreferences.shapes.getValue(settings.shape)}" to {choose("folder_shape")},
                         "Surface · ${FolderPreferences.tones.getValue(settings.tone)}" to {dialog="folderSurface"},
                         "Folder title · "+(if(settings.title)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_title",!settings.title)};revision++},
-                        "App labels · "+(if(settings.labels)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_labels",!settings.labels)};revision++}
+                        "App labels · "+(if(settings.labels)"Shown" else "Hidden") to {
+                            if(prefs.edit().putBoolean("folder_labels",!settings.labels).commit())revision++
+                            else toast("Could not save folder label preference")
+                        }
                     )else listOf(
                         "Window · ${FolderPreferences.windows.getValue(settings.window)}" to {choose("folder_window")},
                         "Scroll · ${FolderPreferences.scrolling.getValue(settings.scroll)}" to {choose("folder_scroll")},

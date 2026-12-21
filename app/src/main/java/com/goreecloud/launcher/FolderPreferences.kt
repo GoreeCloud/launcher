@@ -4,7 +4,7 @@ package com.goreecloud.launcher
 internal data class FolderPreferences(
     val columns:Int=3,val preview:String="grid",val shape:String="rounded",
     val window:String="panel",val scroll:String="vertical",val sort:String="saved",
-    val labels:Boolean=true,val title:Boolean=true,val tone:String="light",val search:Boolean=false,val opacity:Int=100
+    val labels:Boolean=false,val title:Boolean=true,val tone:String="light",val search:Boolean=false,val opacity:Int=100
 ){
     companion object {
         val previews=linkedMapOf("grid" to "Grid","first" to "First app icon","stack" to "Stack","symbol" to "Folder symbol")
@@ -27,7 +27,7 @@ internal data class FolderPreferences(
             fun value(key:String,default:String)=(p[key] as? String)?.takeIf{it in enums.getValue(key)}?:default
             return FolderPreferences((p[COLUMNS] as? Int?:3).coerceIn(columnRange),value("folder_preview","grid"),
                 value("folder_shape","rounded"),value("folder_window","panel"),value("folder_scroll","vertical"),
-                value("folder_sort","saved"),p["folder_labels"] as? Boolean?:true,p["folder_title"] as? Boolean?:true,value("folder_tone","light"),p["folder_search"] as? Boolean?:false,opacity(p[OPACITY]))
+                value("folder_sort","saved"),p["folder_labels"] as? Boolean?:false,p["folder_title"] as? Boolean?:true,value("folder_tone","light"),p["folder_search"] as? Boolean?:false,opacity(p[OPACITY]))
         }
         fun visible(members:List<String>,labels:Map<String,String>,hidden:Set<String>,
                     records:Map<String,UsageRank.Record>,sort:String):List<String>{
