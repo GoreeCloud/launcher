@@ -8,7 +8,7 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 ## Current status
 - **Published stable:** v0.20.3 (Build 50).
 - **Integrated on main:** v0.20.17 (Build 64), not a published release.
-- **Development candidate:** v0.20.18 (Build 65). Folder, widget, dock, settings and weather consolidation; see the [changelog](docs/CHANGELOGS.md). Exact-revision checks, compatible signing and physical-device acceptance are required before release. Do not assume a candidate can update an installed stable build; the signing certificates must be compatible.
+- **Development candidate:** v0.20.18 (Build 65). Folder, widget, dock, settings and weather consolidation; see the [changelog](docs/CHANGELOGS.md). Exact-revision checks, compatible signing and physical-device acceptance are required before release. Current candidates cannot update an installed v0.20.3 in place because the signing certificates differ; see [moving from v0.20.3](docs/MIGRATING-FROM-0.20.3.md).
 
 ## v0.20.5 — Build 52 (historical)
 This historical incremental update included:
