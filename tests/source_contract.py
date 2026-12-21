@@ -320,7 +320,13 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('FolderPreferences.OPACITY to FolderPreferences.opacityRange',backup)
         self.assertIn('FolderSurfacePicker(FolderPreferences.from(prefs.all)',activity)
         self.assertIn('folderMaterial(shape,material)',activity)
-        self.assertIn('folderMaterial(RoundedCornerShape(30.dp),material)',activity)
+        self.assertIn('folderPanelSurface(RoundedCornerShape(30.dp),material,',activity)
+        self.assertIn('(if(material.opaque)shadow(elevation,shape) else this).folderMaterial(shape,material)',material)
+        # Elevation on a transparent Surface renders its shadow over the painted material.
+        for surface in re.findall(r'Surface\((?:[^(){}]|\([^()]*\))*?\{',activity):
+            self.assertFalse('color=Color.Transparent' in surface and 'shadowElevation' in surface)
+        start=activity.index('Surface(shape=RoundedCornerShape(30.dp),color=Color.Transparent')
+        self.assertNotIn('shadowElevation',activity[start:activity.index('paneTitle',start)])
         self.assertIn('folderMaterial(initial.copy(tone=tone,opacity=opacity),scheme)',material)
         self.assertIn('save(tone,opacity)',material)
 

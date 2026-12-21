@@ -3512,8 +3512,7 @@ class HomeActivity : ComponentActivity() {
                 val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
                 val content:@Composable ()->Unit={
                     Surface(shape=RoundedCornerShape(30.dp),color=Color.Transparent,contentColor=ink,
-                        shadowElevation=if(expanded)2.dp else 8.dp,
-                        modifier=Modifier.width(panelWidth).heightIn(max=viewportHeight.coerceAtLeast(1.dp)).folderMaterial(RoundedCornerShape(30.dp),material)
+                        modifier=Modifier.width(panelWidth).heightIn(max=viewportHeight.coerceAtLeast(1.dp)).folderPanelSurface(RoundedCornerShape(30.dp),material,if(expanded)2.dp else 8.dp)
                             .semantics{paneTitle=if(expanded)"Expanded folder" else "Compact folder";isTraversalGroup=true}){
                         BoxWithConstraints(Modifier.padding(horizontal=12.dp,vertical=10.dp)){
                             val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)
