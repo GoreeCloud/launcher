@@ -125,6 +125,23 @@ def assert_folder_header(first,search_enabled=False):
         assert not any(n.get("text")=="Find apps in folder" for n in tree()),"Folder search must be off by default"
     assert not any(re.fullmatch(r"\d+ apps?",n.get("text") or "") for n in tree()),"Folder must not display a membership count"
 
+def assert_uniform_folder_panel(title,last,close):
+    """Default White folder must be one opaque color, including the padding around its content."""
+    density=int(re.findall(r"density:\s*(\d+)",run("shell","wm","density"))[-1])
+    dp=lambda value:int(value*density/160)
+    raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35)
+    w,h,fmt=struct.unpack_from("<III",raw)
+    assert fmt in (1,2) and 0<w<=4096 and 0<h<=4096,"Unexpected emulator screenshot format"
+    offset=len(raw)-w*h*4
+    assert offset in (12,16),"Unexpected screenshot stride or header"
+    points=panel_sample_points(title,last,close,dp)
+    colors={name:tuple(raw[offset+(y*w+x)*4:offset+(y*w+x)*4+3]) for name,(x,y) in points.items()}
+    assert all(min(rgb)>=250 for rgb in colors.values()),f"White folder panel is not uniform: {colors}"
+def panel_sample_points(title,last,close,dp):
+    row=(title[1]+title[3])//2
+    return {"left padding":(title[0]-dp(6),row),"header gap":(title[2]-dp(4),row),
+            "right padding":(close[2]+dp(6),row),"bottom padding":((title[0]+title[2])//2,last[3]+dp(5))}
+
 def center(n):
     x1,y1,x2,y2=bounds(n)
     return ((x1+x2)//2,(y1+y2)//2)
@@ -697,6 +714,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert actions[3]<=first[1],"Folder actions must be above app grid"
     assert_folder_header(first)
+    assert_uniform_folder_panel(bounds(wait_for("GoreeCloud")),first,bounds(wait_for("Close folder","content-desc")))
     capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")

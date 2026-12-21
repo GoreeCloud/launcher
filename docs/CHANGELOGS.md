@@ -8,6 +8,7 @@
 - Automatic coarse-location weather with explicit opt-in; eight dock materials with Soft glass default.
 - Stabilize Glance weather: leaving Home during a request, or a failed request, no longer blocks weather for the full 15-minute interval (bounded 60-second retry), and an unexpired reading stays visible, labeled cached, while location resolves or is unavailable. Add cancellation, retry-bound, superseded-ticket and cache-expiry regressions. No new permission, endpoint or persistence.
 - Move individual members between user folders by drag or explicit accessible destination, and move default live folders between Home pages; placement follows page reorder and is included in portable layout backups. Older versions may reject backups containing the new fields.
+- Correct open folders: draw the panel shadow behind the folder color instead of over it, removing the gray frame and hard-edged inner box. Translucent surfaces have no shadow. Add a rendered-pixel check of the default White panel.
 - Documentation: record the founder decision that users enter their own SearXNG server; remove conflicting fixed-instance guidance. App behavior is unchanged.
 - White folders with search and app labels off by default, opt-in two-line labels, ten surface styles, bounded opacity and portable preferences.
 - Widget top/bottom and page movement preserves existing widget bindings; direct folder-member drag targets Home or dock. Unrestricted grid placement and actual wallpaper blur are not implemented.

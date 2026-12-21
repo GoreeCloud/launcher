@@ -15,6 +15,43 @@ class LayoutBackupTest {
         assertEquals(true,result["search_web_enabled"])
         assertFalse(result.containsKey("openrouter_token"))
     }
+    /** Fixed field set written by public v0.20.3; its users can move only through export and import. */
+    @Test fun publicV0203BackupStillImports(){
+        val fixture="""
+            format=goreecloud-launcher-layout-1
+            page_count=2
+            home=com.a/.Main\n$id
+            home_page_1=com.b/.Other
+            home_slots_0=3,7
+            dock=com.c/.Main
+            hidden=com.d/.Main
+            favorites=com.a/.Main
+            name_${id.replace(":","\\:")}=Family
+            members_${id.replace(":","\\:")}=com.a/.Main\ncom.e/.Main
+            columns=5
+            rows=6
+            drawer_columns=5
+            icon_size=48
+            dock_pages=1
+            labels=true
+            show_dock=true
+            search_web_enabled=true
+            icon_shape=circle
+            swipe_down=search
+            drawer_sort=ascending
+            search_mode=windowed
+        """.trimIndent().toByteArray()
+        val result=LayoutBackup.decode(fixture)
+        assertEquals("com.a/.Main\n$id",result["home"])
+        assertEquals("3,7",result["home_slots_0"])
+        assertEquals("com.a/.Main\ncom.e/.Main",result["members_$id"])
+        assertEquals(48,result["icon_size"])
+        assertEquals("windowed",result["search_mode"])
+        // Importing must not enable web search against any server.
+        assertFalse(result.containsKey(WebSearchEngine.ENABLED_KEY))
+        assertFalse(result.containsKey(WebSearchEngine.ORIGIN_KEY))
+        assertEquals(result,LayoutBackup.decode(LayoutBackup.encode(result)))
+    }
     @Test fun unknownFieldRejected() {
         val bytes=LayoutBackup.encode(values)+"widget_0=1\n".toByteArray()
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(bytes)}

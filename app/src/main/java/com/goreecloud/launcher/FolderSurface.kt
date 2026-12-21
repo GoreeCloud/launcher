@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -21,10 +22,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** All folder surfaces share this local material. No wallpaper capture or backdrop sampling. */
-internal data class FolderMaterial(val colors:List<Color>,val ink:Color,val edge:Color?=null)
+internal data class FolderMaterial(val colors:List<Color>,val ink:Color,val edge:Color?=null){
+    /** Only an opaque material may cast a platform shadow; translucent ones would show it inside the panel. */
+    val opaque:Boolean get()=colors.all{it.alpha>=1f}
+}
 internal fun folderMaterial(settings:FolderPreferences,scheme:ColorScheme):FolderMaterial{
     val tone=settings.tone
     val colors=when(tone){
@@ -50,6 +55,10 @@ internal fun Modifier.folderMaterial(shape:Shape,material:FolderMaterial):Modifi
     val painted=if(material.colors.size==1)clipped.background(material.colors.first()) else clipped.background(Brush.verticalGradient(material.colors))
     return material.edge?.let{painted.border(1.dp,it,shape)}?:painted
 }
+
+/** Draw the shadow behind the material. Elevation on a transparent Surface paints it over the folder color. */
+internal fun Modifier.folderPanelSurface(shape:Shape,material:FolderMaterial,elevation:Dp):Modifier=
+    (if(material.opaque)shadow(elevation,shape) else this).folderMaterial(shape,material)
 
 @Composable
 internal fun FolderSurfacePicker(initial:FolderPreferences,close:()->Unit,save:(String,Int)->Unit){
