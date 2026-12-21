@@ -1,12 +1,17 @@
 # GoreeCloud Launcher
 
-**Internal document revision:** rev.1 (first controlled baseline)  
-**Last edited:** 2026-12-09T09:15:10-06:00
+**Internal document revision:** rev.2  
+**Last edited:** 2026-12-21T14:40:00-06:00
 
 A native, privacy-first Android home-screen replacement inspired by Nova Launcher customization. Original Apache-2.0 source, not a Nova fork. Android 8+; no backend required.
 
-## v0.20.5 — Build 52 (release qualification)
-The numeric version is a candidate until the official signed GitHub release is published. Current stable is v0.20.3 Build 50. This incremental update includes:
+## Current status
+- **Published stable:** v0.20.3 (Build 50).
+- **Integrated on main:** v0.20.17 (Build 64), not a published release.
+- **Development candidate:** v0.20.18 (Build 65). Folder, widget, dock, settings and weather consolidation; see the [changelog](docs/CHANGELOGS.md). Exact-revision checks, compatible signing and physical-device acceptance are required before release. Do not assume a candidate can update an installed stable build; the signing certificates must be compatible.
+
+## v0.20.5 — Build 52 (historical)
+This historical incremental update included:
 - Configurable 4/5/6-app dock capacity, centered occupied slots, preserved pins, draft dock management, appearance and settings search.
 - Optional explicit wallpaper selection and application during onboarding, retained layout and Android Home role consent.
 - Personal and accessible related-profile drawer tabs, correct-profile launch, explicit device-local home pins, and profile lifecycle refresh. Android 15+ identifies managed Work profiles; older accessible related profiles are labeled Other. Portable layout backups exclude related-profile identities; no private-space permission.
@@ -17,7 +22,7 @@ The numeric version is a candidate until the official signed GitHub release is p
 - App-first Universal Search: no persistent AI configuration footer; AI controls reside in Universal Search Settings. Query-specific results and existing consent controls remain available.
 - Device-local workspace edit lock, home-page names and default page, independent dock icon size/labels, and enhanced local app matching.
 
-Automated qualification passed for the prior Build 51 runtime candidate c2183d4017cf6b17eec2ae3f85ddec056b029d9e. Build 52 assigns a strictly newer version to the corrective update; exact Build 52 qualification is pending. No runtime behavior changes in the version increment. Production signing, protected release provenance and physical acceptance remain required. Historical notes below describe earlier revisions, not the current release state.
+Historical notes below describe earlier revisions, not the current release state.
 
 **Make home your own.**
 
@@ -37,7 +42,7 @@ Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented 
 - Configure swipe up/down and double tap (double tap on empty workspace) to open drawer, search, edit, settings, or do nothing. Swipe up to open the drawer; long-press blank space or a page dot to edit. Compact page indicators use a selected pill and adjacent dots, with accessibility descriptions rather than visible page text.
 - Export/import a versioned local layout file via Android document picker, with a 256 KiB size bound, strict field and value validation, and explicit replacement confirmation. Files contain app component identifiers and folder names; choose a trusted destination. Widget IDs are excluded; restore is blocked while widgets or an unfinished binding exist.
 - Page zero, dock, hidden apps and preferences use the original local preference keys for upgrades. Upgrade runtime acceptance is pending.
-- No advertising, telemetry, or account requirement. Internet permission supports only explicit optional Universal Search AI requests; ordinary launcher functions remain local. Hidden apps are not a security boundary; widgets are third-party applications with their own permissions and privacy behavior. Cloud backup and device-transfer extraction are disabled for local data.
+- No advertising, telemetry, or account requirement. Internet permission supports only explicitly approved Universal Search AI requests and opt-in Glance weather. Weather needs separate consent plus Android approximate-location permission, runs only while Home is visible, and sends coordinates rounded to 0.1 degrees to Open-Meteo. Ordinary launcher functions remain local. Hidden apps are not a security boundary; widgets are third-party applications with their own permissions and privacy behavior. Cloud backup and device-transfer extraction are disabled for local data.
 
 - Default home and drawer grids: 6 rows × 5 columns; 4–7 rows and columns independently configurable. Fresh or explicitly applied recommended layouts seed two complete rows of apps (10 with 5 columns, 12 with 6 columns, independent of row count), excluding dock apps and hidden apps. Manual app additions and removals are not limited to the recommended count; the available grid capacity is the limit. Existing layouts and page counts are not silently replaced; Settings → Apply recommended home & dock replaces page-one app shortcuts and dock after confirmation. Folders on page one must be moved first.
 - Default dock chooses locally installed phone, SMS, mail, browser and camera handlers in order; unavailable or duplicate handlers leave unused spaces, rather than installing apps or inventing defaults. Translucent rounded gradient and border provide a frosted-glass appearance, without claiming actual wallpaper blur.
@@ -49,7 +54,7 @@ Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented 
 
 - Home Editor bottom actions: Wallpapers, Launcher Settings and Widgets. A dedicated plus glyph adds a page. Page-local arrow/trash glyphs and long-press horizontal drag support reordering/deletion; tapping the centered preview opens icon editing.
 - Full-screen categorized launcher settings cover home, drawer, appearance, gestures and privacy/recovery. Five columns by default, with explicit reset to 6 rows × 5 columns; existing customized grids are retained.
-- Ten original built-in procedural wallpaper designs (mountains, dunes, auroras, planet and folded gradients) render locally up to 1440 × 3168. Browse thumbnails, preview, then explicitly apply to Android home wallpaper. SET_WALLPAPER is used for explicit wallpaper application; INTERNET is used only for optional approved AI requests. No storage permission, automatic wallpaper change or wallpaper backup request.
+- Ten original built-in procedural wallpaper designs (mountains, dunes, auroras, planet and folded gradients) render locally up to 1440 × 3168. Browse thumbnails, preview, then explicitly apply to Android home wallpaper. SET_WALLPAPER is used for explicit wallpaper application; INTERNET is used only for optional approved AI requests and opt-in Glance weather. No storage permission, automatic wallpaper change or wallpaper backup request.
 - Drawer closes by swiping down at the top or using Android system navigation, without an in-drawer back button.
 
 - Favorites: long-press an app to add or remove it, tap the star in the drawer to filter, or manage the list in settings. Favorites are bounded to 200 apps, respect hidden-app filtering, and are included in local layout backups.
