@@ -10,6 +10,10 @@ The fixed HTTPS endpoint is https://api.open-meteo.com/v1/forecast. The service 
 
 Only while the standard primary Home is visible and resumed: obtain an approximate location through platform/AndroidX APIs, bound the request, round coordinates to 0.1 degrees before network access, and use the existing bounded TLS transport. Normal network metadata is visible to the provider. No redirects, 32 KiB response ceiling, validated units/codes/time, 20-second transport deadline, cancellation with best-effort disconnect. One request worker, no queue. Refresh interval 15 minutes; retain the last successful reading for the same approximate location in activity memory for up to one hour, labeling cached data after the refresh interval. Clear on explicit disable/revocation or configuration change; do not persist forecast or coordinates. Portable backups exclude weather keys. An already transmitted request cannot be recalled.
 
+## Release permission policy
+
+The release APK gate admits and requires ACCESS_COARSE_LOCATION for the automatic weather feature. Precise/background location, location foreground services and every other undeclared permission remain rejected. The Android runtime permission and provider consent are separate requirements; the packaging gate is not evidence of runtime consent.
+
 ## Qualification
 
 Unit fixtures must verify fixed origin, coarse quantization, consent and legacy migration denial, cache expiration, cancellation, malformed responses, and backup exclusion. Synthetic motion verifies fresh display, no manual fields, and cancel without writes. Live permission grant/denial, physical location acquisition, actual provider data, attribution readability and device acceptance require further qualification. No production release claim.
