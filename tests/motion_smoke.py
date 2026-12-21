@@ -115,10 +115,14 @@ def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     assert x2>x1 and y2>y1
     return x1,y1,x2,y2
-def assert_folder_header(first):
+def assert_folder_header(first,search_enabled=False):
     actions=bounds(wait_for("Folder actions","content-desc"))
-    search=bounds(wait_for("Find apps in folder"))
-    assert actions[3]<=search[1] and search[3]<=first[1],"Folder search must sit between header actions and app grid"
+    assert actions[3]<=first[1],"Folder actions must sit above app grid"
+    if search_enabled:
+        search=bounds(wait_for("Find apps in folder"))
+        assert actions[3]<=search[1] and search[3]<=first[1],"Folder search must sit between header actions and app grid"
+    else:
+        assert not any(n.get("text")=="Find apps in folder" for n in tree()),"Folder search must be off by default"
     assert not any(re.fullmatch(r"\d+ apps?",n.get("text") or "") for n in tree()),"Folder must not display a membership count"
 
 def center(n):
@@ -646,7 +650,7 @@ def exercise_launcher_layout_modes():
     l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
     x=(l+r)//2;y=t+(b-t)//3
     touch("swipe",x,y,x,y,850);wait_for("Home Editor")
-    tap("Launcher layout mode · Search Only Mode");choose("Apps Only Mode")
+    tap("Layout");choose("Apps Only Mode")
     wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
     assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
     nodes=tree()
@@ -690,12 +694,18 @@ def exercise_default_home_items(*, remove_defaults=True):
     capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")
+    tap("Close folder","content-desc")
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Folder search")
+    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc");tap(labels[0],"content-desc")
+    assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")),search_enabled=True)
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
     tap("Clear folder search","content-desc")
     wait_for("AAA Launcher QA","content-desc")
-    tap("Close")
+    tap("Close folder","content-desc")
     for ranking in ("Most used","Recently used"):
         mode(ranking);assert_defaults()
         nodes=tree()
@@ -714,11 +724,11 @@ def exercise_default_home_items(*, remove_defaults=True):
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     tap(labels[0],"content-desc");first=bounds(wait_for("AAA Launcher QA","content-desc"))
-    assert_folder_header(first)
-    next_button=bounds(wait_for("Next"))
+    assert_folder_header(first,search_enabled=True)
+    next_button=bounds(wait_for("Next folder page","content-desc"))
     assert next_button[1]>=first[3],"Expanded folder pagination must be below the app grid"
     capture_visual("folder-expanded")
-    tap("Close")
+    tap("Close folder","content-desc")
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
@@ -727,6 +737,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid");tap("Close")
     settings_item("Folder window");tap("Scroll · Horizontal");tap("Vertical")
     tap("Window · Expanded");tap("Floating panel");tap("Close")
+    settings_item("Folder search")
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     print("PASS native folder search, preview, expanded window, horizontal pagination and persisted preferences",flush=True)
@@ -1286,7 +1297,8 @@ def open_editor():
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
     plus=bounds(wait_for("Add page","content-desc"))
-    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
+    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Layout","Settings")]
+    assert all(a[0]<b[0] for a,b in zip(footer,footer[1:])),"Editor footer order is incorrect"
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
     dots=bounds(wait_for("Home Editor page indicators","content-desc"))
     preview=bounds(selected_editor_preview())
@@ -1311,13 +1323,13 @@ editor_swipe(2,"right");selected_editor_preview(1)
 tap("Home preview 1","content-desc")
 assert_clean_home()
 open_editor()
-tap("Edit shortcuts")
+tap("Edit shortcuts","content-desc")
 wait_for("Edit Mode")
 wait_for("Done")
 tap("Done")
 assert_clean_home()
 open_editor()
-tap("Edit shortcuts")
+tap("Edit shortcuts","content-desc")
 wait_for("Edit Mode")
 wait_for("Done")
 touch("keyevent","KEYCODE_BACK")
@@ -1963,7 +1975,7 @@ def assert_folder_drop_state(expected):
     # Only the already-admitted disposable debug emulator. A visible title can
     # be at the clipped bottom edge of the lazy settings viewport; scroll to
     # the exact state label AND verify the persisted value, never infer it.
-    label="On · hold over icon to group" if expected else "Off · preserve ordinary icon movement"
+    label="On · hold over icon to group" if expected else "Off · existing folders accept apps"
     settings_item(label,click=False)
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -1979,7 +1991,7 @@ set_folder_fixtures(True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
-settings_item("Folder drops (preview)")
+settings_item("Create folders by dragging (preview)")
 assert_folder_drop_state(True)
 back_to_home()
 
@@ -2028,11 +2040,31 @@ third=next(k for k in fixture_positions() if k!=folder)
 hover_drop("ZZZ Folder C QA","Folder Folder")
 assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+# A stationary long hold must expose an anchored folder menu, not open the folder.
+x,y=center(wait_for("Folder Folder","content-desc"))
+touch("swipe",x,y,x,y,850)
+wait_for("Folder shortcuts")
+tap("Close folder shortcuts","content-desc")
+# Drag the folder to a distinct cell, retaining its identity and members.
+x,y=center(wait_for("Folder Folder","content-desc"))
+l,t,r,b=bounds(wait_for("Home workspace","content-desc"))
+tx=r-(r-l)//8 if x<(l+r)//2 else l+(r-l)//8
+touch("draganddrop",x,y,tx,y,1800)
+wait_for("Folder Folder","content-desc")
+moved=fixture_positions()
+assert set(moved)=={folder} and moved[folder]!=after[folder],"Folder drag did not preserve and move its identity"
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 tap("Folder Folder","content-desc")
 for label in ("AAA Launcher QA","ZZZ Folder B QA","ZZZ Folder C QA"):
     wait_for(label,"content-desc")
 assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")))
 capture_visual("folder")
+# The member action removes only the shortcut, not the installed app or other folder members.
+x,y=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("swipe",x,y,x,y,850)
+tap("Remove from folder")
+wait_for("AAA Launcher QA","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
 tap("Folder actions","content-desc")
 tap("Remove")
 wait_for("Remove folder?")
@@ -2042,7 +2074,7 @@ assert not layout_state().get("home_page_1"),"Synthetic folder cleanup failed"
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
-settings_item("Folder drops (preview)")
+settings_item("Create folders by dragging (preview)")
 assert_folder_drop_state(False)
 back_to_home()
 set_folder_fixtures(False)

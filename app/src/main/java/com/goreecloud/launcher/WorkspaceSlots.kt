@@ -23,7 +23,7 @@ internal object WorkspaceSlots {
     }
     fun encode(cells:List<String?>)=cells.mapIndexedNotNull{i,t->if(t!=null)i else null}.joinToString(",")
     fun place(cells:List<String?>,key:String,index:Int):List<String?>? {
-        if(index !in cells.indices||key.isBlank()||key.startsWith("folder:"))return null
+        if(index !in cells.indices||key.isBlank())return null
         val next=cells.toMutableList()
         val old=cells.indexOf(key)
         if(old<0&&cells.count{it!=null}>=Workspace.MAX_TILES)return null

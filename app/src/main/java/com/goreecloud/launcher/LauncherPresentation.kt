@@ -61,7 +61,10 @@ internal object LauncherPresentation {
         label.startsWith("Pin")->"pin"
         label.startsWith("Move")->"move"
         label.startsWith("Hide")->"eye-off"
-        label.startsWith("Personalize")->"edit"
+        label.startsWith("Personalize")||label.startsWith("Edit")->"edit"
+        label.startsWith("Open folder")->"folder"
+        label.startsWith("Reorder")->"sort"
+        label.startsWith("Folder appearance")->"settings"
         else->"info"
     }
 }

@@ -1,3 +1,4 @@
+import re
 import ast
 import shlex
 import pathlib
@@ -214,7 +215,7 @@ class ManifestTests(unittest.TestCase):
         scrims=(base/"SystemBarContrast.kt").read_text()
         self.assertIn("navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)",activity)
         self.assertIn("isAppearanceLightNavigationBars = false",activity)
-        self.assertIn("SystemBarContrastScrims(systemBarSurface,status=false,wallpaperStatus=backdrop<.72f&&!overview)",activity)
+        self.assertIn("SystemBarContrastScrims(systemBarSurface,status=false,wallpaperStatus=false)",activity)
         self.assertIn("LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay)",activity)
         self.assertIn("DialogWindowProvider",widgets)
         self.assertIn("isAppearanceLightNavigationBars=false",widgets)
@@ -253,7 +254,9 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('Text(if(visible.size==1)',folder)
         self.assertIn('Arrangement.spacedBy(if(expanded)6.dp else 2.dp)',folder)
         self.assertNotIn("FlowRow(",folder)
-        self.assertLess(folder.index('Text("Next",color=ink'),folder.index("HorizontalPager("))
+        self.assertLess(folder.index('contentDescription="Next folder page"'),folder.index("HorizontalPager("))
+        self.assertIn('if(settings.search)LauncherSearchField(',folder)
+        self.assertIn('contentDescription="Close folder"',folder)
         self.assertIn("height(gridHeight)",folder)
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
@@ -274,7 +277,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('overview=false;editing=layoutMode!=LauncherLayoutMode.STANDARD}else scope.launch',activity)
         self.assertIn('LauncherLayoutMode.darkEditor(layoutMode,overview,editing,opaqueOverlay)',activity)
         self.assertIn('LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)',activity)
-        self.assertIn('Triple("Edit shortcuts","edit"',activity)
+        self.assertIn('contentDescription="Edit shortcuts"',activity)
+        footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('actions.chunked(actionColumns)')]
+        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Layout','Settings'])
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.plan(',activity)
@@ -467,7 +472,7 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
         self.assertIn("Modifier.width(dockSlotWidth)",activity)
-        self.assertIn('dialog=="app"&&iconHoldActive',activity)
+        self.assertIn('(dialog=="app"||dialog=="folderMenu")&&iconHoldActive',activity)
         self.assertIn('if(dialog=="app"){',activity)
         self.assertIn("Layout(content=content",activity)
         self.assertEqual(activity.count("AppContextMenu(app(selected)"),1)
@@ -478,9 +483,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('.width(304.dp).height(menuHeight)',activity)
         self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}',activity)
         menu=activity[activity.index("private fun AppContextMenu"):activity.index("private fun PinDialog")]
-        self.assertIn('IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription="Close app shortcuts"})',menu)
+        self.assertIn('IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"})',menu)
         self.assertIn('Spacer(Modifier.height(8.dp))',menu)
-        self.assertLess(menu.index('contentDescription="Close app shortcuts"'),menu.index('Spacer(Modifier.height(8.dp))'))
+        self.assertLess(menu.index('contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"'),menu.index('Spacer(Modifier.height(8.dp))'))
         self.assertLess(menu.index('Spacer(Modifier.height(8.dp))'),menu.index('LazyColumn('))
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
         self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
@@ -515,7 +520,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(user==android.os.Process.myUserHandle())loadApps() else profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
-        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to)"):
+        for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to,if(dissolve)memberPage else null)"):
             self.assertIn(guard,activity)
 
     def test_profile_search_grid_and_local_history(self):
