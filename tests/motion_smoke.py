@@ -2122,11 +2122,51 @@ wait_for("Folder Folder","content-desc")
 moved=fixture_positions()
 assert set(moved)=={folder} and moved[folder]!=after[folder],"Folder drag did not preserve and move its identity"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+# Capture real target bounds before opening the modal panel.
+dock_target=center(wait_for("Dock workspace","content-desc"))
+home_target=center(wait_for("Home workspace","content-desc"))
+before_member_drag=layout_state()
 tap("Folder Folder","content-desc")
 for label in ("AAA Launcher QA","ZZZ Folder B QA","ZZZ Folder C QA"):
     wait_for(label,"content-desc")
 assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")))
 capture_visual("folder")
+# Cancel a captured drag: neither source membership nor destination may change.
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("motionevent","DOWN",*member_start)
+try:
+    time.sleep(.85)
+    touch("motionevent","MOVE",*dock_target)
+    time.sleep(.3)
+finally:
+    touch("motionevent","CANCEL",*dock_target)
+assert layout_state().get("members_"+folder)==before_member_drag.get("members_"+folder),"Canceled drag modified membership"
+assert layout_state().get("dock")==before_member_drag.get("dock"),"Canceled drag modified dock"
+# The panel closes when drag capture starts; reopen if needed.
+if not any(n.get("content-desc")=="Close folder" for n in tree()):
+    tap("Folder Folder","content-desc")
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("draganddrop",*member_start,*home_target,1800)
+wait_for("Page 2 of 2","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members),"Folder-to-home drag did not move member"
+assert set(fixture_positions())=={folder,third},"Member did not reach home"
+assert third not in layout_state().get("dock","").splitlines(),"Unexpected dock mutation"
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third]),"Home-to-folder return failed"
+assert fixture_positions()==moved,"Returning member changed folder position"
+tap("Folder Folder","content-desc")
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("draganddrop",*member_start,*dock_target,1800)
+wait_for("Page 2 of 2","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members),"Folder-to-dock drag did not move member"
+assert third in layout_state().get("dock","").splitlines(),"Member was not pinned"
+assert fixture_positions()==moved,"Folder-to-dock drag changed page cells"
+# Return the member using the existing deliberate dock-to-folder drop.
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third]),"Returning member failed"
+assert third not in layout_state().get("dock","").splitlines(),"Member remained in dock"
+tap("Folder Folder","content-desc")
+wait_for("ZZZ Folder C QA","content-desc")
 # The member action removes only the shortcut, not the installed app or other folder members.
 x,y=center(wait_for("ZZZ Folder C QA","content-desc"))
 touch("swipe",x,y,x,y,850)

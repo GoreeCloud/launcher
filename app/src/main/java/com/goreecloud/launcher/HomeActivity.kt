@@ -1260,7 +1260,7 @@ class HomeActivity : ComponentActivity() {
             val folderDrops= prefs.getBoolean("folder_drop_enabled",false)
             var folderReady by remember{mutableStateOf<FolderDropGate.Target?>(null)}
             fun folderTarget(point:androidx.compose.ui.geometry.Offset):FolderDropGate.Target?{
-                if(drawer||dragSource==null||app(dragKey)==null||pager.isScrollInProgress)return null
+                if(drawer||dragSource==null||dragSource?.startsWith("member:")==true||app(dragKey)==null||pager.isScrollInProgress)return null
                 val pageIndex=logicalPage()
                 val cells=pageCells(pageIndex)
                 for(i in cells.indices){
@@ -1324,7 +1324,9 @@ class HomeActivity : ComponentActivity() {
                     val parts=target.split(':')
                     val destination=if(parts[1]=="dock")"dock" else "page:"+parts[2]
                     val index=if(parts[0]=="slot")parts.last().toIntOrNull()?:Int.MAX_VALUE else if(destination=="dock")minOf(list("dock").size,(dockPage+1)*dockDropCapacity) else Int.MAX_VALUE
-                    if(!placeShortcut(dragKey,source,destination,index))toast("Could not place item here")
+                    val folderCell=source.startsWith("member:")&&destination.startsWith("page:")&&index!=Int.MAX_VALUE&&
+                        pageCells(logicalPage()).getOrNull(index)?.startsWith("folder:")==true
+                    if(folderCell||!placeShortcut(dragKey,source,destination,index))toast("Could not place item here")
                 }else toast("Drop on a home position or dock")
                 cancelIconDrag()
             }
@@ -1455,8 +1457,10 @@ class HomeActivity : ComponentActivity() {
 
             SideEffect{
                 dragHooks=DragHooks(
-                    accepts={source->(layoutMode==LauncherLayoutMode.STANDARD||editing)&&settled&&!opaqueOverlay&&!overview&&(dialog.isBlank()||((dialog=="app"||dialog=="folderMenu")&&iconHoldActive))&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
-                        if(drawer)source=="drawer" else source=="dock"||source=="page:${logicalPage()}"},
+                    accepts={source->(layoutMode==LauncherLayoutMode.STANDARD||editing)&&settled&&!opaqueOverlay&&!overview&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
+                        if(dialog=="folder")!layoutLocked&&!drawer&&selectedPage==logicalPage()&&source=="member:$selected"
+                        else (dialog.isBlank()||((dialog=="app"||dialog=="folderMenu")&&iconHoldActive))&&
+                            (if(drawer)source=="drawer" else source=="dock"||source=="page:${logicalPage()}")},
                     start={key,source,point->dialog="";startIconDrag(key,source,point);if(drawer){keyboard?.hide();closeDrawer()}},
                     move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={if(iconHoldActive&&(dialog=="app"||dialog=="folderMenu"))dialog="";cancelIconDrag()},
                     acceptsSwipe={source->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${logicalPage()}")})
@@ -1517,7 +1521,7 @@ class HomeActivity : ComponentActivity() {
                 return options
             }
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
-                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp)) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
                     if(onboarding){
                         SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),isDefaultHome(),onSkip={
                             if(completeSetup(null))onboarding=false
@@ -2118,6 +2122,8 @@ class HomeActivity : ComponentActivity() {
                     key(selected,selectedSource){AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),iconHoldActive)}
                 }else if(dialog=="folderMenu"){
                     FolderContextMenu(selected,menuAnchor,iconHoldActive,layoutLocked,count){dialog=it}
+                }else if(dialog=="folder"){
+                    UserFolderPanel(selected,selectedPage,iconSize,shape,menuAnchor,layoutLocked,count){dialog=it}
                 }
                 if((iconHoldActive&&!layoutLocked)||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
@@ -2450,14 +2456,7 @@ class HomeActivity : ComponentActivity() {
                     "Launcher Settings" to {finishEditing();dialog="settings"}))
                 "newFolder" -> FolderEditor("New folder","",emptyList(),{dialog=""}){name,members->newFolder(page,name,members);dialog=""}
                 "editFolder" -> FolderEditor("Edit folder",prefs.getString("name_$selected","Folder").orEmpty(),list("members_$selected"),{dialog="folder"}){name,members->prefs.edit { putString("name_$selected",name).putString("members_$selected",members.joinToString("\n")) };revision++;dialog="folder"}
-                "folder" -> {
-                    val k=selected;val members=list("members_$k")
-                    FolderContents(prefs.getString("name_$k","Folder").orEmpty(),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
-                        {if(allowLayoutEdit())dialog="editFolder"},{if(allowLayoutEdit())dialog="folderOrder"},{if(allowLayoutEdit())dialog="removeFolder"},if(count>1&&!layoutLocked){{dialog="movePage"}}else null,editable=!layoutLocked,anchor=menuAnchor,
-                        removeMember={member->if(removeFolderMember(selectedPage,k,member))dialog=""},moveMember={member,destination->
-                            if(placeShortcut(member,"member:$k",if(destination=="dock")"dock" else "page:$selectedPage",Int.MAX_VALUE))dialog=""
-                        })
-                }
+                "folder" -> Unit // In-window folder panel preserves the original drag pointer.
                 "folderOrder" -> Menu("Reorder folder",{dialog="folder"},list("members_$selected").mapIndexed{index,key->
                     "${index+1}. ${app(key)?.label?:"Unavailable app"} · move up" to {val old=list("members_$selected");if(index>0)put("members_$selected",Workspace.move(old,index,index-1))}
                 })
@@ -3143,10 +3142,10 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
-    @Composable private fun iconHoldModifier(click:()->Unit,long:()->Unit):Modifier{
+    @Composable private fun iconHoldModifier(click:()->Unit,long:()->Unit,deferMenu:Boolean=false):Modifier{
         val tap by rememberUpdatedState(click)
         val menu by rememberUpdatedState(long)
-        return Modifier.pointerInput(Unit){
+        return Modifier.pointerInput(deferMenu){
             awaitEachGesture{
                 val down=awaitFirstDown(requireUnconsumed=false)
                 val hold=awaitLongPressOrCancellation(down.id)
@@ -3156,10 +3155,16 @@ class HomeActivity : ComponentActivity() {
                         if(e!=null&&!e.pressed&&!e.isConsumed&&(e.position-down.position).getDistance()<=viewConfiguration.touchSlop)tap()
                     }
                 }else{
-                    iconHoldActive=touchTarget!=null
                     window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    menu()
-                    waitForUpOrCancellation()?.consume()
+                    if(deferMenu){
+                        // Member drag is captured by Activity only after deliberate movement.
+                        // A canceled original stream must never open a popup or launch an app.
+                        waitForUpOrCancellation()?.let{it.consume();menu()}
+                    }else{
+                        iconHoldActive=touchTarget!=null
+                        menu()
+                        waitForUpOrCancellation()?.consume()
+                    }
                 }
             }
         }
@@ -3171,7 +3176,7 @@ class HomeActivity : ComponentActivity() {
         if(registration!=null)DisposableEffect(registration){onDispose{dragTargets.remove(registration)}}
         val interaction=if(dragOrigin!=null)Modifier.onGloballyPositioned{
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
-        }.then(iconHoldModifier(click,long)).semantics{onClick{click();true};onLongClick{long();true}}
+        }.then(iconHoldModifier(click,long,deferMenu=dragOrigin.startsWith("member:"))).semantics{onClick{click();true};onLongClick{long();true}}
             else if(editing) Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(if(dock)DockLayout.tileHeight(labels).dp else tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription=if(profile==null)a.label else "${a.label}, $profile profile"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             val mask=when(iconShape){"circle"->CircleShape;"rounded"->RoundedCornerShape(14.dp);"square"->RectangleShape;else->null}
@@ -3331,8 +3336,17 @@ class HomeActivity : ComponentActivity() {
             }
         },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
+    @Composable private fun UserFolderPanel(id:String,page:Int,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
+        val members=list("members_$id")
+        FolderContents(prefs.getString("name_$id","Folder").orEmpty(),members,size,shape,{open("")},{key->open("");launchApp(key)},
+            {if(allowLayoutEdit())open("editFolder")},{if(allowLayoutEdit())open("folderOrder")},{if(allowLayoutEdit())open("removeFolder")},
+            if(count>1&&!locked){{open("movePage")}}else null,editable=!locked,anchor=anchor,
+            removeMember={member->if(removeFolderMember(page,id,member))open("")},
+            moveMember={member,destination->if(placeShortcut(member,"member:$id",if(destination=="dock")"dock" else "page:$page",Int.MAX_VALUE))open("")},
+            folderSource="member:$id")
+    }
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false,anchor:Rect?=null,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null){
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false,anchor:Rect?=null,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null,folderSource:String?=null){
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
@@ -3344,7 +3358,7 @@ class HomeActivity : ComponentActivity() {
             val a=app(k)?:return
             var actionsOpen by remember(k){mutableStateOf(false)}
             Box{
-                AppTile(a,size,settings.labels,ink,{launch(k)},{actionsOpen=true},iconShape=shape,tileHeight=tileHeight)
+                AppTile(a,size,settings.labels,ink,{launch(k)},{actionsOpen=true},iconShape=shape,tileHeight=tileHeight,dragOrigin=folderSource?.takeIf{editable&&!live})
                 DropdownMenu(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
                     if(editable&&!live&&removeMember!=null)DropdownMenuItem(text={Text("Remove from folder")},leadingIcon={Glyph("minus",scheme.onSurfaceVariant)},
                         onClick={actionsOpen=false;removeMember(k)})
@@ -3356,11 +3370,9 @@ class HomeActivity : ComponentActivity() {
                 }
             }
         }
-        // Full-window dialog keeps native modal focus/Back handling. Compact content is placed
-        // beside the originating tile, clamped to the safe viewport; expanded content is centered.
-        Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)){
-            val provider=androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
-            SideEffect{provider?.window?.setDimAmount(if(expanded).38f else .12f)}
+        // User-created folders share Activity coordinates with Home and dock.
+        // Live companion folders retain native dialog focus; both reuse the same panel.
+        val panel:@Composable ()->Unit={
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
                 val viewportHeight=maxHeight
                 val viewportWidth=maxWidth
@@ -3435,7 +3447,8 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
-                Box(Modifier.matchParentSize().clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close).clearAndSetSemantics{})
+                Box(Modifier.matchParentSize().then(if(folderSource!=null)Modifier.background(Color.Black.copy(alpha=if(expanded).38f else .12f)) else Modifier)
+                    .clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close).clearAndSetSemantics{})
                 var origin by remember{mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)}
                 Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
                     val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
@@ -3449,6 +3462,14 @@ class HomeActivity : ComponentActivity() {
                     layout(w,h){if(offset!=null)child.place(x,y)}
                 }
             }
+        }
+        if(folderSource!=null){
+            BackHandler(onBack=close)
+            panel()
+        }else Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)){
+            val provider=androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
+            SideEffect{provider?.window?.setDimAmount(if(expanded).38f else .12f)}
+            panel()
         }
     }
 

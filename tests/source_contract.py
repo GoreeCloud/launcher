@@ -257,6 +257,12 @@ class ManifestTests(unittest.TestCase):
         self.assertLess(folder.index('contentDescription="Next folder page"'),folder.index("HorizontalPager("))
         self.assertIn('if(settings.search)LauncherSearchField(',folder)
         self.assertIn('contentDescription="Close folder"',folder)
+        self.assertIn('folderSource?.takeIf{editable&&!live}',folder)
+        self.assertIn('BackHandler(onBack=close)',folder)
+        self.assertIn('UserFolderPanel(selected,selectedPage',activity)
+        self.assertIn('deferMenu=dragOrigin.startsWith("member:")',activity)
+        self.assertIn('source=="member:$selected"',activity)
+        self.assertIn('val folderCell=source.startsWith("member:")',activity)
         self.assertIn("height(gridHeight)",folder)
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
@@ -519,7 +525,10 @@ class ManifestTests(unittest.TestCase):
         self.assertLess(menu.index('contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"'),menu.index('Spacer(Modifier.height(8.dp))'))
         self.assertLess(menu.index('Spacer(Modifier.height(8.dp))'),menu.index('LazyColumn('))
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
-        self.assertLess(hold.index("menu()"),hold.index("waitForUpOrCancellation()"))
+        member=hold[hold.index("if(deferMenu)"):hold.index("iconHoldActive=touchTarget!=null")]
+        ordinary=hold[hold.index("iconHoldActive=touchTarget!=null"):]
+        self.assertLess(ordinary.index("menu()"),ordinary.index("waitForUpOrCancellation()"))
+        self.assertIn("waitForUpOrCancellation()?.let{it.consume();menu()}",member)
     def test_all_app_launches_share_recording_and_consent(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         launch=activity[activity.index("private fun launchVerified"):activity.index("private fun appInfo")]

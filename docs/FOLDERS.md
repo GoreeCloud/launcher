@@ -28,3 +28,8 @@ Launcher Settings > Folders:
 Cross-window member drag-out, draggable default/live folders, dock and custom drawer folders, folder-specific gesture bindings, per-folder independent appearance, custom image/pack folder art, opacity sliders, open/close animation choices and comprehensive physical-device parity are not implemented in this revision. These require gesture precedence, layout compatibility, recovery and accessibility qualification. Folder search and explicit first-app access are native alternatives, not claims about Nova's current search capabilities.
 
 Local and hosted evidence must be linked to the exact commit before qualification. Build 60 is a development candidate; no release designation.
+
+
+## Direct member movement — December 21, 2026 development candidate
+
+User-created folders use an in-window panel with the same safe-area compact/expanded placement. A stationary hold opens the member action menu on release. A deliberate hold-and-drag closes the panel and continues in the launcher-owned drag stream, allowing a member to be placed on the current Home page or dock. Source membership is unchanged until the existing atomic shortcut placement transaction succeeds. Cancel, stale membership, locked layouts and rejected/full destinations leave the saved layout intact. The last member dissolves the empty folder; no installed application is uninstalled. Direct drop onto a folder cell is rejected (folder-to-folder transfer is not implemented). Live companion folders retain modal dialogs and are not draggable. Underlying workspace semantics are hidden while the user-folder panel is open. Runtime pointer, accessibility focus, keyboard and real-device acceptance remain required.
