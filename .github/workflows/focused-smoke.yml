@@ -28,6 +28,8 @@ jobs:
             api: 36
           - suite: interactions
             api: 36
+          - suite: widgets
+            api: 36
           - suite: profiles
             api: 34
           - suite: profiles

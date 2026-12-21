@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 /** Observe the host's touch stream before RemoteViews children consume it.
  * Ordinary taps and drags still reach the provider. A completed hold cancels
- * the child's gesture; stationary release opens controls, vertical release moves the widget.
+ * the child's gesture; stationary release opens controls. Activity owns captured movement.
  */
 internal class LauncherWidgetHost(context:Context,hostId:Int):AppWidgetHost(context,hostId){
     override fun onCreateView(context:Context,appWidgetId:Int,appWidget:AppWidgetProviderInfo):AppWidgetHostView =
@@ -22,7 +22,6 @@ internal class LauncherWidgetHost(context:Context,hostId:Int):AppWidgetHost(cont
 
 internal class LauncherWidgetView(context:Context):AppWidgetHostView(context){
     var options:(()->Unit)?=null
-    var reposition:((Float,Float)->Unit)?=null
     private var rawX=0f
     private var rawY=0f
     private var moved=false
@@ -70,8 +69,7 @@ internal class LauncherWidgetView(context:Context):AppWidgetHostView(context){
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if(release){
                     val dx=event.rawX-rawX;val dy=event.rawY-rawY
-                    if(moved||abs(dx)>slop||abs(dy)>slop)reposition?.invoke(dx,dy)
-                    else options?.invoke()
+                    if(!moved&&abs(dx)<=slop&&abs(dy)<=slop)options?.invoke()
                 }
             }
             return true

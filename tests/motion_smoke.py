@@ -20,7 +20,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
-parser.add_argument("--focused",choices=("setup","profiles","interactions"))
+parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
@@ -1148,6 +1148,125 @@ def exercise_centered_defaults():
     assert after.get("dock")==before.get("dock"),"Page change altered dock"
     print("PASS centered three-page seed, both wrap directions, editor neighbors and safe legacy fixture remap",flush=True)
 
+def exercise_widgets():
+    # Bind only on a disposable emulator. Android's official binding confirmation
+    # remains in the app; the shell grant is scoped to the QA runner.
+    run("shell","appwidget","grantbind","--package",PKG,"--user","0")
+    x,y=center(wait_for("Home workspace","content-desc"))
+    touch("swipe",x,y,x,y,800)
+    wait_for("Home Editor")
+    tap("Widgets")
+    wait_for("Add or manage widgets")
+    # The picker must expose two actionable provider cards side by side.
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
+        if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
+        time.sleep(.4)
+    else:raise AssertionError("Widget picker did not expose side-by-side add actions")
+    capture_visual("widget-catalog")
+    tap("Find widgets")
+    touch("text","zzznomatchingwidget")
+    touch("keyevent","KEYCODE_BACK")
+    wait_for("No matching widgets")
+    tap("Clear")
+    wait_for("AAA Launcher QA Widget")
+    tap("Find widgets")
+    touch("text","AAA")
+    touch("keyevent","KEYCODE_BACK")
+    wait_for("1 available widget")
+    tap("Add AAA Launcher QA Widget from AAA Launcher QA","content-desc")
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    print("PASS local widget search, no-results recovery and explicit fixture add",flush=True)
+    def widget_ids():
+        data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        root=ET.fromstring(data)
+        assert root.tag=="map"
+        return {n.get("name"):n.get("value") for n in root if re.fullmatch(r"widget_(?:extra_)?[0-9]+",n.get("name",""))}
+    bound=widget_ids()
+    assert len(bound)==1,"Expected exactly one fixture widget"
+    x,y=center(widget)
+    touch("tap",x,y)
+    wait_for("Disposable launcher test application",all_packages=True)
+    touch("keyevent","KEYCODE_BACK")
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    top_y=y
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to bottom")
+    wait_for("Page 1 of 2","content-desc")
+    assert widget_ids()==bound,"Moving widget changed host ID"
+    def widget_bottom():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return next((n.get("value")=="true" for n in root if n.get("name")=="widget_bottom_0"),False)
+    assert widget_bottom(),"Menu move did not persist bottom position"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    assert y>top_y+60,"Widget did not render lower after menu move"
+    print("Widget drag start",x,y,"target",x,max(80,y-350),flush=True)
+    touch("draganddrop",x,y,x,max(80,y-350),1600)
+    deadline=time.monotonic()+10
+    while widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
+    assert not widget_bottom(),"Hold-and-drag did not move widget to top"
+    assert widget_ids()==bound,"Widget drag changed host ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    assert y<top_y+60,"Widget top placement did not render"
+    touch("draganddrop",x,y,x,y+350,1600)
+    deadline=time.monotonic()+10
+    while not widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
+    assert widget_bottom(),"Hold-and-drag did not move widget to bottom"
+    assert widget_ids()==bound,"Reverse drag changed host ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to another page")
+    wait_for("Move widget to page")
+    page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+    assert len(page_choices)==1,"Expected one available destination page"
+    touch("tap",*center(page_choices[0]))
+    wait_for("Page 2 of 2","content-desc")
+    moved=widget_ids()
+    assert list(moved.values())==list(bound.values()) and set(moved)!=set(bound),"Widget page move changed or lost ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to another page")
+    wait_for("Move widget to page")
+    page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+    assert len(page_choices)==1,"Expected one available return page"
+    touch("tap",*center(page_choices[0]))
+    wait_for("Page 1 of 2","content-desc")
+    assert list(widget_ids().values())==list(bound.values()),"Widget return changed host ID"
+    bound=widget_ids()
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Remove widget")
+    wait_for("Remove widget?")
+    tap("Cancel")
+    wait_for("Widget options")
+    assert widget_ids()==bound,"Cancel unexpectedly removed widget"
+    tap("Remove widget")
+    wait_for("Remove widget?")
+    tap("Remove")
+    wait_for("Page 1 of 2","content-desc")
+    assert not widget_ids(),"Widget binding remains in launcher preferences"
+    assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
+    assert home()==original,"Default launcher changed"
+    print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
+
+if args.focused=="widgets":
+    tap("Review recommended settings")
+    tap("Finish setup without changing default")
+    exercise_centered_defaults()
+    exercise_widgets()
+    print("PASS focused widget acceptance",flush=True)
+    raise SystemExit(0)
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
@@ -1455,103 +1574,7 @@ assert bounds(title)[3]<=bounds(drawer_fixture)[1],"Profiles must precede app ti
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")
-# Bind only on a disposable emulator. Android's official binding confirmation
-# remains in the app; the shell grant is scoped to the QA runner.
-run("shell","appwidget","grantbind","--package",PKG,"--user","0")
-open_editor()
-tap("Widgets")
-wait_for("Add or manage widgets")
-# The picker must expose two actionable provider cards side by side.
-deadline=time.monotonic()+20
-while time.monotonic()<deadline:
-    widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
-    if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
-    time.sleep(.4)
-else:raise AssertionError("Widget picker did not expose side-by-side add actions")
-capture_visual("widget-catalog")
-tap("Find widgets")
-touch("text","zzznomatchingwidget")
-touch("keyevent","KEYCODE_BACK")
-wait_for("No matching widgets")
-tap("Clear")
-wait_for("AAA Launcher QA Widget")
-tap("Find widgets")
-touch("text","AAA")
-touch("keyevent","KEYCODE_BACK")
-wait_for("1 available widget")
-tap("Add AAA Launcher QA Widget from AAA Launcher QA","content-desc")
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-print("PASS local widget search, no-results recovery and explicit fixture add",flush=True)
-def widget_ids():
-    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
-    root=ET.fromstring(data)
-    assert root.tag=="map"
-    return {n.get("name"):n.get("value") for n in root if re.fullmatch(r"widget_(?:extra_)?[0-9]+",n.get("name",""))}
-bound=widget_ids()
-assert len(bound)==1,"Expected exactly one fixture widget"
-x,y=center(widget)
-touch("tap",x,y)
-wait_for("Disposable launcher test application",all_packages=True)
-touch("keyevent","KEYCODE_BACK")
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("swipe",x,y,x,y,900)
-wait_for("Widget options")
-tap("Move to bottom")
-wait_for("Page 1 of 2","content-desc")
-assert widget_ids()==bound,"Moving widget changed host ID"
-def widget_bottom():
-    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
-    return next((n.get("value")=="true" for n in root if n.get("name")=="widget_bottom_0"),False)
-assert widget_bottom(),"Menu move did not persist bottom position"
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("draganddrop",x,y,x,max(80,y-350),1600)
-deadline=time.monotonic()+10
-while widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
-assert not widget_bottom(),"Hold-and-drag did not move widget to top"
-assert widget_ids()==bound,"Widget drag changed host ID"
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("swipe",x,y,x,y,900)
-wait_for("Widget options")
-tap("Move to another page")
-wait_for("Move widget to page")
-page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
-assert len(page_choices)==1,"Expected one available destination page"
-touch("tap",*center(page_choices[0]))
-wait_for("Page 2 of 2","content-desc")
-moved=widget_ids()
-assert list(moved.values())==list(bound.values()) and set(moved)!=set(bound),"Widget page move changed or lost ID"
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("swipe",x,y,x,y,900)
-wait_for("Widget options")
-tap("Move to another page")
-wait_for("Move widget to page")
-page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
-assert len(page_choices)==1,"Expected one available return page"
-touch("tap",*center(page_choices[0]))
-wait_for("Page 1 of 2","content-desc")
-assert list(widget_ids().values())==list(bound.values()),"Widget return changed host ID"
-bound=widget_ids()
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("swipe",x,y,x,y,900)
-wait_for("Widget options")
-tap("Remove widget")
-wait_for("Remove widget?")
-tap("Cancel")
-wait_for("Widget options")
-assert widget_ids()==bound,"Cancel unexpectedly removed widget"
-tap("Remove widget")
-wait_for("Remove widget?")
-tap("Remove")
-wait_for("Page 1 of 2","content-desc")
-assert not widget_ids(),"Widget binding remains in launcher preferences"
-assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
-assert home()==original,"Default launcher changed"
-print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
+exercise_widgets()
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
