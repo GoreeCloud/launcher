@@ -38,3 +38,8 @@ User-created folders use an in-window panel with the same safe-area compact/expa
 ## Folder materials — December 21, 2026 development candidate
 
 White remains the default, with 100% opacity and search disabled. Existing theme/dark/light IDs are preserved. Ten global appearance presets: White, Theme surface, Dark, Frosted, Soft glass, Lagoon, Lavender, Rose, Sand, Mint. Surface picker has a live synthetic preview, 80–100% opacity controls and Apply/Cancel. Changes affect user and companion folder thumbnails and panels using a single local renderer, not folder membership. Frosted/Soft glass have an additional 90% material multiplier; gradients and edge highlights simulate the finish, not actual wallpaper blur. Bounded opacity reduces contrast risk; physical contrast and large-font validation remain necessary. New preferences are validated in portable layout backups; older APKs may reject backups containing new keys or enum values. No permissions, network, dependencies or wallpaper capture. Per-folder colors and arbitrary custom RGB remain future enhancements.
+
+
+## Label readability refinement
+
+Reviewed the exact earlier dock revision's synthetic folder screenshots (run 50790314308): closely packed single-line labels in the compact three-app folder. Folder members now reserve two centered lines, 5dp horizontal insets and 4dp icon-to-label separation. Tile height reserves the selected icon size and two scaled 16sp lines, with compact/expanded minimums; responsive columns use a wider minimum. Home, drawer and dock sizing are unchanged. Full app labels remain available through accessibility semantics. New screenshot and large-font runtime qualification required.

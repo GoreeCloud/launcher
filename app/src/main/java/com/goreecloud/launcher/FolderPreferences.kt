@@ -40,9 +40,16 @@ internal data class FolderPreferences(
         }
         fun filtered(visible:List<String>,labels:Map<String,String>,query:String)=
             visible.filter{labels[it]?.contains(query.trim().take(120),ignoreCase=true)==true}
+        /** Reserve two 16sp label lines plus icon/label separation and breathing room. */
+        fun tileHeight(iconSize:Int,labels:Boolean,expanded:Boolean,fontScale:Float):Int{
+            val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
+            val icon=iconSize.coerceIn(40,56)
+            val content=icon+if(labels)kotlin.math.ceil(32*scale).toInt()+18 else 12
+            return maxOf(if(expanded)96 else 76,content)
+        }
         fun effectiveColumns(requested:Int,width:Int,fontScale:Float):Int {
             val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
-            return minOf(requested.coerceIn(columnRange),(width/(80*scale)).toInt().coerceAtLeast(1))
+            return minOf(requested.coerceIn(columnRange),(width/(88*scale)).toInt().coerceAtLeast(1))
         }
     }
 }

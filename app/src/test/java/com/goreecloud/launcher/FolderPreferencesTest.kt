@@ -38,6 +38,17 @@ class FolderPreferencesTest {
         assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
         assertEquals(5,FolderPreferences.effectiveColumns(5,600,Float.NaN))
     }
+    @Test fun folderLabelsHaveTwoLineSpaceAndResponsiveColumns(){
+        assertEquals(98,FolderPreferences.tileHeight(48,true,false,1f))
+        assertEquals(76,FolderPreferences.tileHeight(48,false,false,1f))
+        assertEquals(96,FolderPreferences.tileHeight(48,false,true,1f))
+        assertEquals(130,FolderPreferences.tileHeight(48,true,false,2f))
+        assertEquals(170,FolderPreferences.tileHeight(56,true,true,3f))
+        assertEquals(98,FolderPreferences.tileHeight(48,true,false,Float.NaN))
+        assertEquals(2,FolderPreferences.effectiveColumns(5,260,1f))
+        assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
+        assertEquals(1,FolderPreferences.effectiveColumns(5,300,2f))
+    }
     @Test fun portablePreferencesRoundTrip(){
         val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "",
             "folder_columns" to 4,"folder_preview" to "first","folder_shape" to "circle",
