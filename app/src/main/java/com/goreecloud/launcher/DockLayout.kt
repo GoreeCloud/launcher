@@ -4,8 +4,21 @@ internal object DockLayout {
     const val MAX_APPS=40
     const val MAX_PAGES=8
     const val DEFAULT_SLOTS=5
-    val styles=linkedMapOf("glass" to "Soft glass","solid" to "Solid","transparent" to "Transparent")
-    fun style(raw:String?)=raw?.takeIf{it in styles}?:"glass"
+    const val DEFAULT_STYLE="glass"
+    val styles=linkedMapOf("glass" to "Soft glass","frosted" to "Frosted","dark" to "Dark","tinted" to "Tinted",
+        "clear_glass" to "Clear glass","light" to "Light","solid" to "Solid","transparent" to "Transparent")
+    fun style(raw:String?)=raw?.takeIf{it in styles}?:DEFAULT_STYLE
+    fun darkInk(raw:String?)=style(raw) in setOf("frosted","light")
+    fun styleDetail(raw:String?)=when(style(raw)){
+        "frosted"->"Soft luminous translucent surface"
+        "dark"->"Deep translucent charcoal"
+        "tinted"->"Translucent lagoon accent"
+        "glass"->"Default · original shaded glass"
+        "clear_glass"->"Subtle highlight, more wallpaper"
+        "light"->"Opaque light surface"
+        "solid"->"Opaque dark surface"
+        else->"No dock background"
+    }
     fun move(items:List<String>,key:String,delta:Int):List<String> {
         val from=items.indexOf(key)
         if(from<0||delta !in listOf(-1,1)||from+delta !in items.indices)return items

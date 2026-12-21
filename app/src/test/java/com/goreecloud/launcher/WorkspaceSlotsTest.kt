@@ -21,6 +21,16 @@ class WorkspaceSlotsTest {
         assertNull(WorkspaceSlots.place(listOf("a","b"),"x",0))
         assertEquals(listOf(null,null,"b",null),WorkspaceSlots.remove(cells,"a"))
     }
+    @Test fun folderPlacementPreservesIdentityAndOtherItems(){
+        val folder="folder:fixture"
+        val initial=listOf(folder,"a",null,"b")
+        val moved=WorkspaceSlots.place(initial,folder,2)!!
+        assertEquals(listOf(null,"a",folder,"b"),moved)
+        assertEquals(listOf(null,folder,"a","b"),WorkspaceSlots.place(moved,folder,1))
+        assertEquals(listOf(folder,"a",null),WorkspaceSlots.place(listOf(null,"a",null),folder,0))
+        assertNull(WorkspaceSlots.place(listOf("a","b"),folder,0))
+        assertEquals(initial,listOf(folder,"a",null,"b"))
+    }
     @Test fun malformedPositionsNeverDiscardShortcuts(){
         val tiles=listOf("a","b")
         for(raw in listOf("1,1","80,1","1","garbage"))assertEquals(tiles,WorkspaceSlots.arrange(tiles,raw,4,4).filterNotNull())

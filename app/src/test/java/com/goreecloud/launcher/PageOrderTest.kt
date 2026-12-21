@@ -31,6 +31,16 @@ class PageOrderTest{
         assertEquals(listOf(0,1,-1),PageOrder.withNeighbors(2,1))
         assertNull(PageOrder.withNeighbors(3,1));assertNull(PageOrder.withNeighbors(8,0));assertNull(PageOrder.withNeighbors(2,3))
     }
+    @Test fun explicitCompanionPlacementFollowsPageAndDeletionReturnsToMain(){
+        val gc=HomeCompanions.pageKey(HomeCompanions.GC)
+        val productivity=HomeCompanions.pageKey(HomeCompanions.PRODUCTIVITY)
+        val p=mapOf("page_count" to 3,HomePageSettings.PRIMARY_KEY to 1,gc to 2)
+        val moved=PageOrder.remap(p,PageOrder.move(3,2,0))
+        assertEquals(0,moved[gc]);assertFalse(moved.containsKey(productivity))
+        assertEquals(1,PageOrder.remap(p,PageOrder.delete(3,2))[gc])
+        val added=PageOrder.remap(p,listOf(-1,0,1,2))
+        assertEquals(3,added[gc]);assertEquals(2,added[HomePageSettings.PRIMARY_KEY])
+    }
     @Test fun primaryAndDefaultAreIndependentAndRemap(){
         val p=mapOf(HomePageSettings.PRIMARY_KEY to 1,HomePageSettings.DEFAULT_KEY to 2)
         val moved=PageOrder.remap(p,PageOrder.move(3,1,0))

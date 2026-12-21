@@ -20,7 +20,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
-parser.add_argument("--focused",choices=("setup","profiles","interactions"))
+parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
@@ -115,10 +115,14 @@ def bounds(n):
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     assert x2>x1 and y2>y1
     return x1,y1,x2,y2
-def assert_folder_header(first):
+def assert_folder_header(first,search_enabled=False):
     actions=bounds(wait_for("Folder actions","content-desc"))
-    search=bounds(wait_for("Find apps in folder"))
-    assert actions[3]<=search[1] and search[3]<=first[1],"Folder search must sit between header actions and app grid"
+    assert actions[3]<=first[1],"Folder actions must sit above app grid"
+    if search_enabled:
+        search=bounds(wait_for("Find apps in folder"))
+        assert actions[3]<=search[1] and search[3]<=first[1],"Folder search must sit between header actions and app grid"
+    else:
+        assert not any(n.get("text")=="Find apps in folder" for n in tree()),"Folder search must be off by default"
     assert not any(re.fullmatch(r"\d+ apps?",n.get("text") or "") for n in tree()),"Folder must not display a membership count"
 
 def center(n):
@@ -161,7 +165,9 @@ def home():
 def settings_item(label,click=True,key="text"):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
-    for _ in range(20):
+    direction=1
+    previous=None
+    for _ in range(45):
         nodes=tree()
         all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
         if all_settings is not None and label!="All settings":
@@ -171,7 +177,11 @@ def settings_item(label,click=True,key="text"):
         if n is not None:
             if click: touch("tap",*center(n))
             return n
-        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+        signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
+        if signature==previous: direction=-direction
+        previous=signature
+        start,end=(.78,.42) if direction>0 else (.42,.78)
+        touch("swipe",w//2,int(h*start),w//2,int(h*end),480)
     print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
     raise AssertionError("Settings item not found: "+label)
 
@@ -646,7 +656,7 @@ def exercise_launcher_layout_modes():
     l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
     x=(l+r)//2;y=t+(b-t)//3
     touch("swipe",x,y,x,y,850);wait_for("Home Editor")
-    tap("Launcher layout mode · Search Only Mode");choose("Apps Only Mode")
+    tap("Layout");choose("Apps Only Mode")
     wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
     assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
     nodes=tree()
@@ -690,12 +700,18 @@ def exercise_default_home_items(*, remove_defaults=True):
     capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")
+    tap("Close folder","content-desc")
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Folder search")
+    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc");tap(labels[0],"content-desc")
+    assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")),search_enabled=True)
     tap("Find apps in folder")
     touch("text","NoSuchFixture987")
     wait_for("No matching apps")
     tap("Clear folder search","content-desc")
     wait_for("AAA Launcher QA","content-desc")
-    tap("Close")
+    tap("Close folder","content-desc")
     for ranking in ("Most used","Recently used"):
         mode(ranking);assert_defaults()
         nodes=tree()
@@ -705,28 +721,79 @@ def exercise_default_home_items(*, remove_defaults=True):
                     and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
     mode("Manual shortcuts")
+    # Default live folder can move independently of automatic membership and glance.
+    def workspace_entries():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.text for n in root if n.get("name") in ("home","home_page_1","dock","hidden","home_slots_0","home_slots_1")}
+    original_entries=workspace_entries()
+    x,y=center(wait_for(labels[0],"content-desc"));touch("swipe",x,y,x,y,850)
+    tap("Move page");wait_for("Move default folder");tap("Page 2 · Home 2")
+    wait_for("Page 2 of 2","content-desc");wait_for(labels[0],"content-desc")
+    assert not any(n.get("content-desc")==labels[1] for n in tree()),"Glance moved together with folder"
+    tap(labels[0],"content-desc");wait_for("AAA Launcher QA","content-desc");tap("Close folder","content-desc")
+    assert workspace_entries()==original_entries
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    assert next(n.get("value") for n in root if n.get("name")=="home_default_goreecloud_page")=="1"
+    run("shell","am","force-stop",PKG)
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc");wait_for(labels[1],"content-desc")
+    assert not any(n.get("content-desc")==labels[0] for n in tree()),"Moved folder returned to wrong page after restart"
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc");wait_for(labels[0],"content-desc")
+    x,y=center(wait_for(labels[0],"content-desc"));touch("swipe",x,y,x,y,850)
+    tap("Move page");tap("Page 1 · Main home")
+    wait_for("Page 1 of 2","content-desc");assert_defaults()
+    assert workspace_entries()==original_entries
+    print("PASS default folder page movement, persisted membership and independent glance",flush=True)
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Folder appearance");tap("Preview · Grid");tap("First app icon")
-    wait_for("Preview · First app icon");tap("Close")
+    settings_item("Folder appearance")
+    wait_for("App labels · Hidden")
+    tap("App labels · Hidden");wait_for("App labels · Shown")
+    tap("Preview · Grid");tap("First app icon")
+    wait_for("Preview · First app icon")
+    tap("Surface · White");wait_for("Folder surface")
+    tap("Folder opacity 90 percent","content-desc")
+    settings_item("Folder surface: Frosted",key="content-desc")
+    tap("Cancel")
+    wait_for("Surface · White")
+    tap("Surface · White");wait_for("Folder surface")
+    tap("Folder opacity 90 percent","content-desc")
+    settings_item("Folder surface: Frosted",key="content-desc")
+    tap("Apply");wait_for("Surface · Frosted");tap("Close")
     settings_item("Folder window");tap("Scroll · Vertical");tap("Horizontal")
     wait_for("Scroll · Horizontal");tap("Window · Floating panel");tap("Expanded")
     wait_for("Window · Expanded");tap("Close")
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     tap(labels[0],"content-desc");first=bounds(wait_for("AAA Launcher QA","content-desc"))
-    assert_folder_header(first)
-    next_button=bounds(wait_for("Next"))
+    assert_folder_header(first,search_enabled=True)
+    next_button=bounds(wait_for("Next folder page","content-desc"))
     assert next_button[1]>=first[3],"Expanded folder pagination must be below the app grid"
     capture_visual("folder-expanded")
-    tap("Close")
+    tap("Close folder","content-desc")
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
+    assert next(n.get("value") for n in root if n.get("name")=="folder_labels")=="true","Folder labels opt-in not saved"
+    assert values.get("folder_tone")=="frosted","Folder surface not saved"
+    assert next(n.get("value") for n in root if n.get("name")=="folder_opacity")=="90","Folder opacity not saved"
     # Restore baseline style through the same public controls before unrelated gesture fixtures.
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid");tap("Close")
+    settings_item("Folder appearance")
+    wait_for("App labels · Shown")
+    tap("App labels · Shown");wait_for("App labels · Hidden")
+    tap("Preview · First app icon");tap("Grid")
+    tap("Surface · Frosted");wait_for("Folder surface")
+    # Horizontal opacity chips may be clipped on a narrow dialog.
+    for _ in range(4):
+        if any(n.get("content-desc")=="Folder opacity 100 percent" for n in tree()):break
+        x,y=center(wait_for("Folder opacity 90 percent","content-desc"))
+        touch("swipe",x,y,max(12,x-140),y,450)
+    tap("Folder opacity 100 percent","content-desc")
+    settings_item("Folder surface: White",key="content-desc")
+    tap("Apply");wait_for("Surface · White");tap("Close")
     settings_item("Folder window");tap("Scroll · Horizontal");tap("Vertical")
     tap("Window · Expanded");tap("Floating panel");tap("Close")
+    settings_item("Folder search")
     tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     print("PASS native folder search, preview, expanded window, horizontal pagination and persisted preferences",flush=True)
@@ -1058,19 +1125,16 @@ def exercise_centered_defaults():
         wait_for("Glance weather")
         # Compose exposes these controls as generic accessibility views on this device.
         # Check actual model-driven state labels and exercise both physical toggle transitions.
-        save=wait_for("Save weather settings: Configuration required","content-desc")
+        wait_for("Enable automatic weather","content-desc")
         toggle=wait_for("Show weather: On","content-desc")
         touch("tap",*center(toggle))
         wait_for("Show weather: Off","content-desc")
-        wait_for("Save weather settings: Ready","content-desc")
+        wait_for("Save weather disabled","content-desc")
         touch("tap",*center(wait_for("Show weather: Off","content-desc")))
         wait_for("Show weather: On","content-desc")
-        save=wait_for("Save weather settings: Configuration required","content-desc")
-        # Verify denial through behavior, not generic android.view.View attributes.
-        touch("tap",*center(save))
-        wait_for("Glance weather")
-        wait_for("Save weather settings: Configuration required","content-desc")
-        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Invalid Save persisted weather configuration"
+        wait_for("Enable automatic weather","content-desc")
+        assert not any(n.get("text") in ("Weather HTTPS origin","Approximate latitude","Approximate longitude") for n in tree()),"Manual weather configuration remains"
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Unconfirmed weather settings persisted"
         capture_visual("glance-weather")
         tap("Cancel")
         wait_for("Page 2 of 3","content-desc")
@@ -1114,6 +1178,125 @@ def exercise_centered_defaults():
     assert after.get("dock")==before.get("dock"),"Page change altered dock"
     print("PASS centered three-page seed, both wrap directions, editor neighbors and safe legacy fixture remap",flush=True)
 
+def exercise_widgets():
+    # Bind only on a disposable emulator. Android's official binding confirmation
+    # remains in the app; the shell grant is scoped to the QA runner.
+    run("shell","appwidget","grantbind","--package",PKG,"--user","0")
+    x,y=center(wait_for("Home workspace","content-desc"))
+    touch("swipe",x,y,x,y,800)
+    wait_for("Home Editor")
+    tap("Widgets")
+    wait_for("Add or manage widgets")
+    # The picker must expose two actionable provider cards side by side.
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
+        if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
+        time.sleep(.4)
+    else:raise AssertionError("Widget picker did not expose side-by-side add actions")
+    capture_visual("widget-catalog")
+    tap("Find widgets")
+    touch("text","zzznomatchingwidget")
+    touch("keyevent","KEYCODE_BACK")
+    wait_for("No matching widgets")
+    tap("Clear")
+    wait_for("AAA Launcher QA Widget")
+    tap("Find widgets")
+    touch("text","AAA")
+    touch("keyevent","KEYCODE_BACK")
+    wait_for("1 available widget")
+    tap("Add AAA Launcher QA Widget from AAA Launcher QA","content-desc")
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    print("PASS local widget search, no-results recovery and explicit fixture add",flush=True)
+    def widget_ids():
+        data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        root=ET.fromstring(data)
+        assert root.tag=="map"
+        return {n.get("name"):n.get("value") for n in root if re.fullmatch(r"widget_(?:extra_)?[0-9]+",n.get("name",""))}
+    bound=widget_ids()
+    assert len(bound)==1,"Expected exactly one fixture widget"
+    x,y=center(widget)
+    touch("tap",x,y)
+    wait_for("Disposable launcher test application",all_packages=True)
+    touch("keyevent","KEYCODE_BACK")
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    top_y=y
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to bottom")
+    wait_for("Page 1 of 2","content-desc")
+    assert widget_ids()==bound,"Moving widget changed host ID"
+    def widget_bottom():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return next((n.get("value")=="true" for n in root if n.get("name")=="widget_bottom_0"),False)
+    assert widget_bottom(),"Menu move did not persist bottom position"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    assert y>top_y+60,"Widget did not render lower after menu move"
+    print("Widget drag start",x,y,"target",x,max(80,y-350),flush=True)
+    touch("draganddrop",x,y,x,max(80,y-350),1600)
+    deadline=time.monotonic()+10
+    while widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
+    assert not widget_bottom(),"Hold-and-drag did not move widget to top"
+    assert widget_ids()==bound,"Widget drag changed host ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    assert y<top_y+60,"Widget top placement did not render"
+    touch("draganddrop",x,y,x,y+350,1600)
+    deadline=time.monotonic()+10
+    while not widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
+    assert widget_bottom(),"Hold-and-drag did not move widget to bottom"
+    assert widget_ids()==bound,"Reverse drag changed host ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to another page")
+    wait_for("Move widget to page")
+    page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+    assert len(page_choices)==1,"Expected one available destination page"
+    touch("tap",*center(page_choices[0]))
+    wait_for("Page 2 of 2","content-desc")
+    moved=widget_ids()
+    assert list(moved.values())==list(bound.values()) and set(moved)!=set(bound),"Widget page move changed or lost ID"
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Move to another page")
+    wait_for("Move widget to page")
+    page_choices=[n for n in tree() if n.get("text") and n.get("text") not in ("Move widget to page","Close")]
+    assert len(page_choices)==1,"Expected one available return page"
+    touch("tap",*center(page_choices[0]))
+    wait_for("Page 1 of 2","content-desc")
+    assert list(widget_ids().values())==list(bound.values()),"Widget return changed host ID"
+    bound=widget_ids()
+    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
+    x,y=center(widget)
+    touch("swipe",x,y,x,y,900)
+    wait_for("Widget options")
+    tap("Remove widget")
+    wait_for("Remove widget?")
+    tap("Cancel")
+    wait_for("Widget options")
+    assert widget_ids()==bound,"Cancel unexpectedly removed widget"
+    tap("Remove widget")
+    wait_for("Remove widget?")
+    tap("Remove")
+    wait_for("Page 1 of 2","content-desc")
+    assert not widget_ids(),"Widget binding remains in launcher preferences"
+    assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
+    assert home()==original,"Default launcher changed"
+    print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
+
+if args.focused=="widgets":
+    tap("Review recommended settings")
+    tap("Finish setup without changing default")
+    exercise_centered_defaults()
+    exercise_widgets()
+    print("PASS focused widget acceptance",flush=True)
+    raise SystemExit(0)
 if args.focused=="setup":
     exercise_setup()
     print("PASS focused onboarding acceptance",flush=True)
@@ -1195,18 +1378,21 @@ assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
 tap("Universal Search Settings","content-desc")
-wait_for("Universal Search Settings")
+wait_for("Launcher Settings")
 capture_visual("search-settings-light")
-settings_item("Your SearXNG HTTPS origin")
+settings_item("SearXNG server")
+wait_for("SearXNG server")
+tap("Your SearXNG HTTPS origin")
 touch("text","https://search.example")
-settings_item("Save server")
+tap("Save server")
+wait_for("Launcher Settings")
 # Saving alone must not grant consent.
-tap("Back")
+tap("Back from settings","content-desc")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Server save enabled search without consent"
 tap("Universal Search Settings","content-desc")
-settings_item("Web search",key="content-desc")
-tap("Back")
+settings_item("Web search")
+tap("Back from settings","content-desc")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
 web_row=bounds(wait_for("Search SearXNG"))
 assert web_row[1]>=result[3],"Search SearXNG overlaps results"
@@ -1220,8 +1406,10 @@ tap("All results")
 wait_for("Search SearXNG")
 # Never activate the browser action against a real server in the fixture.
 tap("Universal Search Settings","content-desc")
-settings_item("Clear server")
-tap("Back")
+settings_item("SearXNG server")
+tap("Clear server")
+wait_for("Launcher Settings")
+tap("Back from settings","content-desc")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
 assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
 
@@ -1243,12 +1431,12 @@ wait_for("1000 m")
 wait_for("Instant result · Conversion")
 wait_for("Copy")
 tap("Universal Search Settings","content-desc")
-settings_item("Unit conversions",key="content-desc")
-tap("Back")
+settings_item("Search unit conversions")
+tap("Back from settings","content-desc")
 assert not any(n.get("text")=="1000 m" for n in tree()),"Disabled conversions still rendered"
 tap("Universal Search Settings","content-desc")
-settings_item("Unit conversions",key="content-desc")
-tap("Back")
+settings_item("Search unit conversions")
+tap("Back from settings","content-desc")
 wait_for("1000 m")
 clear_universal_search()
 touch("text","wifi")
@@ -1286,7 +1474,8 @@ def open_editor():
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
     plus=bounds(wait_for("Add page","content-desc"))
-    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Settings","Widgets","Edit shortcuts")]
+    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Layout","Settings")]
+    assert all(a[0]<b[0] for a,b in zip(footer,footer[1:])),"Editor footer order is incorrect"
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
     dots=bounds(wait_for("Home Editor page indicators","content-desc"))
     preview=bounds(selected_editor_preview())
@@ -1311,13 +1500,13 @@ editor_swipe(2,"right");selected_editor_preview(1)
 tap("Home preview 1","content-desc")
 assert_clean_home()
 open_editor()
-tap("Edit shortcuts")
+tap("Edit shortcuts","content-desc")
 wait_for("Edit Mode")
 wait_for("Done")
 tap("Done")
 assert_clean_home()
 open_editor()
-tap("Edit shortcuts")
+tap("Edit shortcuts","content-desc")
 wait_for("Edit Mode")
 wait_for("Done")
 touch("keyevent","KEYCODE_BACK")
@@ -1415,61 +1604,7 @@ assert bounds(title)[3]<=bounds(drawer_fixture)[1],"Profiles must precede app ti
 x,y=center(title)
 touch("swipe",x,y,x,y+350,400)
 wait_for("Page 1 of 2","content-desc")
-# Bind only on a disposable emulator. Android's official binding confirmation
-# remains in the app; the shell grant is scoped to the QA runner.
-run("shell","appwidget","grantbind","--package",PKG,"--user","0")
-open_editor()
-tap("Widgets")
-wait_for("Add or manage widgets")
-# The picker must expose two actionable provider cards side by side.
-deadline=time.monotonic()+20
-while time.monotonic()<deadline:
-    widgets=[bounds(n) for n in tree() if (n.get("content-desc") or "").startswith("Add ") and " from " in n.get("content-desc","")]
-    if any(a[2]<=b[0] and max(a[1],b[1])<min(a[3],b[3]) for a in widgets for b in widgets):break
-    time.sleep(.4)
-else:raise AssertionError("Widget picker did not expose side-by-side add actions")
-capture_visual("widget-catalog")
-tap("Find widgets")
-touch("text","zzznomatchingwidget")
-touch("keyevent","KEYCODE_BACK")
-wait_for("No matching widgets")
-tap("Clear")
-wait_for("AAA Launcher QA Widget")
-tap("Find widgets")
-touch("text","AAA")
-touch("keyevent","KEYCODE_BACK")
-wait_for("1 available widget")
-tap("Add AAA Launcher QA Widget from AAA Launcher QA","content-desc")
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-print("PASS local widget search, no-results recovery and explicit fixture add",flush=True)
-def widget_ids():
-    data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
-    root=ET.fromstring(data)
-    assert root.tag=="map"
-    return {n.get("name"):n.get("value") for n in root if re.fullmatch(r"widget_(?:extra_)?[0-9]+",n.get("name",""))}
-bound=widget_ids()
-assert len(bound)==1,"Expected exactly one fixture widget"
-x,y=center(widget)
-touch("tap",x,y)
-wait_for("Disposable launcher test application",all_packages=True)
-touch("keyevent","KEYCODE_BACK")
-widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-x,y=center(widget)
-touch("swipe",x,y,x,y,900)
-wait_for("Widget options")
-tap("Remove widget")
-wait_for("Remove widget?")
-tap("Cancel")
-wait_for("Widget options")
-assert widget_ids()==bound,"Cancel unexpectedly removed widget"
-tap("Remove widget")
-wait_for("Remove widget?")
-tap("Remove")
-wait_for("Page 1 of 2","content-desc")
-assert not widget_ids(),"Widget binding remains in launcher preferences"
-assert not any(n.get("text")=="QA widget hold target" for n in tree(True)), "Widget remains after removal"
-assert home()==original,"Default launcher changed"
-print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
+exercise_widgets()
 print("PASS repeated drawer open/close and unchanged default",flush=True)
 
 # Configure presentation only; all modes must open via home swipe-down.
@@ -1488,14 +1623,16 @@ def back_to_home():
 
 open_settings()
 capture_visual("launcher-settings-light")
-# Verify the category route, its return affordance and global search.
-tap("Folders");wait_for("Folder appearance");wait_for("Folder window")
+# Verify direct grouped rows and global search without a category landing page.
+assert not any(n.get("text")=="All settings" for n in tree()),"Duplicate settings route remains"
+tap("Search settings")
+touch("text","folder");wait_for("Folder appearance");wait_for("Folder window")
 capture_visual("settings-category")
-tap("Back to settings categories","content-desc");wait_for("Home screen")
+tap("Clear settings search","content-desc");wait_for("Home screen")
 tap("Search settings")
 touch("text","dark%smode");wait_for("Launcher theme")
-tap("Clear settings search","content-desc");wait_for("All settings")
-# Choose the actual all-settings route, retaining the existing detailed assertions.
+tap("Clear settings search","content-desc");wait_for("Home screen")
+# Detailed settings are reachable directly from the unified list.
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
 settings_item("Launcher theme")
@@ -1551,6 +1688,21 @@ touch("text","AAA")
 wait_for("AAA Launcher QA",fixture_key)
 assert not any(n.get("content-desc")=="Universal Search query" for n in tree()),"Selected presentation changed drawer search"
 tap("Search apps","content-desc")
+# The search toggle asynchronously hides the IME. A premature Back can be
+# delivered to the IME instead of the Activity; observe the actual closed
+# editor and keyboard before sending the one Back that must close the drawer.
+deadline=time.monotonic()+15
+while time.monotonic()<deadline:
+    nodes=tree()
+    keyboard=run("shell","dumpsys","input_method")
+    ime_flags=re.findall(r"(?:mInputShown|mIsInputViewShown|isInputViewShown)=(true|false)",keyboard)
+    if (not any(n.get("class")=="android.widget.EditText" or n.get("content-desc")=="Drawer search query" for n in nodes)
+            and ime_flags and "true" not in ime_flags):
+        break
+    time.sleep(.25)
+else:
+    raise AssertionError("Drawer search or IME did not close after search toggle")
+assert any(n.get("text")=="All profiles" for n in nodes),"Search toggle unexpectedly closed drawer"
 touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
 print("PASS immersive preference cannot activate Universal Search from drawer",flush=True)
@@ -1698,8 +1850,27 @@ tap("Back to pinned apps")
 # Re-adding the same last pin yields the same draft; cancel remains safe.
 tap("Cancel")
 assert dock_keys()==before_edit
-tap("Dock appearance")
-tap("Transparent")
+def choose_dock_style(label):
+    tap("Dock appearance")
+    wait_for("Dock style choices","content-desc")
+    target="Dock style: "+label
+    for attempt in range(12):
+        nodes=tree()
+        viewport=next((n for n in nodes if n.get("content-desc")=="Dock style choices"),None)
+        assert viewport is not None,"Dock style picker closed unexpectedly"
+        x1,y1,x2,y2=bounds(viewport)
+        for n in nodes:
+            if n.get("content-desc")==target:
+                x,y=center(n)
+                if x1<=x<=x2 and y1+4<y<y2-4:
+                    touch("tap",x,y)
+                    return
+        x=(x1+x2)//2
+        margin=max(8,(y2-y1)//6)
+        assert y2-y1>2*margin,"Dock style picker viewport too small"
+        touch("swipe",x,y2-margin,x,y1+margin,450)
+    raise AssertionError("Dock style not reachable: "+label)
+choose_dock_style("Transparent")
 def wait_dock_style(expected):
     deadline=time.monotonic()+10
     observed=None
@@ -1710,9 +1881,11 @@ def wait_dock_style(expected):
         time.sleep(.25)
     raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
 wait_dock_style("transparent")
-tap("Dock appearance")
-tap("Soft glass")
-wait_dock_style("glass")
+for label,style in (("Frosted","frosted"),("Dark","dark"),("Tinted","tinted"),
+                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Soft glass","glass")):
+    choose_dock_style(label)
+    wait_dock_style(style)
+    assert dock_keys()==before_edit,"Dock style changed pinned apps"
 tap("Clear settings search","content-desc")
 back_to_home()
 assert dock_keys()==before_edit
@@ -1729,11 +1902,11 @@ enter_fresh_search_query("zzqa-no-app-98765")
 wait_for("No matching results")
 assert_search_has_no_ai_footer()
 tap("Universal Search Settings","content-desc")
-wait_for("Universal Search Settings")
-wait_for("Search options")
+wait_for("Launcher Settings")
+wait_for("Universal Search")
 assert_secure_window(False)
-settings_item("Calculator",key="content-desc")
-settings_item("Device actions",key="content-desc")
+settings_item("Search calculator")
+settings_item("Search device actions")
 def search_option(key,expected):
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -1744,7 +1917,7 @@ def search_option(key,expected):
     raise AssertionError("Search preference not persisted: "+key)
 search_option("search_calculator_enabled","false")
 search_option("search_actions_enabled","false")
-tap("Back")
+tap("Back from settings","content-desc")
 wait_for("No matching results")
 clear_universal_search()
 touch("text",shlex.quote("2+3*4"))
@@ -1755,8 +1928,8 @@ touch("text","wifi")
 wait_search_input(expected="wifi")
 assert not any(n.get("text")=="Wi-Fi settings" for n in tree()),"Disabled device action appeared"
 tap("Universal Search Settings","content-desc")
-settings_item("Calculator",key="content-desc")
-settings_item("Device actions",key="content-desc")
+settings_item("Search calculator")
+settings_item("Search device actions")
 search_option("search_calculator_enabled","true")
 search_option("search_actions_enabled","true")
 settings_item("Configure AI Support")
@@ -1767,9 +1940,9 @@ settings_item("OpenRouter API key",click=False)
 settings_item("Remember API key",click=False,key="content-desc")
 settings_item("Check key and budget",click=False)
 tap("Back")
-wait_for("Universal Search Settings")
+wait_for("Launcher Settings")
 assert_secure_window(False)
-tap("Back")
+tap("Back from settings","content-desc")
 wait_for("Wi-Fi settings")
 assert_search_has_no_ai_footer()
 # The physical "acc" query previously clipped the second horizontal action.
@@ -1784,14 +1957,14 @@ assert first[3]<=second[1],"Device actions must be distinct vertically readable 
 print("PASS vertically arranged device action results",flush=True)
 tap("Close Universal Search","content-desc")
 wait_for("Page 1 of 2","content-desc")
-print("PASS dedicated search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
+print("PASS unified launcher search settings, persisted options, preserved query, optional provider choice without network request",flush=True)
 
 # Verify default-enabled suggestions can be explicitly disabled in dedicated search settings.
 swipe_workspace("down")
 tap("Universal Search Settings","content-desc")
-settings_item("Local suggestions",key="content-desc")
+settings_item("Search suggestions")
 search_option("search_history_enabled","false")
-tap("Back")
+tap("Back from settings","content-desc")
 tap("Frequent")
 wait_for("Private suggestions are off")
 assert "search_launch_history" not in layout_state(),"Disabled suggestion history retained"
@@ -1963,7 +2136,7 @@ def assert_folder_drop_state(expected):
     # Only the already-admitted disposable debug emulator. A visible title can
     # be at the clipped bottom edge of the lazy settings viewport; scroll to
     # the exact state label AND verify the persisted value, never infer it.
-    label="On · hold over icon to group" if expected else "Off · preserve ordinary icon movement"
+    label="On · hold over icon to group" if expected else "Off · existing folders accept apps"
     settings_item(label,click=False)
     deadline=time.monotonic()+10
     while time.monotonic()<deadline:
@@ -1979,7 +2152,7 @@ set_folder_fixtures(True)
 run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
-settings_item("Folder drops (preview)")
+settings_item("Create folders by dragging (preview)")
 assert_folder_drop_state(True)
 back_to_home()
 
@@ -2028,11 +2201,162 @@ third=next(k for k in fixture_positions() if k!=folder)
 hover_drop("ZZZ Folder C QA","Folder Folder")
 assert fixture_positions()==after,"Adding a member changed the folder position"
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+# A stationary long hold must expose an anchored folder menu, not open the folder.
+x,y=center(wait_for("Folder Folder","content-desc"))
+touch("swipe",x,y,x,y,850)
+wait_for("Folder shortcuts")
+tap("Close folder shortcuts","content-desc")
+# Drag the folder to a distinct cell, retaining its identity and members.
+x,y=center(wait_for("Folder Folder","content-desc"))
+l,t,r,b=bounds(wait_for("Home workspace","content-desc"))
+tx=r-(r-l)//8 if x<(l+r)//2 else l+(r-l)//8
+touch("draganddrop",x,y,tx,y,1800)
+wait_for("Folder Folder","content-desc")
+moved=fixture_positions()
+assert set(moved)=={folder} and moved[folder]!=after[folder],"Folder drag did not preserve and move its identity"
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+# Capture real target bounds before opening the modal panel.
+dock_target=center(wait_for("Dock workspace","content-desc"))
+home_target=center(wait_for("Home workspace","content-desc"))
+before_member_drag=layout_state()
 tap("Folder Folder","content-desc")
 for label in ("AAA Launcher QA","ZZZ Folder B QA","ZZZ Folder C QA"):
     wait_for(label,"content-desc")
 assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")))
 capture_visual("folder")
+# Cancel a captured drag: neither source membership nor destination may change.
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("motionevent","DOWN",*member_start)
+try:
+    time.sleep(.85)
+    touch("motionevent","MOVE",*dock_target)
+    time.sleep(.3)
+finally:
+    touch("motionevent","CANCEL",*dock_target)
+assert layout_state().get("members_"+folder)==before_member_drag.get("members_"+folder),"Canceled drag modified membership"
+assert layout_state().get("dock")==before_member_drag.get("dock"),"Canceled drag modified dock"
+# The panel closes when drag capture starts; reopen if needed.
+if not any(n.get("content-desc")=="Close folder" for n in tree()):
+    tap("Folder Folder","content-desc")
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("draganddrop",*member_start,*home_target,1800)
+wait_for("Page 2 of 2","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members),"Folder-to-home drag did not move member"
+assert set(fixture_positions())=={folder,third},"Member did not reach home"
+assert third not in layout_state().get("dock","").splitlines(),"Unexpected dock mutation"
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third]),"Home-to-folder return failed"
+assert fixture_positions()==moved,"Returning member changed folder position"
+tap("Folder Folder","content-desc")
+member_start=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("draganddrop",*member_start,*dock_target,1800)
+wait_for("Page 2 of 2","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members),"Folder-to-dock drag did not move member"
+assert third in layout_state().get("dock","").splitlines(),"Member was not pinned"
+assert fixture_positions()==moved,"Folder-to-dock drag changed page cells"
+# Return the member using the existing deliberate dock-to-folder drop.
+hover_drop("ZZZ Folder C QA","Folder Folder")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third]),"Returning member failed"
+assert third not in layout_state().get("dock","").splitlines(),"Member remained in dock"
+# A deliberate folder-to-folder hover transfers only membership. Create a second
+# user folder via the same drawer and grouping actions; the original remains at its slot.
+source_center=center(wait_for("Folder Folder","content-desc"))
+place_fixture_on_page2("AAA Launcher QA")
+place_fixture_on_page2("ZZZ Folder B QA")
+hover_drop("ZZZ Folder B QA","AAA Launcher QA")
+deadline=time.monotonic()+10
+while time.monotonic()<deadline:
+    folder_nodes=[n for n in tree() if n.get("content-desc")=="Folder Folder"]
+    if len(folder_nodes)==2:break
+    time.sleep(.25)
+assert len(folder_nodes)==2,"Second synthetic folder missing"
+two_folders=fixture_positions()
+assert len(two_folders)==2 and two_folders[folder]==moved[folder]
+other=next(k for k in two_folders if k!=folder)
+other_members=layout_state().get("members_"+other,"").splitlines()
+assert set(other_members)==set(members),"Second folder fixture mismatch"
+source_node=min(folder_nodes,key=lambda n:sum((x-y)**2 for x,y in zip(center(n),source_center)))
+source_point=center(source_node)
+other_point=center(next(n for n in folder_nodes if n is not source_node))
+assert source_point!=other_point
+
+def transfer_folder_fixture(start_folder,label,target):
+    touch("tap",*start_folder)
+    start=center(wait_for(label,"content-desc"))
+    touch("motionevent","DOWN",*start)
+    try:
+        time.sleep(.85)
+        touch("motionevent","MOVE",*target)
+        time.sleep(.9)
+        touch("motionevent","UP",*target)
+    except BaseException:
+        touch("motionevent","CANCEL",*target)
+        raise
+    wait_for("Page 2 of 2","content-desc")
+
+transfer_folder_fixture(source_point,"ZZZ Folder C QA",other_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+assert fixture_positions()==two_folders and third not in layout_state().get("dock","").splitlines()
+# Reject a duplicate in the target, without moving either folder or altering either list.
+transfer_folder_fixture(source_point,"ZZZ Folder B QA",other_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+transfer_folder_fixture(other_point,"ZZZ Folder C QA",source_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members)
+assert fixture_positions()==two_folders
+# Exercise the no-drag accessibility route and its cancel behavior.
+def menu_transfer(start_folder,label,destination_slot,choose=True):
+    touch("tap",*start_folder)
+    x,y=center(wait_for(label,"content-desc"))
+    touch("swipe",x,y,x,y,850)
+    tap("Move to folder")
+    wait_for("Move to folder")
+    suffix=" · Position "+str(destination_slot+1)
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        options=[n for n in tree() if (n.get("text") or "").endswith(suffix)]
+        if len(options)==1:break
+        time.sleep(.25)
+    assert len(options)==1,"Unique accessible destination required"
+    if choose:
+        touch("tap",*center(options[0]))
+        wait_for("Page 2 of 2","content-desc")
+    else:
+        tap("Close")
+        wait_for(label,"content-desc")
+        tap("Close folder","content-desc")
+
+menu_transfer(source_point,"ZZZ Folder C QA",two_folders[other],choose=False)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members)
+menu_transfer(source_point,"ZZZ Folder C QA",two_folders[other])
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+# Remove only the additional copies from the destination fixture; its final member
+# can then move back via the same menu and dissolve the empty folder.
+touch("tap",*other_point)
+for label in ("AAA Launcher QA","ZZZ Folder B QA"):
+    x,y=center(wait_for(label,"content-desc"))
+    touch("swipe",x,y,x,y,850)
+    tap("Remove from folder")
+    wait_for("ZZZ Folder C QA","content-desc")
+assert layout_state().get("members_"+other,"").splitlines()==[third]
+tap("Close folder","content-desc")
+menu_transfer(other_point,"ZZZ Folder C QA",two_folders[folder])
+assert fixture_positions()==moved and not layout_state().get("members_"+other)
+assert not layout_state().get("name_"+other)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+print("PASS direct and accessible folder-member transfer, cancellation, duplicate rejection and last-member dissolution",flush=True)
+tap("Folder Folder","content-desc")
+wait_for("ZZZ Folder C QA","content-desc")
+# The member action removes only the shortcut, not the installed app or other folder members.
+x,y=center(wait_for("ZZZ Folder C QA","content-desc"))
+touch("swipe",x,y,x,y,850)
+tap("Remove from folder")
+wait_for("AAA Launcher QA","content-desc")
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
 tap("Folder actions","content-desc")
 tap("Remove")
 wait_for("Remove folder?")
@@ -2042,7 +2366,7 @@ assert not layout_state().get("home_page_1"),"Synthetic folder cleanup failed"
 swipe_workspace("right")
 wait_for("Page 1 of 2","content-desc")
 open_settings()
-settings_item("Folder drops (preview)")
+settings_item("Create folders by dragging (preview)")
 assert_folder_drop_state(False)
 back_to_home()
 set_folder_fixtures(False)

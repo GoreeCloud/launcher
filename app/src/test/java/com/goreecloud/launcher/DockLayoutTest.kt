@@ -44,6 +44,17 @@ class DockLayoutTest{
         assertEquals(pins,DockLayout.add(pins,"b",setOf("b")))
         assertEquals(pins+"d",DockLayout.add(pins,"d",setOf("d")))
         assertEquals("glass",DockLayout.style(null))
+        assertEquals("glass",DockLayout.style("unknown"))
+        assertEquals("glass",DockLayout.styles.keys.first())
+        assertEquals("frosted",DockLayout.style("frosted"))
+        assertEquals("glass",DockLayout.style("glass"))
+        assertEquals("solid",DockLayout.style("solid"))
+        assertEquals("transparent",DockLayout.style("transparent"))
+        assertEquals(8,DockLayout.styles.size)
+        assertTrue(DockLayout.darkInk("frosted"))
+        assertTrue(DockLayout.darkInk("light"))
+        assertFalse(DockLayout.darkInk("dark"))
+        assertFalse(DockLayout.darkInk("tinted"))
         for(style in DockLayout.styles.keys)assertEquals(style,LayoutBackup.decode(LayoutBackup.encode(mapOf("dock_style" to style)))["dock_style"])
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(mapOf("dock_style" to "unknown"))}
     }

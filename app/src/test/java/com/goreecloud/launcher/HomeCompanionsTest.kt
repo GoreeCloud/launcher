@@ -40,6 +40,24 @@ class HomeCompanionsTest {
         for(key in HomeCompanions.titles.keys){assertEquals(state[key],restored[key]);assertTrue(LayoutBackup.ownedKey(key))}
         assertEquals(gc,restored["home"]);assertEquals(docs,restored["dock"])
     }
+    @Test fun explicitFolderPagesAreIndependentAndInvalidValuesFallBack(){
+        val state=mapOf("page_count" to 3,HomePageSettings.PRIMARY_KEY to 1,HomeCompanions.PRODUCTIVITY to true)
+        assertEquals(listOf(HomeCompanions.GC,HomeCompanions.PRODUCTIVITY),HomeCompanions.folders(state,1))
+        val moved=state+(HomeCompanions.pageKey(HomeCompanions.GC) to 2)
+        assertEquals(listOf(HomeCompanions.PRODUCTIVITY),HomeCompanions.folders(moved,1))
+        assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(moved,2))
+        assertEquals(1,HomeCompanions.page(moved+(HomeCompanions.pageKey(HomeCompanions.GC) to 99),HomeCompanions.GC))
+        assertEquals(1,HomeCompanions.page(moved+(HomeCompanions.pageKey(HomeCompanions.GLANCE) to 2),HomeCompanions.GLANCE))
+        assertTrue(HomeCompanions.folders(moved+(HomeCompanions.GC to false),2).isEmpty())
+    }
+    @Test fun explicitPlacementSurvivesPortableBackupAndRejectsOutOfRange(){
+        val key=HomeCompanions.pageKey(HomeCompanions.GC)
+        val base=mapOf("page_count" to 2,"home" to gc,"home_page_1" to "","dock" to docs,"hidden" to "")
+        assertFalse(LayoutBackup.decode(LayoutBackup.encode(base)).containsKey(key))
+        assertEquals(1,LayoutBackup.decode(LayoutBackup.encode(base+(key to 1)))[key])
+        assertTrue(LayoutBackup.ownedKey(key))
+        for(invalid in listOf(-1,2,8))try{LayoutBackup.encode(base+(key to invalid));fail("Invalid placement")}catch(_:IllegalArgumentException){}
+    }
     @Test fun companionLayoutPreservesOccupiedGeometryWhenSpaceAllows(){
         val base=HomeLayout.plan(700,5,30,48,true,1f,emptyList())
         val extra=HomeCompanions.height(true,true,1f)

@@ -1,6 +1,6 @@
 # Planned features
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 21, 2026. Current published stable: v0.20.3 (50). v0.20.18 (65) is the development candidate, not a published release; v0.20.17 (64) is integrated on main. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 ## Release-blocking priorities
 

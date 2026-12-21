@@ -24,6 +24,20 @@ internal object HomeCompanions {
     )
     fun enabled(prefs:Map<String,*>,key:String)=key in titles&&((prefs[key] as? Boolean)?: (key!=PRODUCTIVITY))
     fun folders(prefs:Map<String,*>)=folderKeys.filter{enabled(prefs,it)}
+    fun pageKey(folder:String)="${folder}_page"
+    val placementKeys=folderKeys.map(::pageKey).toSet()
+    /** Absent or invalid placement follows the main Home page. Glance is not movable. */
+    fun page(prefs:Map<String,*>,folder:String):Int {
+        val primary=HomeDefaults.primaryPage(prefs)
+        return if(folder in folderKeys)(prefs[pageKey(folder)] as? Int)?.takeIf{it in 0 until HomeDefaults.pageCount(prefs)}?:primary else primary
+    }
+    fun folders(prefs:Map<String,*>,pageIndex:Int)=folders(prefs).filter{page(prefs,it)==pageIndex}
+    /** Explicit placements follow their page; a deleted page returns the folder to main Home. */
+    fun remapPlacements(prefs:Map<String,*>,order:List<Int>,newPrimary:Int):Map<String,Int> =
+        folderKeys.mapNotNull{folder->
+            val key=pageKey(folder)
+            if(!prefs.containsKey(key))null else key to (order.indexOf(page(prefs,folder)).takeIf{it>=0}?:newPrimary)
+        }.toMap()
     fun members(entries:List<Entry>,hidden:Set<String>,folder:String):List<String>{
         if(folder !in folderKeys)return emptyList()
         return entries.asSequence().filter{it.key !in hidden&&'/' in it.key&&!it.key.startsWith("profile:")}

@@ -32,6 +32,7 @@ internal object PageOrder {
             val previous=prefs[key] as? Int ?: 0
             out[key]=order.indexOf(previous).coerceAtLeast(0)
         }
+        out.putAll(HomeCompanions.remapPlacements(prefs,order,out[HomePageSettings.PRIMARY_KEY] as? Int?:0))
         out["page_count"]=order.size
         return out
     }

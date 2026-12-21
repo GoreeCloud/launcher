@@ -67,7 +67,9 @@ def workspace(direction):
     touch("swipe",*pts[direction],350)
 def settings_item(label,click=True):
     w,h=map(int,re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1])
-    for _ in range(20):
+    direction=1
+    previous=None
+    for _ in range(45):
         nodes=tree()
         all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
         if all_settings is not None and label!="All settings":
@@ -77,7 +79,11 @@ def settings_item(label,click=True):
         if n is not None:
             if click:touch("tap",*center(n))
             return n
-        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+        signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
+        if signature==previous: direction=-direction
+        previous=signature
+        start,end=(.78,.42) if direction>0 else (.42,.78)
+        touch("swipe",w//2,int(h*start),w//2,int(h*end),480)
     raise AssertionError("Settings item not found: "+label)
 def settings():
     workspace("up");find("Settings","content-desc");tap("Settings","content-desc");find("Launcher Settings")
@@ -95,11 +101,33 @@ def search_settings():
     workspace("down")
     find("Universal Search query","content-desc")
     tap("Universal Search Settings","content-desc")
-    find("Universal Search Settings")
-def configure_synthetic_key():
-    search_settings()
-    settings_item("Configure AI Support")
+    end=time.monotonic()+25
+    while time.monotonic()<end:
+        titles={n.get("text") for n in tree()}
+        if "Launcher Settings" in titles:return True
+        if "Universal Search Settings" in titles:return False
+        time.sleep(.3)
+    raise AssertionError("Neither legacy nor unified settings opened")
+def open_ai_credentials(unified):
+    if unified:
+        # Use the actual searchable catalog, not a coordinate scroll across
+        # a long group whose partially visible title can be clipped by chrome.
+        find("Launcher Settings")
+        tap("Search settings")
+        touch("text","Configure%sAI%sSuppor")
+        find("1 matching setting")
+        find("Launcher Settings")
+        result=find("Configure AI Support")
+        header=bounds(find("Launcher Settings"))
+        assert bounds(result)[1]>=header[3],"AI settings result overlaps header"
+        touch("tap",*center(result))
+    else:
+        settings_item("Configure AI Support")
     find("AI Support configuration")
+
+def configure_synthetic_key():
+    unified=search_settings()
+    open_ai_credentials(unified)
     tap("OpenRouter API key")
     touch("text","gc-disposable-qa-key-never-send")
     settings_item("Save and enable AI")
@@ -107,13 +135,16 @@ def configure_synthetic_key():
     tap("Close Universal Search","content-desc")
     find("Page 1 of 2","content-desc")
 def assert_vault_configured():
-    search_settings()
-    settings_item("Configure AI Support")
-    find("AI Support configuration")
+    unified=search_settings()
+    open_ai_credentials(unified)
     find("Configured")
     tap("Back")
-    find("Universal Search Settings")
-    tap("Back")
+    find("Launcher Settings" if unified else "Universal Search Settings")
+    if unified:
+        tap("Clear settings search","content-desc")
+        find("Launcher Settings")
+        tap("Back from settings","content-desc")
+    else:tap("Back")
     find("Universal Search query","content-desc")
     tap("Close Universal Search","content-desc")
     find("Page 1 of 2","content-desc")

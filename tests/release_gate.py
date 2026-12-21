@@ -14,12 +14,18 @@ ALLOWED_PERMISSIONS = {
     "android.permission.SET_WALLPAPER",
     "android.permission.INTERNET",
     "android.permission.READ_CONTACTS",
+    # Owner-authorized, foreground-only approximate weather location.
+    "android.permission.ACCESS_COARSE_LOCATION",
     PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
+
+def verify_permissions(permissions):
+    require(permissions <= ALLOWED_PERMISSIONS,"Unexpected permission: "+str(sorted(permissions-ALLOWED_PERMISSIONS)))
+    require("android.permission.ACCESS_COARSE_LOCATION" in permissions,"Missing required approximate weather location permission")
 
 def run(tool, *args):
     result = subprocess.run([str(tool), *map(str,args)], text=True,
@@ -108,7 +114,7 @@ def main():
     require(args.version_code > 0, "Invalid version code")
     require("application-debuggable" not in badging, "Debuggable APK rejected")
     permissions = set(re.findall(r"^uses-permission(?:-sdk-23)?: name='([^']+)'",badging,re.M))
-    require(permissions <= ALLOWED_PERMISSIONS,"Unexpected permission: "+str(sorted(permissions-ALLOWED_PERMISSIONS)))
+    verify_permissions(permissions)
     manifest=run(aapt,"dump","xmltree",args.apk,"AndroidManifest.xml")
     for attribute in ("debuggable","testOnly"):
         require(not re.search(r"android:"+attribute+r"\([^)]*\)=.*0xffffffff",manifest),

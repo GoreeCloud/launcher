@@ -121,7 +121,7 @@ try:
     tap("Choose another")
     tap("Back","content-desc");expect("Home Editor")
     tap("Settings");expect("Launcher Settings");expect("Home screen")
-    tap("Home screen");expect("Home grid");tap("Home grid columns");expect("Home grid columns")
+    expect("Home grid");tap("Home grid columns");expect("Home grid columns")
     tap("Close");tap("Back from settings","content-desc");expect("Home Editor")
     tap("Close Home Editor","content-desc")
     gesture("Home workspace",True);expect("All profiles")
