@@ -137,6 +137,52 @@ class HomeActivity : ComponentActivity() {
     private val dragTargets=mutableMapOf<String,DragTarget>()
     private var dragHooks:DragHooks?=null
     private var touchTarget:DragTarget?=null
+    private data class WidgetDragBounds(val target:WidgetTarget,val bounds:Rect)
+    private val widgetDragBounds=mutableMapOf<Any,WidgetDragBounds>()
+    private var widgetDragAllowed:(WidgetTarget)->Boolean={false}
+    private var widgetTouch:WidgetTarget?=null
+    private var widgetGesture:WidgetDragGesture?=null
+    private var widgetDown=androidx.compose.ui.geometry.Offset.Zero
+    private var widgetDownTime=0L
+    /** Own a captured widget drag at Activity level, before Compose/RemoteViews can consume it. */
+    private fun dispatchWidgetDrag(event:android.view.MotionEvent,point:androidx.compose.ui.geometry.Offset):Boolean{
+        when(event.actionMasked){
+            android.view.MotionEvent.ACTION_DOWN->{
+                widgetTouch=widgetDragBounds.values.firstOrNull{it.bounds.contains(point)&&widgetDragAllowed(it.target)}?.target
+                widgetDown=point;widgetDownTime=event.eventTime
+                widgetGesture=widgetTouch?.let{WidgetDragGesture(android.view.ViewConfiguration.getLongPressTimeout().toLong(),
+                    android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())}
+            }
+            android.view.MotionEvent.ACTION_MOVE->{
+                val gesture=widgetGesture?:return false
+                val target=widgetTouch?:return false
+                val dx=point.x-widgetDown.x;val dy=point.y-widgetDown.y
+                val wasCaptured=gesture.captured
+                gesture.move(event.eventTime-widgetDownTime,dx,dy,event.pointerCount!=1||!widgetDragAllowed(target))
+                if(gesture.captured&&!wasCaptured){
+                    val cancel=android.view.MotionEvent.obtain(event)
+                    cancel.action=android.view.MotionEvent.ACTION_CANCEL
+                    try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
+                    window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                }
+                return gesture.captured
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN,android.view.MotionEvent.ACTION_POINTER_UP->{
+                widgetGesture?.cancel()
+                return widgetGesture?.captured==true
+            }
+            android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL->{
+                val gesture=widgetGesture;val target=widgetTouch
+                widgetGesture=null;widgetTouch=null
+                if(gesture?.captured==true){
+                    if(event.actionMasked==android.view.MotionEvent.ACTION_UP&&gesture.mayRelease&&target!=null&&widgetDragAllowed(target))
+                        widgetDrag(target,point.x-widgetDown.x,point.y-widgetDown.y)
+                    return true
+                }
+            }
+        }
+        return false
+    }
     private var touchOrigin=androidx.compose.ui.geometry.Offset.Zero
     private var touchTime=0L
     private var dragCaptured=false
@@ -160,12 +206,13 @@ class HomeActivity : ComponentActivity() {
     override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean {
         val point=androidx.compose.ui.geometry.Offset(event.x,event.y)
         val hooks=dragHooks
+        if(dispatchWidgetDrag(event,point))return true
         when(event.actionMasked){
             android.view.MotionEvent.ACTION_DOWN->{
                 if(dragCaptured||iconHoldActive)hooks?.cancel()
                 dragCaptured=false;iconHoldActive=false
                 touchOrigin=point;touchTime=event.eventTime
-                touchTarget=dragTargets.values.firstOrNull{hooks?.accepts(it.source)==true&&it.bounds.contains(point)}
+                touchTarget=if(widgetTouch!=null)null else dragTargets.values.firstOrNull{hooks?.accepts(it.source)==true&&it.bounds.contains(point)}
                 resetIconSwipe()
                 val target=touchTarget
                 if(target!=null&&hooks?.acceptsSwipe(target.source)==true&&iconSwipeAction(target.key)!=null){
@@ -251,7 +298,7 @@ class HomeActivity : ComponentActivity() {
         }
         return super.dispatchTouchEvent(event)
     }
-    private fun cancelCapturedDrag(){touchTarget=null;dragHooks?.cancel();dragCaptured=false;iconHoldActive=false;resetIconSwipe()}
+    private fun cancelCapturedDrag(){widgetGesture?.cancel();widgetGesture=null;widgetTouch=null;touchTarget=null;dragHooks?.cancel();dragCaptured=false;iconHoldActive=false;resetIconSwipe()}
     private val pinStore by lazy{AppPinStore(this)}
     private val openRouterVault by lazy{OpenRouterVault(this)}
     private data class PinRequest(val key:String,val mode:String)
@@ -1454,6 +1501,9 @@ class HomeActivity : ComponentActivity() {
             val weather by automaticWeather(weatherVisible,weatherAuthorized,weatherFahrenheit)
 
             SideEffect{
+                widgetDragAllowed={target->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!opaqueOverlay&&!drawer&&!overview&&
+                    dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&!layoutLocked&&
+                    target.page==logicalPage()&&validWidget(target)&&prefs.getInt("pending_widget",-1)<0}
                 dragHooks=DragHooks(
                     accepts={source->(layoutMode==LauncherLayoutMode.STANDARD||editing)&&settled&&!opaqueOverlay&&!overview&&(dialog.isBlank()||((dialog=="app"||dialog=="folderMenu")&&iconHoldActive))&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(drawer)source=="drawer" else source=="dock"||source=="page:${logicalPage()}"},
@@ -1461,7 +1511,7 @@ class HomeActivity : ComponentActivity() {
                     move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={if(iconHoldActive&&(dialog=="app"||dialog=="folderMenu"))dialog="";cancelIconDrag()},
                     acceptsSwipe={source->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${logicalPage()}")})
             }
-            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
+            DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();widgetDragAllowed={false};widgetDragBounds.clear();widgetGesture?.cancel();folderGate.cancel()}}
             val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
             LaunchedEffect(dragSource,hoveredFolder){
                 folderReady=null
@@ -2009,7 +2059,7 @@ class HomeActivity : ComponentActivity() {
                                     if(glance)Box(Modifier.fillMaxWidth().height(glanceHeight.dp),contentAlignment=Alignment.TopStart){
                                         HomeGlance(glanceHeight,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale){companionTarget=HomeCompanions.GLANCE;dialog="companionOptions"}
                                     }
-                                    if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev){id->widgetOptions(index,topSlot,id)}
+                                    if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev,virtualIndex==pager.currentPage){id->widgetOptions(index,topSlot,id)}
                                     val drawRow:@Composable (Int,List<String?>)->Unit={row,line->
                                             Row(Modifier.fillMaxWidth()){
                                                 line.forEachIndexed{col,k->
@@ -2060,7 +2110,7 @@ class HomeActivity : ComponentActivity() {
                                         repeat((columns-companions.size).coerceAtLeast(0)){Spacer(Modifier.weight(1f))}
                                     }
                                     for(row in leading until allRows.size)drawRow(row,allRows[row])
-                                    if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev){id->widgetOptions(index,bottomSlot,id)}
+                                    if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev,virtualIndex==pager.currentPage){id->widgetOptions(index,bottomSlot,id)}
                                 }
                             }
                         }
@@ -3306,20 +3356,22 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int,onOptions:(Int)->Unit) {
+    @Composable private fun WidgetArea(page:Int,slot:Int,rev:Int,active:Boolean,onOptions:(Int)->Unit) {
         val id=widgetId(page,slot);val info=manager.getAppWidgetInfo(id)
         val height=prefs.getInt(WidgetSlots.heightKey(page,slot),120).coerceIn(80,240)
         val currentOptions by rememberUpdatedState(onOptions)
-        BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp).semantics{
+        val registration=remember(page,slot,id,active){Any()}
+        DisposableEffect(registration){onDispose{widgetDragBounds.remove(registration)}}
+        val dragRegistration=if(active&&info!=null)Modifier.onGloballyPositioned{
+            widgetDragBounds[registration]=WidgetDragBounds(WidgetTarget(page,slot,id),it.boundsInWindow())
+        }else Modifier
+        BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp).then(dragRegistration).semantics{
             customActions=listOf(CustomAccessibilityAction("Widget options"){currentOptions(id);true})
         }) {
             val width=maxWidth.value.toInt().coerceAtLeast(1)
             if(info==null)Text("Widget unavailable. Hold to manage.",color=Color.White,modifier=Modifier.fillMaxSize().combinedClickable(onClick={currentOptions(id)},onLongClick={currentOptions(id)}))
             else key(id){AndroidView(factory={ctx->widgetHost.createView(ctx,id,info)},modifier=Modifier.fillMaxSize(),update={view->
-                (view as? LauncherWidgetView)?.apply{
-                    options={currentOptions(id)}
-                    reposition={dx,dy->widgetDrag(WidgetTarget(page,slot,id),dx,dy)}
-                }
+                (view as? LauncherWidgetView)?.options={currentOptions(id)}
                 if(Build.VERSION.SDK_INT>=31)view.updateAppWidgetSize(Bundle(),listOf(android.util.SizeF(width.toFloat(),height.toFloat())))else view.updateAppWidgetSize(null,width,height,width,height)
             })}
         }
