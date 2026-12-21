@@ -1688,6 +1688,21 @@ touch("text","AAA")
 wait_for("AAA Launcher QA",fixture_key)
 assert not any(n.get("content-desc")=="Universal Search query" for n in tree()),"Selected presentation changed drawer search"
 tap("Search apps","content-desc")
+# The search toggle asynchronously hides the IME. A premature Back can be
+# delivered to the IME instead of the Activity; observe the actual closed
+# editor and keyboard before sending the one Back that must close the drawer.
+deadline=time.monotonic()+15
+while time.monotonic()<deadline:
+    nodes=tree()
+    keyboard=run("shell","dumpsys","input_method")
+    ime_flags=re.findall(r"(?:mInputShown|mIsInputViewShown|isInputViewShown)=(true|false)",keyboard)
+    if (not any(n.get("class")=="android.widget.EditText" or n.get("content-desc")=="Drawer search query" for n in nodes)
+            and ime_flags and "true" not in ime_flags):
+        break
+    time.sleep(.25)
+else:
+    raise AssertionError("Drawer search or IME did not close after search toggle")
+assert any(n.get("text")=="All profiles" for n in nodes),"Search toggle unexpectedly closed drawer"
 touch("keyevent","KEYCODE_BACK")
 wait_for("Page 1 of 2","content-desc")
 print("PASS immersive preference cannot activate Universal Search from drawer",flush=True)
