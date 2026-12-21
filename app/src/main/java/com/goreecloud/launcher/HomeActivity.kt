@@ -331,22 +331,28 @@ class HomeActivity : ComponentActivity() {
             if(visible&&authorized)lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
                 try{
                     while(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity))){
+                        weatherSession.recent(fahrenheit,android.os.SystemClock.elapsedRealtime())?.let{value=WeatherDisplay(it,true)}
                         val config=WeatherLocation.resolve(this@HomeActivity,fahrenheit)
                         if(config!=null&&GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity))){
                             val now=android.os.SystemClock.elapsedRealtime()
                             val ticket=weatherSession.begin(config,now)
                             if(ticket!=null){
-                                val result=GlanceWeather.fetch(config)
-                                if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
-                                    weatherSession.finish(ticket,result,android.os.SystemClock.elapsedRealtime())
-                                else weatherSession.clear()
+                                var result:GlanceWeather.Reading?=null
+                                try{result=GlanceWeather.fetch(config)}
+                                finally{
+                                    // Also runs when leaving Home cancels the request, so it cannot hold the full interval.
+                                    if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
+                                        weatherSession.finish(ticket,result,android.os.SystemClock.elapsedRealtime())
+                                    else weatherSession.clear()
+                                }
                             }
                             val elapsed=android.os.SystemClock.elapsedRealtime()
                             value=if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
                                 WeatherDisplay(weatherSession.reading(config,elapsed),weatherSession.stale(config,elapsed))
                             else WeatherDisplay()
-                        }else value=WeatherDisplay()
-                        delay(if(config==null)60_000L else GlanceWeather.REFRESH_MS)
+                        }else value=if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
+                            WeatherDisplay(weatherSession.recent(fahrenheit,android.os.SystemClock.elapsedRealtime()),true) else WeatherDisplay()
+                        delay(if(config==null)GlanceWeather.RETRY_MS else weatherSession.nextDelay(android.os.SystemClock.elapsedRealtime()))
                     }
                 }finally{value=WeatherDisplay();if(!GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))weatherSession.clear()}
             }

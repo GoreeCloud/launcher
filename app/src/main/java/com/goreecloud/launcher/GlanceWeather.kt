@@ -29,6 +29,8 @@ internal object GlanceWeather {
     val keys=setOf(ENABLED,ORIGIN,LATITUDE,LONGITUDE,FAHRENHEIT,CONSENT)
     const val CACHE_MS=3_600_000L
     const val REFRESH_MS=900_000L
+    /** Minimum spacing after a canceled or failed request; successful requests keep REFRESH_MS. */
+    const val RETRY_MS=60_000L
     private const val MAX_BYTES=32768
     data class Config(val origin:String,val lat:Double,val lon:Double,val fahrenheit:Boolean)
     data class Reading(val celsius:Double,val code:Int,val day:Boolean,val observed:Long){
@@ -43,15 +45,27 @@ internal object GlanceWeather {
         private var generation=0L
         private var last:Reading?=null
         private var lastSuccess:Long?=null
-        fun clear(){config=null;started=null;last=null;lastSuccess=null;generation++}
+        private var interval=REFRESH_MS
+        fun clear(){config=null;started=null;last=null;lastSuccess=null;interval=REFRESH_MS;generation++}
         fun begin(next:Config,now:Long):Long?{
             if(config!=next){clear();config=next}
             val previous=started
-            if(previous!=null&&now>=previous&&now-previous<REFRESH_MS)return null
-            started=now;generation++
+            if(previous!=null&&now>=previous&&now-previous<interval)return null
+            started=now;interval=REFRESH_MS;generation++
             return generation
         }
-        fun finish(ticket:Long,result:Reading?,now:Long){if(ticket==generation&&result!=null){last=result;lastSuccess=now}}
+        /** A null result (failure or cancellation) keeps the cache and permits a bounded early retry. */
+        fun finish(ticket:Long,result:Reading?,now:Long){
+            if(ticket!=generation)return
+            if(result!=null){last=result;lastSuccess=now;interval=REFRESH_MS}else interval=RETRY_MS
+        }
+        /** Time until begin() can admit another request for the current configuration. */
+        fun nextDelay(now:Long):Long{
+            val previous=started?:return RETRY_MS
+            return (interval-(now-previous)).coerceIn(1_000L,REFRESH_MS)
+        }
+        /** Last reading while the current location is still unresolved; same cache bound, never a guess. */
+        fun recent(fahrenheit:Boolean,now:Long):Reading?=config?.takeIf{it.fahrenheit==fahrenheit}?.let{reading(it,now)}
         fun reading(next:Config,now:Long):Reading?{
             val previous=lastSuccess?:return null
             return last.takeIf{config==next&&now>=previous&&now-previous<CACHE_MS}

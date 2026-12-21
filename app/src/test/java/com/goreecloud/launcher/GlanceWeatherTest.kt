@@ -61,6 +61,36 @@ class GlanceWeatherTest {
         session.finish(newTicket,reading,GlanceWeather.CACHE_MS)
         assertNull(session.reading(other,GlanceWeather.CACHE_MS))
     }
+    @Test fun canceledOrFailedRequestRetriesWithoutHoldingFullInterval(){
+        val c=GlanceWeather.configuration(10.0,20.0,false)!!
+        val session=GlanceWeather.Session()
+        val reading=GlanceWeather.Reading(20.0,0,true,100000)
+        val canceled=session.begin(c,0L)!!
+        session.finish(canceled,null,500L)
+        assertNull(session.begin(c,GlanceWeather.RETRY_MS-1))
+        assertEquals(1_000L,session.nextDelay(GlanceWeather.RETRY_MS-1))
+        val retry=session.begin(c,GlanceWeather.RETRY_MS)!!
+        // A superseded ticket can neither publish nor shorten the active interval.
+        session.finish(canceled,null,GlanceWeather.RETRY_MS)
+        assertNull(session.begin(c,GlanceWeather.RETRY_MS*2))
+        session.finish(retry,reading,GlanceWeather.RETRY_MS)
+        assertNull(session.begin(c,GlanceWeather.RETRY_MS+GlanceWeather.REFRESH_MS-1))
+        assertEquals(GlanceWeather.REFRESH_MS,session.nextDelay(GlanceWeather.RETRY_MS))
+        assertNotNull(session.begin(c,GlanceWeather.RETRY_MS+GlanceWeather.REFRESH_MS))
+    }
+    @Test fun unresolvedLocationUsesOnlyBoundedMatchingCache(){
+        val c=GlanceWeather.configuration(10.0,20.0,false)!!
+        val session=GlanceWeather.Session()
+        assertNull(session.recent(false,0L))
+        assertEquals(GlanceWeather.RETRY_MS,session.nextDelay(0L))
+        val reading=GlanceWeather.Reading(20.0,0,true,100000)
+        session.finish(session.begin(c,0L)!!,reading,0L)
+        assertEquals(reading,session.recent(false,GlanceWeather.CACHE_MS-1))
+        assertNull(session.recent(true,100L))
+        assertNull(session.recent(false,GlanceWeather.CACHE_MS))
+        session.clear()
+        assertNull(session.recent(false,100L))
+    }
     @Test fun validAndInvalidProviderData(){
         val fixture="""{"current_units":{"temperature_2m":"°C"},"current":{"temperature_2m":20.5,"weather_code":2,"is_day":1,"time":100000}}"""
         val reading=GlanceWeather.parse(fixture,100100)!!
