@@ -1622,7 +1622,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                                 item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
                             SettingGroup("Folders",listOf(
-                                item("Folder appearance","Preview, shape, labels and surface"){dialog="folderAppearance"},
+                                item("Folder appearance","Preview, shape, labels, color and opacity"){dialog="folderAppearance"},
                                 item("Folder window","Grid, scrolling, sorting and window style"){dialog="folderWindow"},
                                 item("Folder search",if(FolderPreferences.from(prefs.all).search)"On" else "Off"){prefs.edit{putBoolean("folder_search",!FolderPreferences.from(prefs.all).search)};revision++})),
                             SettingGroup("Universal Search",listOf(
@@ -2204,7 +2204,7 @@ class HomeActivity : ComponentActivity() {
                     Menu(if(appearance)"Folder appearance" else "Folder window",{dialog="settings"},if(appearance)listOf(
                         "Preview · ${FolderPreferences.previews.getValue(settings.preview)}" to {choose("folder_preview")},
                         "Shape · ${FolderPreferences.shapes.getValue(settings.shape)}" to {choose("folder_shape")},
-                        "Surface · ${FolderPreferences.tones.getValue(settings.tone)}" to {choose("folder_tone")},
+                        "Surface · ${FolderPreferences.tones.getValue(settings.tone)}" to {dialog="folderSurface"},
                         "Folder title · "+(if(settings.title)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_title",!settings.title)};revision++},
                         "App labels · "+(if(settings.labels)"Shown" else "Hidden") to {prefs.edit{putBoolean("folder_labels",!settings.labels)};revision++}
                     )else listOf(
@@ -2213,6 +2213,9 @@ class HomeActivity : ComponentActivity() {
                         "Order · ${FolderPreferences.sorts.getValue(settings.sort)}" to {choose("folder_sort")},
                         "Columns · ${settings.columns}" to {dialog="folderColumns"}
                     ))
+                }
+                "folderSurface" -> FolderSurfacePicker(FolderPreferences.from(prefs.all),{dialog="folderAppearance"}){tone,opacity->
+                    if(saveFolderSurface(tone,opacity))dialog="folderAppearance"
                 }
                 "folderChoice" -> {
                     val key=selectedPack
@@ -3195,17 +3198,24 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
+    private fun saveFolderSurface(tone:String,opacity:Int):Boolean{
+        if(tone !in FolderPreferences.tones||opacity !in FolderPreferences.opacityRange)return false
+        if(!prefs.edit().putString("folder_tone",tone).putInt(FolderPreferences.OPACITY,opacity).commit()){
+            toast("Could not save folder surface");return false
+        }
+        revision++;return true
+    }
     @Composable private fun FolderPreview(members:List<String>){
         val settings=FolderPreferences.from(prefs.all)
         val entries=orderedFolderMembers(members).mapNotNull(::app)
         val shape=when(settings.shape){"circle"->CircleShape;"square"->RoundedCornerShape(4.dp);else->MaterialTheme.shapes.medium}
-        val tone=when(settings.tone){"dark"->Color(0xFF14222C);"light"->Color.White;else->MaterialTheme.colorScheme.surfaceContainerHigh}
-        val ink=when(settings.tone){"dark"->Color.White;"light"->Color.Black;else->MaterialTheme.colorScheme.onSurface}
+        val material=folderMaterial(settings,MaterialTheme.colorScheme)
+        val ink=material.ink
         @Composable fun icon(a:InstalledApp,size:Int,modifier:Modifier=Modifier){
             val image=remember(a.icon){runCatching{a.icon.toBitmap(64,64).asImageBitmap()}.getOrNull()}
             if(image!=null)Image(image,null,modifier.size(size.dp)) else Text(a.label.take(1),modifier=modifier,color=ink)
         }
-        Surface(shape=shape,color=tone,contentColor=ink,modifier=Modifier.size(48.dp)){
+        Surface(shape=shape,color=Color.Transparent,contentColor=ink,modifier=Modifier.size(48.dp).folderMaterial(shape,material)){
             Box(contentAlignment=Alignment.Center){
                 if(entries.isEmpty()||settings.preview=="symbol")Text("▦",fontSize=24.sp)
                 else when(settings.preview){
@@ -3377,13 +3387,13 @@ class HomeActivity : ComponentActivity() {
                 val viewportHeight=maxHeight
                 val viewportWidth=maxWidth
                 val panelWidth=minOf(viewportWidth,if(expanded)480.dp else 336.dp)
-                val panelColor=when(settings.tone){"dark"->Color(0xFF14222C);"light"->Color.White;else->scheme.surfaceContainerHigh}
-                val ink=when(settings.tone){"dark"->Color.White;"light"->Color.Black;else->scheme.onSurface}
+                val material=folderMaterial(settings,scheme)
+                val ink=material.ink
                 val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
                 val content:@Composable ()->Unit={
-                    Surface(shape=RoundedCornerShape(30.dp),color=panelColor,contentColor=ink,
+                    Surface(shape=RoundedCornerShape(30.dp),color=Color.Transparent,contentColor=ink,
                         shadowElevation=if(expanded)2.dp else 8.dp,
-                        modifier=Modifier.width(panelWidth).heightIn(max=viewportHeight.coerceAtLeast(1.dp))
+                        modifier=Modifier.width(panelWidth).heightIn(max=viewportHeight.coerceAtLeast(1.dp)).folderMaterial(RoundedCornerShape(30.dp),material)
                             .semantics{paneTitle=if(expanded)"Expanded folder" else "Compact folder";isTraversalGroup=true}){
                         BoxWithConstraints(Modifier.padding(horizontal=12.dp,vertical=10.dp)){
                             val columns=FolderPreferences.effectiveColumns(settings.columns,maxWidth.value.toInt(),LocalDensity.current.fontScale)

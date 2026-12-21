@@ -47,9 +47,24 @@ class FolderPreferencesTest {
         assertEquals(p,restored)
         assertEquals(FolderPreferences(4,"first","circle","expanded","horizontal","recent",false,false,"dark",true),FolderPreferences.from(restored))
     }
+    @Test fun surfaceDefaultsAndBoundedOpacity(){
+        assertEquals(100,FolderPreferences.from(emptyMap<String,Any>()).opacity)
+        assertEquals(80,FolderPreferences.from(mapOf("folder_opacity" to 0)).opacity)
+        assertEquals(100,FolderPreferences.from(mapOf("folder_opacity" to 120)).opacity)
+        assertEquals(100,FolderPreferences.from(mapOf("folder_opacity" to "85")).opacity)
+        assertEquals(10,FolderPreferences.tones.size)
+        for(tone in FolderPreferences.tones.keys){
+            val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "",
+                "folder_tone" to tone,"folder_opacity" to 85)
+            assertEquals(p,LayoutBackup.decode(LayoutBackup.encode(p)))
+            assertEquals(tone,FolderPreferences.from(p).tone)
+            assertEquals(85,FolderPreferences.from(p).opacity)
+        }
+        assertTrue(LayoutBackup.ownedKey("folder_opacity"))
+    }
     @Test fun backupRejectsInvalidSettings(){
         val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "")
-        for(invalid in listOf(mapOf("folder_columns" to 100),mapOf("folder_sort" to "evil"),mapOf("folder_labels" to "yes"),mapOf("folder_search" to "yes"))){
+        for(invalid in listOf(mapOf("folder_columns" to 100),mapOf("folder_sort" to "evil"),mapOf("folder_labels" to "yes"),mapOf("folder_search" to "yes"),mapOf("folder_opacity" to 79),mapOf("folder_opacity" to 101),mapOf("folder_tone" to "invalid"))){
             try{LayoutBackup.encode(p+invalid);fail("Invalid folder preference accepted")}catch(_:IllegalArgumentException){}
         }
     }

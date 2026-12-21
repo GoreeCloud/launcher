@@ -4,7 +4,7 @@ package com.goreecloud.launcher
 internal data class FolderPreferences(
     val columns:Int=3,val preview:String="grid",val shape:String="rounded",
     val window:String="panel",val scroll:String="vertical",val sort:String="saved",
-    val labels:Boolean=true,val title:Boolean=true,val tone:String="light",val search:Boolean=false
+    val labels:Boolean=true,val title:Boolean=true,val tone:String="light",val search:Boolean=false,val opacity:Int=100
 ){
     companion object {
         val previews=linkedMapOf("grid" to "Grid","first" to "First app icon","stack" to "Stack","symbol" to "Folder symbol")
@@ -12,7 +12,12 @@ internal data class FolderPreferences(
         val windows=linkedMapOf("panel" to "Floating panel","expanded" to "Expanded")
         val scrolling=linkedMapOf("vertical" to "Vertical","horizontal" to "Horizontal")
         val sorts=linkedMapOf("saved" to "Saved order","alphabetical" to "Alphabetical","frequent" to "Most used","recent" to "Most recent")
-        val tones=linkedMapOf("themed" to "Theme surface","dark" to "Dark","light" to "Light")
+        val tones=linkedMapOf("light" to "White","themed" to "Theme surface","dark" to "Dark",
+            "frosted" to "Frosted","glass" to "Soft glass","lagoon" to "Lagoon","lavender" to "Lavender",
+            "rose" to "Rose","sand" to "Sand","mint" to "Mint")
+        const val OPACITY="folder_opacity"
+        val opacityRange=80..100
+        fun opacity(raw:Any?)=(raw as? Int?:100).coerceIn(opacityRange)
         val enums=mapOf("folder_preview" to previews.keys,"folder_shape" to shapes.keys,"folder_window" to windows.keys,
             "folder_scroll" to scrolling.keys,"folder_sort" to sorts.keys,"folder_tone" to tones.keys)
         val bools=setOf("folder_labels","folder_title","folder_search")
@@ -22,7 +27,7 @@ internal data class FolderPreferences(
             fun value(key:String,default:String)=(p[key] as? String)?.takeIf{it in enums.getValue(key)}?:default
             return FolderPreferences((p[COLUMNS] as? Int?:3).coerceIn(columnRange),value("folder_preview","grid"),
                 value("folder_shape","rounded"),value("folder_window","panel"),value("folder_scroll","vertical"),
-                value("folder_sort","saved"),p["folder_labels"] as? Boolean?:true,p["folder_title"] as? Boolean?:true,value("folder_tone","light"),p["folder_search"] as? Boolean?:false)
+                value("folder_sort","saved"),p["folder_labels"] as? Boolean?:true,p["folder_title"] as? Boolean?:true,value("folder_tone","light"),p["folder_search"] as? Boolean?:false,opacity(p[OPACITY]))
         }
         fun visible(members:List<String>,labels:Map<String,String>,hidden:Set<String>,
                     records:Map<String,UsageRank.Record>,sort:String):List<String>{

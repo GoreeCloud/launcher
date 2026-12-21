@@ -297,6 +297,21 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.plan(',activity)
         self.assertNotIn('val widgetLimit=',activity)
+    def test_folder_material_shared_and_portable(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text()
+        material=(base/"FolderSurface.kt").read_text()
+        preferences=(base/"FolderPreferences.kt").read_text()
+        backup=(base/"LayoutBackup.kt").read_text()
+        self.assertIn('val opacity:Int=100',preferences)
+        self.assertIn('val opacityRange=80..100',preferences)
+        self.assertIn('FolderPreferences.OPACITY to FolderPreferences.opacityRange',backup)
+        self.assertIn('FolderSurfacePicker(FolderPreferences.from(prefs.all)',activity)
+        self.assertIn('folderMaterial(shape,material)',activity)
+        self.assertIn('folderMaterial(RoundedCornerShape(30.dp),material)',activity)
+        self.assertIn('folderMaterial(initial.copy(tone=tone,opacity=opacity),scheme)',material)
+        self.assertIn('save(tone,opacity)',material)
+
     def test_widget_options_and_editor_alignment(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()

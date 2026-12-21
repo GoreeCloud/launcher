@@ -723,7 +723,16 @@ def exercise_default_home_items(*, remove_defaults=True):
     mode("Manual shortcuts")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Folder appearance");tap("Preview · Grid");tap("First app icon")
-    wait_for("Preview · First app icon");tap("Close")
+    wait_for("Preview · First app icon")
+    tap("Surface · White");wait_for("Folder surface")
+    tap("Folder opacity 90 percent","content-desc")
+    settings_item("Folder surface: Frosted",key="content-desc")
+    tap("Cancel")
+    wait_for("Surface · White")
+    tap("Surface · White");wait_for("Folder surface")
+    tap("Folder opacity 90 percent","content-desc")
+    settings_item("Folder surface: Frosted",key="content-desc")
+    tap("Apply");wait_for("Surface · Frosted");tap("Close")
     settings_item("Folder window");tap("Scroll · Vertical");tap("Horizontal")
     wait_for("Scroll · Horizontal");tap("Window · Floating panel");tap("Expanded")
     wait_for("Window · Expanded");tap("Close")
@@ -738,9 +747,20 @@ def exercise_default_home_items(*, remove_defaults=True):
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
+    assert values.get("folder_tone")=="frosted","Folder surface not saved"
+    assert next(n.get("value") for n in root if n.get("name")=="folder_opacity")=="90","Folder opacity not saved"
     # Restore baseline style through the same public controls before unrelated gesture fixtures.
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid");tap("Close")
+    settings_item("Folder appearance");tap("Preview · First app icon");tap("Grid")
+    tap("Surface · Frosted");wait_for("Folder surface")
+    # Horizontal opacity chips may be clipped on a narrow dialog.
+    for _ in range(4):
+        if any(n.get("content-desc")=="Folder opacity 100 percent" for n in tree()):break
+        x,y=center(wait_for("Folder opacity 90 percent","content-desc"))
+        touch("swipe",x,y,max(12,x-140),y,450)
+    tap("Folder opacity 100 percent","content-desc")
+    settings_item("Folder surface: White",key="content-desc")
+    tap("Apply");wait_for("Surface · White");tap("Close")
     settings_item("Folder window");tap("Scroll · Horizontal");tap("Vertical")
     tap("Window · Expanded");tap("Floating panel");tap("Close")
     settings_item("Folder search")
