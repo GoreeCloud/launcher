@@ -1727,8 +1727,8 @@ def wait_dock_style(expected):
         time.sleep(.25)
     raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
 wait_dock_style("transparent")
-for label,style in (("Soft glass","glass"),("Dark","dark"),("Tinted","tinted"),
-                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Frosted","frosted")):
+for label,style in (("Frosted","frosted"),("Dark","dark"),("Tinted","tinted"),
+                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Soft glass","glass")):
     tap("Dock appearance")
     settings_item(label)
     wait_dock_style(style)

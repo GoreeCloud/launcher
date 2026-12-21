@@ -473,7 +473,7 @@ class ManifestTests(unittest.TestCase):
         layout=(base/"DockLayout.kt").read_text()
         appearance=(base/"DockAppearance.kt").read_text()
         activity=(base/"HomeActivity.kt").read_text()
-        self.assertIn('const val DEFAULT_STYLE="frosted"',layout)
+        self.assertIn('const val DEFAULT_STYLE="glass"',layout)
         for style in ("frosted","dark","tinted","glass","clear_glass","light","solid","transparent"):
             self.assertIn('"'+style+'" to ',layout)
         self.assertIn("DockAppearancePicker(dockStyle",activity)
