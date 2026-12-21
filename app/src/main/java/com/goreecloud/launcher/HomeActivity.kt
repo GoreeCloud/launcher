@@ -1212,6 +1212,25 @@ class HomeActivity : ComponentActivity() {
         if(!editor.commit()){toast("Could not save shortcut");return false}
         revision++;return true
     }
+    /** A member hover moves only membership, never an unrelated Home or dock shortcut. */
+    private fun transferFolderMember(key:String,sourceId:String,target:FolderDropGate.Target):Boolean{
+        if(!allowLayoutEdit()||app(key)==null||target.kind!=FolderDropGate.Kind.FOLDER||
+            target.page !in 0 until pages()||pageCells(target.page).getOrNull(target.slot)!=target.key||
+            !prefs.contains("members_$sourceId")||!prefs.contains("members_${target.key}"))return false
+        val sourcePage=(0 until pages()).singleOrNull{sourceId in pageCells(it)}?:return false
+        val targetPage=(0 until pages()).singleOrNull{target.key in pageCells(it)}?:return false
+        if(targetPage!=target.page)return false
+        val plan=FolderMemberTransfer.plan(key,sourceId,target.key,list("members_$sourceId"),list("members_${target.key}"))?:return false
+        if(plan.source.isEmpty()&&!allowAutomaticPageEdit(sourcePage))return false
+        val editor=prefs.edit().putString("members_${target.key}",plan.destination.joinToString("\n"))
+        if(plan.source.isEmpty()){
+            editor.remove("members_$sourceId").remove("name_$sourceId")
+            val cells=WorkspaceSlots.remove(pageCells(sourcePage),sourceId)
+            finishManualEdit(editor,sourcePage,cells.filterNotNull(),cells)
+        }else editor.putString("members_$sourceId",plan.source.joinToString("\n"))
+        if(!editor.commit()){toast("Could not save folder transfer");return false}
+        revision++;toast("Moved to folder");return true
+    }
     /** Returns true when the final member was removed and the folder dissolved. */
     private fun removeFolderMember(page:Int,id:String,member:String):Boolean{
         if(!allowLayoutEdit()||page !in 0 until pages()||id !in pageCells(page))return false
@@ -1323,12 +1342,14 @@ class HomeActivity : ComponentActivity() {
             val folderDrops= prefs.getBoolean("folder_drop_enabled",false)
             var folderReady by remember{mutableStateOf<FolderDropGate.Target?>(null)}
             fun folderTarget(point:androidx.compose.ui.geometry.Offset):FolderDropGate.Target?{
-                if(drawer||dragSource==null||dragSource?.startsWith("member:")==true||app(dragKey)==null||pager.isScrollInProgress)return null
+                if(drawer||dragSource==null||app(dragKey)==null||pager.isScrollInProgress)return null
+                val memberSource=dragSource?.takeIf{it.startsWith("member:")}?.removePrefix("member:")
                 val pageIndex=logicalPage()
                 val cells=pageCells(pageIndex)
                 for(i in cells.indices){
                     val k=cells[i]?:continue
                     if(k==dragKey||(!k.startsWith("folder:")&&(!folderDrops||app(k)==null)))continue
+                    if(memberSource!=null&&(!k.startsWith("folder:")||k==memberSource))continue
                     val r=dropBounds["slot:page:$pageIndex:$i"]?:continue
                     if(kotlin.math.abs(point.x-r.center.x)>r.width*.25f||kotlin.math.abs(point.y-r.center.y)>r.height*.25f)continue
                     return FolderDropGate.Target(pageIndex,i,k,if(k.startsWith("folder:"))FolderDropGate.Kind.FOLDER else FolderDropGate.Kind.APP)
@@ -1338,6 +1359,7 @@ class HomeActivity : ComponentActivity() {
             fun commitFolderDrop(proposal:FolderDropGate.Proposal,source:String):Boolean{
                 if(!allowLayoutEdit())return false
                 val key=proposal.source;val t=proposal.target
+                if(source.startsWith("member:"))return transferFolderMember(key,source.removePrefix("member:"),t)
                 if(app(key)==null||t.page !in 0 until pages()||(!folderDrops&&t.kind==FolderDropGate.Kind.APP))return false
                 val cells=pageCells(t.page)
                 if(cells.getOrNull(t.slot)!=t.key||t.key==key)return false

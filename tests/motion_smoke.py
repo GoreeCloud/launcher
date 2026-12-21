@@ -2220,6 +2220,63 @@ assert fixture_positions()==moved,"Folder-to-dock drag changed page cells"
 hover_drop("ZZZ Folder C QA","Folder Folder")
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third]),"Returning member failed"
 assert third not in layout_state().get("dock","").splitlines(),"Member remained in dock"
+# A deliberate folder-to-folder hover transfers only membership. Create a second
+# user folder via the same drawer and grouping actions; the original remains at its slot.
+source_center=center(wait_for("Folder Folder","content-desc"))
+place_fixture_on_page2("AAA Launcher QA")
+place_fixture_on_page2("ZZZ Folder B QA")
+hover_drop("ZZZ Folder B QA","AAA Launcher QA")
+deadline=time.monotonic()+10
+while time.monotonic()<deadline:
+    folder_nodes=[n for n in tree() if n.get("content-desc")=="Folder Folder"]
+    if len(folder_nodes)==2:break
+    time.sleep(.25)
+assert len(folder_nodes)==2,"Second synthetic folder missing"
+two_folders=fixture_positions()
+assert len(two_folders)==2 and two_folders[folder]==moved[folder]
+other=next(k for k in two_folders if k!=folder)
+other_members=layout_state().get("members_"+other,"").splitlines()
+assert set(other_members)==set(members),"Second folder fixture mismatch"
+source_node=min(folder_nodes,key=lambda n:sum((x-y)**2 for x,y in zip(center(n),source_center)))
+source_point=center(source_node)
+other_point=center(next(n for n in folder_nodes if n is not source_node))
+assert source_point!=other_point
+
+def transfer_folder_fixture(start_folder,label,target):
+    touch("tap",*start_folder)
+    start=center(wait_for(label,"content-desc"))
+    touch("motionevent","DOWN",*start)
+    try:
+        time.sleep(.85)
+        touch("motionevent","MOVE",*target)
+        time.sleep(.9)
+        touch("motionevent","UP",*target)
+    except BaseException:
+        touch("motionevent","CANCEL",*target)
+        raise
+    wait_for("Page 2 of 2","content-desc")
+
+transfer_folder_fixture(source_point,"ZZZ Folder C QA",other_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+assert fixture_positions()==two_folders and third not in layout_state().get("dock","").splitlines()
+# Reject a duplicate in the target, without moving either folder or altering either list.
+transfer_folder_fixture(source_point,"ZZZ Folder B QA",other_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+transfer_folder_fixture(other_point,"ZZZ Folder C QA",source_point)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members)
+assert fixture_positions()==two_folders
+# Delete only the second fixture folder and continue the existing source cleanup.
+touch("tap",*other_point)
+tap("Folder actions","content-desc")
+tap("Remove")
+wait_for("Remove folder?")
+tap("Remove")
+wait_for("Page 2 of 2","content-desc")
+assert fixture_positions()==moved and not layout_state().get("members_"+other)
+print("PASS direct folder-member transfer, duplicate rejection and return",flush=True)
 tap("Folder Folder","content-desc")
 wait_for("ZZZ Folder C QA","content-desc")
 # The member action removes only the shortcut, not the installed app or other folder members.
