@@ -13,7 +13,7 @@ internal object LayoutBackup {
     private val shapes = setOf("original","rounded","circle","square")
     private val gestures = SetupOptions.gestures.toSet()
     private val sorts = DrawerOrganization.sortLabels.keys
-    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56,FolderPreferences.COLUMNS to FolderPreferences.columnRange,FolderPreferences.OPACITY to FolderPreferences.opacityRange)
+    private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56,FolderPreferences.COLUMNS to FolderPreferences.columnRange,FolderPreferences.OPACITY to FolderPreferences.opacityRange)+HomeCompanions.placementKeys.associateWith{0 until Workspace.MAX_PAGES}
     private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")+HomeCompanions.titles.keys+FolderPreferences.bools+SearchConversions.preferenceKeys
     private val enums = mapOf("icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)+FolderPreferences.enums+(LauncherLayoutMode.KEY to LauncherLayoutMode.labels.keys)
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
@@ -105,6 +105,7 @@ internal object LayoutBackup {
         for((key,range) in ints) if(key!="page_count"&&p.containsKey(key)){
             val n=p.getProperty(key).toIntOrNull();require(n!=null&&n in range){"Invalid numeric preference"}
             if(key=="icon_size"||key=="dock_icon_size")require(n in DockLayout.iconSizes)
+            if(key in HomeCompanions.placementKeys)require(n in 0 until count){"Invalid default folder page"}
             out[key]=n
         }
         for(key in bools)if(p.containsKey(key)){

@@ -721,6 +721,29 @@ def exercise_default_home_items(*, remove_defaults=True):
                     and n.get("content-desc") not in labels and bounds(n)[3]<=boundary]
         assert candidates and min(x[1] for x in candidates)>=bottom,"Default folders must precede ranked Home apps"
     mode("Manual shortcuts")
+    # Default live folder can move independently of automatic membership and glance.
+    def workspace_entries():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.text for n in root if n.get("name") in ("home","home_page_1","dock","hidden","home_slots_0","home_slots_1")}
+    original_entries=workspace_entries()
+    x,y=center(wait_for(labels[0],"content-desc"));touch("swipe",x,y,x,y,850)
+    tap("Move page");wait_for("Move default folder");tap("Page 2 · Home 2")
+    wait_for("Page 2 of 2","content-desc");wait_for(labels[0],"content-desc")
+    assert not any(n.get("content-desc")==labels[1] for n in tree()),"Glance moved together with folder"
+    tap(labels[0],"content-desc");wait_for("AAA Launcher QA","content-desc");tap("Close folder","content-desc")
+    assert workspace_entries()==original_entries
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    assert next(n.get("value") for n in root if n.get("name")=="home_default_goreecloud_page")=="1"
+    run("shell","am","force-stop",PKG)
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity")
+    wait_for("Page 1 of 2","content-desc");wait_for(labels[1],"content-desc")
+    assert not any(n.get("content-desc")==labels[0] for n in tree()),"Moved folder returned to wrong page after restart"
+    swipe_workspace("left");wait_for("Page 2 of 2","content-desc");wait_for(labels[0],"content-desc")
+    x,y=center(wait_for(labels[0],"content-desc"));touch("swipe",x,y,x,y,850)
+    tap("Move page");tap("Page 1 · Main home")
+    wait_for("Page 1 of 2","content-desc");assert_defaults()
+    assert workspace_entries()==original_entries
+    print("PASS default folder page movement, persisted membership and independent glance",flush=True)
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Folder appearance")
     wait_for("App labels · Hidden")

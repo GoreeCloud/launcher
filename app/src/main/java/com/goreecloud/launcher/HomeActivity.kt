@@ -660,6 +660,15 @@ class HomeActivity : ComponentActivity() {
         if(key !in HomeCompanions.titles||!allowLayoutEdit())return
         if(prefs.edit().putBoolean(key,visible).commit())revision++ else toast("Could not save Home preference")
     }
+    private fun moveCompanionFolder(folder:String,destination:Int):Boolean{
+        if(!allowLayoutEdit()||folder !in HomeCompanions.folderKeys||!HomeCompanions.enabled(prefs.all,folder)||
+            destination !in 0 until pages()||HomeCompanions.page(prefs.all,folder)==destination)return false
+        val editor=prefs.edit()
+        if(destination==primaryHomePage())editor.remove(HomeCompanions.pageKey(folder))
+        else editor.putInt(HomeCompanions.pageKey(folder),destination)
+        if(!editor.commit()){toast("Could not move default folder");return false}
+        revision++;return true
+    }
     private fun rankedHome(columns:Int,pinned:Set<String>):List<String>{
         val excluded=(list("dock")+list("hidden")).toSet()
         val profileEntries=currentRelated()?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}
@@ -2091,7 +2100,7 @@ class HomeActivity : ComponentActivity() {
                                 val topSlot=if(widgetBottom)1 else 0
                                 val bottomSlot=1-topSlot
                                 val widgetHeights=(0 until WidgetSlots.CAPACITY).filter{widgetId(index,it)>=0}.map{prefs.getInt(WidgetSlots.heightKey(index,it),120).coerceIn(80,240)}
-                                val companions=if(index==primaryHomePage)HomeCompanions.folders(prefs.all)else emptyList()
+                                val companions=HomeCompanions.folders(prefs.all,index)
                                 val glance=index==primaryHomePage&&HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)
                                 val fontScale=LocalDensity.current.fontScale.coerceIn(.8f,3f)
                                 val glanceHeight=HomeCompanions.glanceHeight(fontScale)
@@ -2338,18 +2347,12 @@ class HomeActivity : ComponentActivity() {
                     (title+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
                         setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
                     }})
-                "companionOptions" -> Menu(HomeCompanions.titles.getValue(companionTarget),{dialog=""},buildList<Pair<String,()->Unit>>{
-                    if(companionTarget==HomeCompanions.GLANCE)add("Weather settings" to {dialog="glanceWeather"})
-                    if(!layoutLocked)add("Remove from Home" to {setHomeCompanion(companionTarget,false);dialog=""})
-                })
+                "companionOptions" -> CompanionOptionsRoute(companionTarget,layoutLocked,count){dialog=it}
+                "companionMovePage" -> CompanionMovePageRoute(companionTarget,count,{dialog="companionOptions"}){destination->requestedPage=destination;dialog=""}
                 "glanceWeather" -> GlanceWeatherSettings(prefs.all,weatherGranted,{dialog=""}){enabled,fahrenheit->
                     if(saveWeather(enabled,fahrenheit))dialog=""
                 }
-                "companionFolder" -> {
-                    val members=companionMembers(companionTarget)
-                    FolderContents(HomeCompanions.titles.getValue(companionTarget),members,iconSize,shape,{dialog=""},{key->dialog="";launchApp(key)},
-                        {},{},{setHomeCompanion(companionTarget,false);dialog=""},null,editable=!layoutLocked,live=true,anchor=menuAnchor)
-                }
+                "companionFolder" -> CompanionFolderRoute(companionTarget,iconSize,shape,menuAnchor,layoutLocked,count){dialog=it}
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},buildList<Pair<String,()->Unit>>{
                     PageOrder.withNeighbors(count,defaultHomePage)?.let{order->
                         add("Add empty neighboring pages" to {
@@ -3420,6 +3423,27 @@ class HomeActivity : ComponentActivity() {
                 items(options.size){i->val (name,action)=options[i];TextButton(onClick=action,modifier=Modifier.fillMaxWidth()){Text(name,modifier=Modifier.fillMaxWidth())}}
             }
         },confirmButton={TextButton(onClick=close){Text("Close")}})
+    }
+    @Composable private fun CompanionOptionsRoute(target:String,locked:Boolean,count:Int,open:(String)->Unit){
+        Menu(HomeCompanions.titles.getValue(target),{open("")},buildList<Pair<String,()->Unit>>{
+            if(target==HomeCompanions.GLANCE)add("Weather settings" to {open("glanceWeather")})
+            if(!locked&&count>1&&target in HomeCompanions.folderKeys)add("Move page" to {open("companionMovePage")})
+            if(!locked)add("Remove from Home" to {setHomeCompanion(target,false);open("")})
+        })
+    }
+    @Composable private fun CompanionMovePageRoute(target:String,count:Int,back:()->Unit,moved:(Int)->Unit){
+        Menu("Move default folder",back,(0 until count).filter{it!=HomeCompanions.page(prefs.all,target)}.map{destination->
+            val name=HomePageSettings.title(destination,prefs.getString(HomePageSettings.nameKey(destination),null),primaryHomePage())
+            "Page ${destination+1} · $name" to {
+                if(moveCompanionFolder(target,destination))moved(destination)
+                else toast("Could not move default folder")
+            }
+        })
+    }
+    @Composable private fun CompanionFolderRoute(target:String,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
+        FolderContents(HomeCompanions.titles.getValue(target),companionMembers(target),size,shape,{open("")},{key->open("");launchApp(key)},
+            {},{},{setHomeCompanion(target,false);open("")},
+            if(!locked&&count>1){{open("companionMovePage")}}else null,editable=!locked,live=true,anchor=anchor)
     }
     @Composable private fun UserFolderPanel(id:String,page:Int,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
         val members=list("members_$id")
