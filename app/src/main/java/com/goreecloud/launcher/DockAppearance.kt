@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -43,12 +45,13 @@ internal fun Modifier.dockMaterial(radius:Dp,style:String,darkSurface:Color):Mod
 @Composable
 internal fun DockAppearancePicker(selected:String,darkSurface:Color,close:()->Unit,select:(String)->Unit){
     AlertDialog(onDismissRequest=close,title={Text("Dock appearance")},text={
-        LazyColumn(Modifier.heightIn(max=420.dp).selectableGroup(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        LazyColumn(Modifier.heightIn(max=420.dp).selectableGroup().semantics{contentDescription="Dock style choices"},verticalArrangement=Arrangement.spacedBy(4.dp)){
             items(DockLayout.styles.size,key={DockLayout.styles.keys.elementAt(it)}){i->
                 val (id,label)=DockLayout.styles.entries.elementAt(i)
                 val active=id==selected
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .selectable(selected=active,role=Role.RadioButton,onClick={select(id)})
+                    .semantics{contentDescription="Dock style: "+label}
                     .padding(horizontal=4.dp,vertical=6.dp).heightIn(min=56.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Box(Modifier.size(width=82.dp,height=48.dp).clip(RoundedCornerShape(12.dp))

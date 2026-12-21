@@ -481,6 +481,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("dockMaterial(8.dp,id,darkSurface)",appearance)
         self.assertIn("dockInk(dockStyle)",activity)
         self.assertIn("selectable(selected=active,role=Role.RadioButton",appearance)
+        self.assertIn('contentDescription="Dock style choices"',appearance)
+        self.assertIn('contentDescription="Dock style: "+label',appearance)
         self.assertIn('putString("dock_style",value).commit()',activity)
 
     def test_packaged_license_source_bytes(self):

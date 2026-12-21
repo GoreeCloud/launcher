@@ -1715,8 +1715,27 @@ tap("Back to pinned apps")
 # Re-adding the same last pin yields the same draft; cancel remains safe.
 tap("Cancel")
 assert dock_keys()==before_edit
-tap("Dock appearance")
-settings_item("Transparent")
+def choose_dock_style(label):
+    tap("Dock appearance")
+    wait_for("Dock style choices","content-desc")
+    target="Dock style: "+label
+    for attempt in range(12):
+        nodes=tree()
+        viewport=next((n for n in nodes if n.get("content-desc")=="Dock style choices"),None)
+        assert viewport is not None,"Dock style picker closed unexpectedly"
+        x1,y1,x2,y2=bounds(viewport)
+        for n in nodes:
+            if n.get("content-desc")==target:
+                x,y=center(n)
+                if x1<=x<=x2 and y1+4<y<y2-4:
+                    touch("tap",x,y)
+                    return
+        x=(x1+x2)//2
+        margin=max(8,(y2-y1)//6)
+        assert y2-y1>2*margin,"Dock style picker viewport too small"
+        touch("swipe",x,y2-margin,x,y1+margin,450)
+    raise AssertionError("Dock style not reachable: "+label)
+choose_dock_style("Transparent")
 def wait_dock_style(expected):
     deadline=time.monotonic()+10
     observed=None
@@ -1729,8 +1748,7 @@ def wait_dock_style(expected):
 wait_dock_style("transparent")
 for label,style in (("Frosted","frosted"),("Dark","dark"),("Tinted","tinted"),
                     ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Soft glass","glass")):
-    tap("Dock appearance")
-    settings_item(label)
+    choose_dock_style(label)
     wait_dock_style(style)
     assert dock_keys()==before_edit,"Dock style changed pinned apps"
 tap("Clear settings search","content-desc")
