@@ -268,6 +268,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('val folderCell=source.startsWith("member:")',activity)
         self.assertIn('if(source.startsWith("member:"))return transferFolderMember',activity)
         self.assertIn('FolderMemberTransfer.plan(key,sourceId,target.key',activity)
+        self.assertIn('FolderMemberTransfer.eligibleTargets(key,sourceId',activity)
+        self.assertIn('Text("Move to folder")',folder)
         self.assertIn("height(gridHeight)",folder)
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))

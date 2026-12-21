@@ -1212,6 +1212,16 @@ class HomeActivity : ComponentActivity() {
         if(!editor.commit()){toast("Could not save shortcut");return false}
         revision++;return true
     }
+    /** Alternative to drag: explicit destinations, with the same guarded membership commit. */
+    private fun folderTransferTargets(sourceId:String,key:String):List<FolderDropGate.Target>{
+        if(app(key)==null||(0 until pages()).count{sourceId in pageCells(it)}!=1||!prefs.contains("members_$sourceId"))return emptyList()
+        val candidates=(0 until pages()).flatMap{page->pageCells(page).mapIndexedNotNull{slot,id->
+            id?.takeIf{it.startsWith("folder:")&&prefs.contains("members_$it")}?.let{
+                FolderMemberTransfer.Candidate(FolderDropGate.Target(page,slot,it,FolderDropGate.Kind.FOLDER),list("members_$it"))
+            }
+        }}
+        return FolderMemberTransfer.eligibleTargets(key,sourceId,list("members_$sourceId"),candidates)
+    }
     /** A member hover moves only membership, never an unrelated Home or dock shortcut. */
     private fun transferFolderMember(key:String,sourceId:String,target:FolderDropGate.Target):Boolean{
         if(!allowLayoutEdit()||app(key)==null||target.kind!=FolderDropGate.Kind.FOLDER||
@@ -3413,15 +3423,28 @@ class HomeActivity : ComponentActivity() {
     }
     @Composable private fun UserFolderPanel(id:String,page:Int,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
         val members=list("members_$id")
+        var transferMember by remember(id){mutableStateOf<String?>(null)}
         FolderContents(prefs.getString("name_$id","Folder").orEmpty(),members,size,shape,{open("")},{key->open("");launchApp(key)},
             {if(allowLayoutEdit())open("editFolder")},{if(allowLayoutEdit())open("folderOrder")},{if(allowLayoutEdit())open("removeFolder")},
             if(count>1&&!locked){{open("movePage")}}else null,editable=!locked,anchor=anchor,
             removeMember={member->if(removeFolderMember(page,id,member))open("")},
             moveMember={member,destination->if(placeShortcut(member,"member:$id",if(destination=="dock")"dock" else "page:$page",Int.MAX_VALUE))open("")},
-            folderSource="member:$id")
+            folderSource="member:$id",canTransfer={member->!locked&&folderTransferTargets(id,member).isNotEmpty()},
+            transferMemberToFolder={member->transferMember=member})
+        transferMember?.let{member->
+            val targets=folderTransferTargets(id,member)
+            Menu("Move to folder",{transferMember=null},targets.map{target->
+                val name=prefs.getString("name_${target.key}","Folder").orEmpty()
+                val pageName=HomePageSettings.title(target.page,prefs.getString(HomePageSettings.nameKey(target.page),null),primaryHomePage())
+                "$name · $pageName · Position ${target.slot+1}" to {
+                    if(transferFolderMember(member,id,target)){transferMember=null;open("")}
+                    else toast("Could not move to folder")
+                }
+            })
+        }
     }
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false,anchor:Rect?=null,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null,folderSource:String?=null){
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,editable:Boolean=true,live:Boolean=false,anchor:Rect?=null,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null,folderSource:String?=null,canTransfer:((String)->Boolean)?=null,transferMemberToFolder:((String)->Unit)?=null){
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
@@ -3441,6 +3464,8 @@ class HomeActivity : ComponentActivity() {
                         DropdownMenuItem(text={Text("Move to home screen")},leadingIcon={Glyph("home",scheme.onSurfaceVariant)},onClick={actionsOpen=false;moveMember(k,"home")})
                         DropdownMenuItem(text={Text("Move to dock")},leadingIcon={Glyph("pin",scheme.onSurfaceVariant)},onClick={actionsOpen=false;moveMember(k,"dock")})
                     }
+                    if(editable&&!live&&transferMemberToFolder!=null&&canTransfer?.invoke(k)==true)
+                        DropdownMenuItem(text={Text("Move to folder")},leadingIcon={Glyph("folder",scheme.onSurfaceVariant)},onClick={actionsOpen=false;transferMemberToFolder(k)})
                     DropdownMenuItem(text={Text("App info")},leadingIcon={Glyph("info",scheme.onSurfaceVariant)},onClick={actionsOpen=false;close();appInfo(k)})
                 }
             }

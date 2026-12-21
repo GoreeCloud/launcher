@@ -2268,15 +2268,49 @@ transfer_folder_fixture(other_point,"ZZZ Folder C QA",source_point)
 assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
 assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members)
 assert fixture_positions()==two_folders
-# Delete only the second fixture folder and continue the existing source cleanup.
+# Exercise the no-drag accessibility route and its cancel behavior.
+def menu_transfer(start_folder,label,destination_slot,choose=True):
+    touch("tap",*start_folder)
+    x,y=center(wait_for(label,"content-desc"))
+    touch("swipe",x,y,x,y,850)
+    tap("Move to folder")
+    wait_for("Move to folder")
+    suffix=" · Position "+str(destination_slot+1)
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline:
+        options=[n for n in tree() if (n.get("text") or "").endswith(suffix)]
+        if len(options)==1:break
+        time.sleep(.25)
+    assert len(options)==1,"Unique accessible destination required"
+    if choose:
+        touch("tap",*center(options[0]))
+        wait_for("Page 2 of 2","content-desc")
+    else:
+        tap("Close")
+        wait_for(label,"content-desc")
+        tap("Close folder","content-desc")
+
+menu_transfer(source_point,"ZZZ Folder C QA",two_folders[other],choose=False)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members)
+menu_transfer(source_point,"ZZZ Folder C QA",two_folders[other])
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members)
+assert set(layout_state().get("members_"+other,"").splitlines())==set(other_members+[third])
+# Remove only the additional copies from the destination fixture; its final member
+# can then move back via the same menu and dissolve the empty folder.
 touch("tap",*other_point)
-tap("Folder actions","content-desc")
-tap("Remove")
-wait_for("Remove folder?")
-tap("Remove")
-wait_for("Page 2 of 2","content-desc")
+for label in ("AAA Launcher QA","ZZZ Folder B QA"):
+    x,y=center(wait_for(label,"content-desc"))
+    touch("swipe",x,y,x,y,850)
+    tap("Remove from folder")
+    wait_for("ZZZ Folder C QA","content-desc")
+assert layout_state().get("members_"+other,"").splitlines()==[third]
+tap("Close folder","content-desc")
+menu_transfer(other_point,"ZZZ Folder C QA",two_folders[folder])
 assert fixture_positions()==moved and not layout_state().get("members_"+other)
-print("PASS direct folder-member transfer, duplicate rejection and return",flush=True)
+assert not layout_state().get("name_"+other)
+assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[third])
+print("PASS direct and accessible folder-member transfer, cancellation, duplicate rejection and last-member dissolution",flush=True)
 tap("Folder Folder","content-desc")
 wait_for("ZZZ Folder C QA","content-desc")
 # The member action removes only the shortcut, not the installed app or other folder members.
