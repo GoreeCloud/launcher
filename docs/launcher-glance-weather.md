@@ -1,16 +1,15 @@
-# Launcher Glance weather — Build 63 candidate
+# Launcher Glance weather — automatic provider candidate
 
-| Document control | Value |
-| --- | --- |
-| Internal document revision | rev.2 |
-| Last edited | 2026-12-13T03:19:41+00:00 |
-| Status | Implemented candidate; live provider and physical acceptance pending |
-| Scope | Android Launcher date/time and weather companion |
+Owner feedback, December 20, 2026 CST. The previous manually configured server and coordinates are superseded. Default display remains visible without network access.
 
-Weather is visible by default. A fresh installation has no weather origin, coordinates, consent, or network request. Long-press At a glance, choose Weather settings, enter an operator-selected HTTPS Open-Meteo-compatible origin and approximate city coordinates, choose units, and explicitly Save. Coordinate input is rounded to 0.1 degrees before being stored or sent; no device location permission, background location, automatic IP geolocation, hard-coded service or fallback is used. Disable and forget removes the device-local settings and cached reading. Portable layout backups exclude all weather configuration keys.
+## Consent and provider
 
-The client requests current temperature, weather code, daylight and Unix time from the documented /v1/forecast interface. The response is limited to 32 KiB; TLS uses platform trust, redirects are disabled, timeouts are bounded, timestamps, units and numeric values are checked, and invalid/unavailable data is not invented. Foreground-only requests are throttled in activity memory; no location or forecast history is persisted. A single bounded request worker accepts no backlog; leaving the visible resumed Home or revoking configuration cancels the coroutine and requests transport disconnect off the UI thread. A 20-second caller deadline, connect/read timeouts and cooperative response checks bound the client; platform DNS/TLS/stream interruption remains best effort, and already transmitted data cannot be recalled. The chosen provider sees approximate coordinates and the request's network metadata. No provider is deployed or assumed by this feature.
+The fixed HTTPS endpoint is https://api.open-meteo.com/v1/forecast. The service is free for non-commercial use subject to provider limits; data is CC BY 4.0, and the widget credits Open-Meteo.com. The settings link opens the provider only on explicit action. See https://open-meteo.com/en/docs and https://open-meteo.com/en/pricing. No API key, manual coordinates or server configuration is required. The previous manual-provider settings do not authorize this new endpoint; enabling automatic weather establishes new explicit consent, then requests Android ACCESS_COARSE_LOCATION only. Legacy origin and coordinate values are removed when the settings are saved or disabled. No background or fine location permissions, fallback provider, IP geolocation or persistent location records. Android network/fused providers may be unavailable on devices without a network location service; show unavailable rather than guess.
 
-Protocol and attribution: [Open-Meteo documentation](https://open-meteo.com/en/docs), [self-hosting guide](https://github.com/open-meteo/open-meteo/blob/main/docs/getting-started.md). The client independently uses the documented protocol without importing server implementation. Provider/data license and operational admission must be verified before deployment; the settings UI credits Open-Meteo.
+## Data and reliability
 
-Acceptance: default display without network; explicit valid configuration and coarse coordinate disclosure; genuine current data and units; malformed, stale, unavailable and redirect rejection; disable/forget; no backup export of coordinates; no requests in Search Only or while stopped; physical layout, readability and accessibility. Offline unit fixtures exercise configuration, parsing and memory cache; live provider behavior and physical rendering require additional verification.
+Only while the standard primary Home is visible and resumed: obtain an approximate location through platform/AndroidX APIs, bound the request, round coordinates to 0.1 degrees before network access, and use the existing bounded TLS transport. Normal network metadata is visible to the provider. No redirects, 32 KiB response ceiling, validated units/codes/time, 20-second transport deadline, cancellation with best-effort disconnect. One request worker, no queue. Refresh interval 15 minutes; retain the last successful reading for the same approximate location in activity memory for up to one hour, labeling cached data after the refresh interval. Clear on explicit disable/revocation or configuration change; do not persist forecast or coordinates. Portable backups exclude weather keys. An already transmitted request cannot be recalled.
+
+## Qualification
+
+Unit fixtures must verify fixed origin, coarse quantization, consent and legacy migration denial, cache expiration, cancellation, malformed responses, and backup exclusion. Synthetic motion verifies fresh display, no manual fields, and cancel without writes. Live permission grant/denial, physical location acquisition, actual provider data, attribution readability and device acceptance require further qualification. No production release claim.

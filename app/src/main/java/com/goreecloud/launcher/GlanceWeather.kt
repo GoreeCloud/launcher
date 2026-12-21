@@ -17,14 +17,17 @@ import org.json.JSONObject
 import kotlin.math.round
 import kotlin.math.roundToInt
 
-/** Device-local, opt-in network configuration. No default endpoint, geolocation or provider fallback. */
+/** Fixed non-commercial Open-Meteo provider; explicit consent and coarse permission required. */
 internal object GlanceWeather {
     const val ENABLED="glance_weather_enabled"
     const val ORIGIN="glance_weather_origin"
     const val LATITUDE="glance_weather_latitude"
     const val LONGITUDE="glance_weather_longitude"
     const val FAHRENHEIT="glance_weather_fahrenheit"
-    val keys=setOf(ENABLED,ORIGIN,LATITUDE,LONGITUDE,FAHRENHEIT)
+    const val CONSENT="glance_weather_open_meteo_consent"
+    const val PROVIDER="https://api.open-meteo.com"
+    val keys=setOf(ENABLED,ORIGIN,LATITUDE,LONGITUDE,FAHRENHEIT,CONSENT)
+    const val CACHE_MS=3_600_000L
     const val REFRESH_MS=900_000L
     private const val MAX_BYTES=32768
     data class Config(val origin:String,val lat:Double,val lon:Double,val fahrenheit:Boolean)
@@ -39,32 +42,33 @@ internal object GlanceWeather {
         private var started:Long?=null
         private var generation=0L
         private var last:Reading?=null
-        fun clear(){config=null;started=null;last=null;generation++}
+        private var lastSuccess:Long?=null
+        fun clear(){config=null;started=null;last=null;lastSuccess=null;generation++}
         fun begin(next:Config,now:Long):Long?{
             if(config!=next){clear();config=next}
             val previous=started
             if(previous!=null&&now>=previous&&now-previous<REFRESH_MS)return null
-            started=now;last=null;generation++
+            started=now;generation++
             return generation
         }
-        fun finish(ticket:Long,result:Reading?){if(ticket==generation)last=result}
+        fun finish(ticket:Long,result:Reading?,now:Long){if(ticket==generation&&result!=null){last=result;lastSuccess=now}}
         fun reading(next:Config,now:Long):Reading?{
-            val previous=started?:return null
-            return last.takeIf{config==next&&now>=previous&&now-previous<REFRESH_MS}
+            val previous=lastSuccess?:return null
+            return last.takeIf{config==next&&now>=previous&&now-previous<CACHE_MS}
         }
+        fun stale(next:Config,now:Long)=reading(next,now)!=null&&now-(lastSuccess?:now)>=REFRESH_MS
     }
     fun enabled(p:Map<String,*>)=(p[ENABLED] as? Boolean)?:true
-    fun configuration(origin:String?,lat:String?,lon:String?,fahrenheit:Boolean):Config?{
-        val server=WebSearchEngine.origin(origin)?:return null
-        val y=lat?.trim()?.takeIf{it.length<=24}?.toDoubleOrNull()?.takeIf{it.isFinite()&&it in -90.0..90.0}?:return null
-        val x=lon?.trim()?.takeIf{it.length<=24}?.toDoubleOrNull()?.takeIf{it.isFinite()&&it in -180.0..180.0}?:return null
-        // Explicitly entered approximate coordinates, quantized to 0.1 degrees before storing/sending.
-        return Config(server,round(y*10)/10,round(x*10)/10,fahrenheit)
+    fun authorized(p:Map<String,*>,permission:Boolean)=enabled(p)&&p[CONSENT]==true&&permission
+    fun fahrenheit(p:Map<String,*>)=p[FAHRENHEIT] as? Boolean?:false
+    fun configuration(lat:Double,lon:Double,fahrenheit:Boolean):Config?{
+        if(!lat.isFinite()||!lon.isFinite()||lat !in -90.0..90.0||lon !in -180.0..180.0)return null
+        // Quantize before constructing a request; never persist the input coordinates.
+        return Config(PROVIDER,round(lat*10)/10,round(lon*10)/10,fahrenheit)
     }
-    fun from(p:Map<String,*>)=if(p[ENABLED]!=true)null else configuration(p[ORIGIN] as? String,p[LATITUDE] as? String,p[LONGITUDE] as? String,p[FAHRENHEIT] as? Boolean?:false)
     fun url(config:Config):String{
-        require(configuration(config.origin,config.lat.toString(),config.lon.toString(),config.fahrenheit)==config)
-        return config.origin+"/v1/forecast?latitude="+config.lat+"&longitude="+config.lon+
+        require(configuration(config.lat,config.lon,config.fahrenheit)==config)
+        return PROVIDER+"/v1/forecast?latitude="+config.lat+"&longitude="+config.lon+
             "&current=temperature_2m,weather_code,is_day&temperature_unit=celsius&timeformat=unixtime&timezone=GMT&forecast_days=1"
     }
     fun condition(code:Int,day:Boolean)=when(code){

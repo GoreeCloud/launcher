@@ -17,44 +17,49 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 class GlanceWeatherTest {
-    @Test fun defaultShownWithoutNetworkConfiguration(){
+    @Test fun freshAndLegacySettingsNeverAuthorizeNetwork(){
         assertTrue(GlanceWeather.enabled(emptyMap<String,Any>()))
-        assertNull(GlanceWeather.from(emptyMap<String,Any>()))
-        assertNull(GlanceWeather.configuration("","","",false))
-        assertNull(GlanceWeather.configuration("https://example.invalid","","",false))
-        assertNull(GlanceWeather.configuration("https://example.invalid","10","",false))
-        assertNull(GlanceWeather.from(mapOf(GlanceWeather.ENABLED to false,GlanceWeather.ORIGIN to "https://example.invalid",GlanceWeather.LATITUDE to "10",GlanceWeather.LONGITUDE to "20")))
-        val saved=mapOf(GlanceWeather.ORIGIN to "https://example.invalid",GlanceWeather.LATITUDE to "10",GlanceWeather.LONGITUDE to "20")
-        assertNull(GlanceWeather.from(saved))
-        assertNotNull(GlanceWeather.from(saved+(GlanceWeather.ENABLED to true)))
+        assertFalse(GlanceWeather.authorized(emptyMap<String,Any>(),true))
+        val legacy=mapOf(GlanceWeather.ENABLED to true,GlanceWeather.ORIGIN to "https://example.invalid",GlanceWeather.LATITUDE to "10",GlanceWeather.LONGITUDE to "20")
+        assertFalse(GlanceWeather.authorized(legacy,true))
+        val consent=mapOf(GlanceWeather.CONSENT to true)
+        assertFalse(GlanceWeather.authorized(consent,false))
+        assertTrue(GlanceWeather.authorized(consent,true))
+        assertFalse(GlanceWeather.authorized(consent+(GlanceWeather.ENABLED to false),true))
         for(key in GlanceWeather.keys)assertFalse(LayoutBackup.ownedKey(key))
     }
-    @Test fun explicitOriginAndRoundedCoordinates(){
-        val c=GlanceWeather.configuration("https://example.invalid","12.345","-45.678",true)!!
+    @Test fun fixedOriginAndRoundedCoordinates(){
+        val c=GlanceWeather.configuration(12.345,-45.678,true)!!
         assertEquals(12.3,c.lat,0.001);assertEquals(-45.7,c.lon,0.001)
-        assertTrue(GlanceWeather.url(c).startsWith("https://example.invalid/v1/forecast?latitude=12.3&longitude=-45.7&"))
-        for(origin in listOf("http://example.invalid","https://user@example.invalid","https://example.invalid/a","https://example.invalid?x=1"))assertNull(GlanceWeather.configuration(origin,"1","2",false))
-        for(lat in listOf("NaN","Infinity","91","-91",""))assertNull(GlanceWeather.configuration("https://example.invalid",lat,"2",false))
-        assertNull(GlanceWeather.configuration("https://example.invalid","2","181",false))
+        assertTrue(GlanceWeather.url(c).startsWith("https://api.open-meteo.com/v1/forecast?latitude=12.3&longitude=-45.7&"))
+        assertTrue(runCatching{GlanceWeather.url(c.copy(origin="https://example.invalid"))}.isFailure)
+        assertTrue(runCatching{GlanceWeather.url(c.copy(lat=12.345))}.isFailure)
+        for(lat in listOf(Double.NaN,Double.POSITIVE_INFINITY,91.0,-91.0))assertNull(GlanceWeather.configuration(lat,2.0,false))
+        assertNull(GlanceWeather.configuration(2.0,181.0,false))
     }
-    @Test fun visibleSessionThrottlesAndRevokesStaleResults(){
-        val c=GlanceWeather.configuration("https://example.invalid","10","20",false)!!
-        val other=GlanceWeather.configuration("https://other.invalid","10","20",false)!!
+    @Test fun visibleSessionThrottlesCachesAndRevokesStaleResults(){
+        val c=GlanceWeather.configuration(10.0,20.0,false)!!
+        val other=GlanceWeather.configuration(11.0,20.0,false)!!
         val session=GlanceWeather.Session()
         val reading=GlanceWeather.Reading(20.0,0,true,100000)
         val ticket=session.begin(c,0L)!!
         assertNull(session.begin(c,100L))
-        session.finish(ticket,reading)
+        session.finish(ticket,reading,0L)
         assertEquals(reading,session.reading(c,100L))
-        assertNull(session.reading(c,GlanceWeather.REFRESH_MS))
-        val newTicket=session.begin(other,200L)!!
-        session.finish(ticket,reading)
-        assertNull(session.reading(other,201L))
-        session.finish(newTicket,reading)
-        assertEquals(reading,session.reading(other,201L))
+        assertFalse(session.stale(c,100L))
+        val retry=session.begin(c,GlanceWeather.REFRESH_MS)!!
+        session.finish(retry,null,GlanceWeather.REFRESH_MS)
+        assertEquals(reading,session.reading(c,GlanceWeather.REFRESH_MS))
+        assertTrue(session.stale(c,GlanceWeather.REFRESH_MS))
+        assertNull(session.reading(c,GlanceWeather.CACHE_MS))
+        val newTicket=session.begin(other,GlanceWeather.CACHE_MS)!!
+        session.finish(ticket,reading,GlanceWeather.CACHE_MS)
+        assertNull(session.reading(other,GlanceWeather.CACHE_MS))
+        session.finish(newTicket,reading,GlanceWeather.CACHE_MS)
+        assertEquals(reading,session.reading(other,GlanceWeather.CACHE_MS))
         session.clear()
-        session.finish(newTicket,reading)
-        assertNull(session.reading(other,202L))
+        session.finish(newTicket,reading,GlanceWeather.CACHE_MS)
+        assertNull(session.reading(other,GlanceWeather.CACHE_MS))
     }
     @Test fun validAndInvalidProviderData(){
         val fixture="""{"current_units":{"temperature_2m":"°C"},"current":{"temperature_2m":20.5,"weather_code":2,"is_day":1,"time":100000}}"""
@@ -88,7 +93,7 @@ class GlanceWeatherTest {
         }
     }
     @Test fun transportAcceptsSyntheticResponseAndDisconnects()=runBlocking{
-        val config=GlanceWeather.configuration("https://example.invalid","1","2",false)!!
+        val config=GlanceWeather.configuration(1.0,2.0,false)!!
         val connection=FixtureConnection(false)
         val result=GlanceWeather.Transport().fetch(config){connection}
         assertNotNull(result)
@@ -100,7 +105,7 @@ class GlanceWeatherTest {
         assertEquals(0L,connection.disconnected.count)
     }
     @Test fun cancellationDisconnectsAndConcurrentRequestIsNotQueued()=runBlocking{
-        val config=GlanceWeather.configuration("https://example.invalid","1","2",false)!!
+        val config=GlanceWeather.configuration(1.0,2.0,false)!!
         val connection=FixtureConnection(true)
         val transport=GlanceWeather.Transport()
         val returned=AtomicInteger()

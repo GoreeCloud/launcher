@@ -1075,19 +1075,16 @@ def exercise_centered_defaults():
         wait_for("Glance weather")
         # Compose exposes these controls as generic accessibility views on this device.
         # Check actual model-driven state labels and exercise both physical toggle transitions.
-        save=wait_for("Save weather settings: Configuration required","content-desc")
+        wait_for("Enable automatic weather","content-desc")
         toggle=wait_for("Show weather: On","content-desc")
         touch("tap",*center(toggle))
         wait_for("Show weather: Off","content-desc")
-        wait_for("Save weather settings: Ready","content-desc")
+        wait_for("Save weather disabled","content-desc")
         touch("tap",*center(wait_for("Show weather: Off","content-desc")))
         wait_for("Show weather: On","content-desc")
-        save=wait_for("Save weather settings: Configuration required","content-desc")
-        # Verify denial through behavior, not generic android.view.View attributes.
-        touch("tap",*center(save))
-        wait_for("Glance weather")
-        wait_for("Save weather settings: Configuration required","content-desc")
-        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Invalid Save persisted weather configuration"
+        wait_for("Enable automatic weather","content-desc")
+        assert not any(n.get("text") in ("Weather HTTPS origin","Approximate latitude","Approximate longitude") for n in tree()),"Manual weather configuration remains"
+        assert not any(k.startswith("glance_weather_") for k in snapshot()),"Unconfirmed weather settings persisted"
         capture_visual("glance-weather")
         tap("Cancel")
         wait_for("Page 2 of 3","content-desc")

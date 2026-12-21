@@ -261,6 +261,48 @@ class HomeActivity : ComponentActivity() {
     private var apps by mutableStateOf<List<InstalledApp>>(emptyList())
     private val appIndex by derivedStateOf { apps.associateBy{it.key} }
     private val weatherSession=GlanceWeather.Session()
+    private val weatherPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        if(!granted){weatherSession.clear();toast("Allow approximate location to get local weather")}
+        revision++
+    }
+    private fun saveWeather(enabled:Boolean,fahrenheit:Boolean):Boolean{
+        val editor=prefs.edit()
+        GlanceWeather.keys.forEach{editor.remove(it)}
+        editor.putBoolean(GlanceWeather.ENABLED,enabled)
+        if(enabled){editor.putBoolean(GlanceWeather.CONSENT,true);editor.putBoolean(GlanceWeather.FAHRENHEIT,fahrenheit)}
+        if(!editor.commit()){toast("Could not save weather settings");return false}
+        weatherSession.clear();revision++
+        if(enabled&&!WeatherLocation.granted(this))weatherPermission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        return true
+    }
+    private data class WeatherDisplay(val reading:GlanceWeather.Reading?=null,val stale:Boolean=false)
+    @Composable private fun automaticWeather(visible:Boolean,authorized:Boolean,fahrenheit:Boolean):State<WeatherDisplay>{
+        LaunchedEffect(authorized){if(!authorized)weatherSession.clear()}
+        return produceState(WeatherDisplay(),visible,authorized,fahrenheit){
+            if(visible&&authorized)lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
+                try{
+                    while(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity))){
+                        val config=WeatherLocation.resolve(this@HomeActivity,fahrenheit)
+                        if(config!=null&&GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity))){
+                            val now=android.os.SystemClock.elapsedRealtime()
+                            val ticket=weatherSession.begin(config,now)
+                            if(ticket!=null){
+                                val result=GlanceWeather.fetch(config)
+                                if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
+                                    weatherSession.finish(ticket,result,android.os.SystemClock.elapsedRealtime())
+                                else weatherSession.clear()
+                            }
+                            val elapsed=android.os.SystemClock.elapsedRealtime()
+                            value=if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
+                                WeatherDisplay(weatherSession.reading(config,elapsed),weatherSession.stale(config,elapsed))
+                            else WeatherDisplay()
+                        }else value=WeatherDisplay()
+                        delay(if(config==null)60_000L else GlanceWeather.REFRESH_MS)
+                    }
+                }finally{value=WeatherDisplay();if(!GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))weatherSession.clear()}
+            }
+        }
+    }
     private var revision by mutableIntStateOf(0)
     private var appLoad:Job?=null
     private var lastAppsLoadedAt=0L
@@ -1371,28 +1413,12 @@ class HomeActivity : ComponentActivity() {
             }else Modifier
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
             val weatherEnabled=GlanceWeather.enabled(prefs.all)
-            val weatherConfig=GlanceWeather.from(prefs.all)
-            val weatherVisible=weatherConfig!=null&&layoutMode==LauncherLayoutMode.STANDARD&&page==primaryHomePage&&
+            val weatherGranted=WeatherLocation.granted(this@HomeActivity)
+            val weatherAuthorized=GlanceWeather.authorized(prefs.all,weatherGranted)
+            val weatherFahrenheit=GlanceWeather.fahrenheit(prefs.all)
+            val weatherVisible=layoutMode==LauncherLayoutMode.STANDARD&&page==primaryHomePage&&
                 HomeCompanions.enabled(prefs.all,HomeCompanions.GLANCE)&&!opaqueOverlay&&!drawer&&!overview&&!editing&&dialog.isBlank()&&searchOverlay==null
-            val weather by key(weatherVisible,weatherConfig){
-                produceState<GlanceWeather.Reading?>(null){
-                    val config=weatherConfig
-                    if(weatherVisible&&config!=null)lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
-                        try{
-                            while(true){
-                                val now=android.os.SystemClock.elapsedRealtime()
-                                val ticket=weatherSession.begin(config,now)
-                                if(ticket!=null){
-                                    val result=GlanceWeather.fetch(config)
-                                    weatherSession.finish(ticket,result)
-                                }
-                                value=weatherSession.reading(config,android.os.SystemClock.elapsedRealtime())
-                                delay(60_000L)
-                            }
-                        }finally{value=null}
-                    }
-                }
-            }
+            val weather by automaticWeather(weatherVisible,weatherAuthorized,weatherFahrenheit)
 
             SideEffect{
                 dragHooks=DragHooks(
@@ -1536,7 +1562,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Launcher layout mode",LauncherLayoutMode.labels.getValue(layoutMode)){if(allowLayoutEdit())chooseLayoutMode()},
                                 item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
                                 item("Default Home items","GoreeCloud folder and At a glance"){dialog="homeCompanions"},
-                                item("Glance weather",if(weatherEnabled)if(weatherConfig==null)"Shown · configure weather service" else "Enabled · configured service" else "Off"){dialog="glanceWeather"},
+                                item("Glance weather",if(weatherEnabled)if(weatherAuthorized)"Automatic · Open-Meteo" else "Allow approximate location" else "Off"){dialog="glanceWeather"},
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
@@ -1948,7 +1974,7 @@ class HomeActivity : ComponentActivity() {
                                 val workspaceScroll=rememberScrollState()
                                 Column(Modifier.fillMaxSize().then(if(plan.scroll)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
                                     if(glance)Box(Modifier.fillMaxWidth().height(glanceHeight.dp),contentAlignment=Alignment.TopStart){
-                                        HomeGlance(glanceHeight,weatherEnabled,weatherConfig,weather){companionTarget=HomeCompanions.GLANCE;dialog="companionOptions"}
+                                        HomeGlance(glanceHeight,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale){companionTarget=HomeCompanions.GLANCE;dialog="companionOptions"}
                                     }
                                     if(widgetId(index,topSlot)>=0)WidgetArea(index,topSlot,rev){id->widgetOptions(index,topSlot,id)}
                                     val drawRow:@Composable (Int,List<String?>)->Unit={row,line->
@@ -2173,17 +2199,8 @@ class HomeActivity : ComponentActivity() {
                     if(companionTarget==HomeCompanions.GLANCE)add("Weather settings" to {dialog="glanceWeather"})
                     if(!layoutLocked)add("Remove from Home" to {setHomeCompanion(companionTarget,false);dialog=""})
                 })
-                "glanceWeather" -> GlanceWeatherSettings(prefs.all,{dialog=""}){config,enabled->
-                    val editor=prefs.edit()
-                    GlanceWeather.keys.forEach{editor.remove(it)}
-                    editor.putBoolean(GlanceWeather.ENABLED,enabled)
-                    if(config!=null&&enabled){
-                        editor.putString(GlanceWeather.ORIGIN,config.origin)
-                        editor.putString(GlanceWeather.LATITUDE,config.lat.toString())
-                        editor.putString(GlanceWeather.LONGITUDE,config.lon.toString())
-                        editor.putBoolean(GlanceWeather.FAHRENHEIT,config.fahrenheit)
-                    }
-                    if(editor.commit()){weatherSession.clear();revision++;dialog=""}else toast("Could not save weather settings")
+                "glanceWeather" -> GlanceWeatherSettings(prefs.all,weatherGranted,{dialog=""}){enabled,fahrenheit->
+                    if(saveWeather(enabled,fahrenheit))dialog=""
                 }
                 "companionFolder" -> {
                     val members=companionMembers(companionTarget)

@@ -154,7 +154,7 @@ class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
     def test_scoped_runtime_permissions_and_only_system_bound_service(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET","android.permission.READ_CONTACTS"})
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET","android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"})
         services=self.m.findall("./application/service")
         self.assertEqual(len(services),1)
         self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")
@@ -261,7 +261,14 @@ class ManifestTests(unittest.TestCase):
         apps=activity[end:activity.index("// Use native pager swipes",end)]
         self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
         weather=(ROOT/"app/src/main/java/com/goreecloud/launcher/GlanceWeather.kt").read_text()
-        self.assertIn("if(p[ENABLED]!=true)null",weather)
+        self.assertIn("enabled(p)&&p[CONSENT]==true&&permission",weather)
+        self.assertIn('const val PROVIDER="https://api.open-meteo.com"',weather)
+        self.assertIn("require(configuration(config.lat,config.lon,config.fahrenheit)==config)",weather)
+        location=(ROOT/"app/src/main/java/com/goreecloud/launcher/WeatherLocation.kt").read_text()
+        self.assertIn("ACCESS_COARSE_LOCATION",location)
+        self.assertNotIn("ACCESS_FINE_LOCATION",location)
+        self.assertIn("continuation.invokeOnCancellation{signal.cancel()}",location)
+        self.assertIn("WeatherLocation.resolve",activity)
         self.assertIn("instanceFollowRedirects=false",weather)
         self.assertIn("output.size()+n>MAX_BYTES",weather)
         self.assertIn("Lifecycle.State.RESUMED",activity)
