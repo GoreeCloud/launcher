@@ -2060,16 +2060,16 @@ class HomeActivity : ComponentActivity() {
                                                 val a=k?.let(::app)
                                                 if(a!=null){
                                                     var anchor by remember(k){mutableStateOf<Rect?>(null)}
-                                                    AppTile(a,dockIconSize,dockLabels,Color.White,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
+                                                    AppTile(a,dockIconSize,dockLabels,dockInk(dockStyle),{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="dock";menuAnchor=anchor;dialog="app"},
                                                         Modifier.width(dockSlotWidth).onGloballyPositioned{anchor=it.boundsInWindow();if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="dock"&&dragKey==a.key).15f else 1f},dock=true,iconShape=shape,tileHeight=dockTileHeight,
                                                         fixedDrawerIcon=true,dragOrigin="dock")
                                                 }else Box(Modifier.width(dockSlotWidth).height(dockTileHeight).onGloballyPositioned{if(dp==dockPager.currentPage)dropBounds["slot:dock:$dp:${start+slot}"]=it.boundsInWindow()}
-                                                    .then(if(dragSource!=null)Modifier.background(Color.White.copy(alpha=if(dropAt(dragPoint)=="slot:dock:$dp:${start+slot}").20f else .06f),RoundedCornerShape(12.dp))else Modifier))
+                                                    .then(if(dragSource!=null)Modifier.background(dockInk(dockStyle).copy(alpha=if(dropAt(dragPoint)=="slot:dock:$dp:${start+slot}").20f else .06f),RoundedCornerShape(12.dp))else Modifier))
                                             }
                                         }
                                     }
                                     if(dockCount>1)Row(Modifier.fillMaxWidth().height(18.dp).semantics{contentDescription="Dock page ${dockPager.currentPage+1} of $dockCount"},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                                        repeat(dockCount){dot->Box(Modifier.padding(horizontal=3.dp).size(if(dot==dockPager.currentPage)7.dp else 4.dp).clip(CircleShape).background(Color.White.copy(alpha=if(dot==dockPager.currentPage)1f else .45f)))}
+                                        repeat(dockCount){dot->Box(Modifier.padding(horizontal=3.dp).size(if(dot==dockPager.currentPage)7.dp else 4.dp).clip(CircleShape).background(dockInk(dockStyle).copy(alpha=if(dot==dockPager.currentPage)1f else .45f)))}
                                     }
                                 }
                             }
@@ -2250,8 +2250,10 @@ class HomeActivity : ComponentActivity() {
                             else {put("dock",draft);dialog="settings"}
                         })
                 }
-                "dockStyle" -> Menu("Dock appearance",{dialog="settings"},DockLayout.styles.map{(value,label)->
-                    (label+if(value==dockStyle)" (selected)" else "") to {prefs.edit{putString("dock_style",value)};revision++;dialog="settings"}})
+                "dockStyle" -> DockAppearancePicker(dockStyle,Color(getColor(R.color.gc_dark_surface)),{dialog="settings"}){value->
+                    if(prefs.edit().putString("dock_style",value).commit()){revision++;dialog="settings"}
+                    else toast("Could not save dock appearance")
+                }
                 "dockIconSize" -> Menu("Dock icon size",{dialog="settings"},
                     listOf(("Follow home"+if(dockIconOverride !in DockLayout.iconSizes)" (selected)" else "") to {if(allowLayoutEdit()){prefs.edit{remove("dock_icon_size")};revision++;dialog="settings"}})+
                     DockLayout.iconSizes.map{n->("$n dp"+if(n==dockIconOverride)" (selected)" else "") to {if(allowLayoutEdit()){prefs.edit{putInt("dock_icon_size",n)};revision++;dialog="settings"}}})
@@ -2975,16 +2977,7 @@ class HomeActivity : ComponentActivity() {
             if(duplicate||profile!=SearchDiscovery.STANDARD)Text(profile,style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant,maxLines=1)
         }
     }
-    private fun Modifier.dockSurface(radius:Dp,style:String):Modifier=when(DockLayout.style(style)){
-        "solid"->clip(RoundedCornerShape(radius)).background(Color(getColor(R.color.gc_dark_surface)))
-        "transparent"->this
-        else->{
-            val shape=RoundedCornerShape(radius)
-            val tint=Color(getColor(R.color.gc_dark_surface))
-            clip(shape).background(Brush.verticalGradient(listOf(tint.copy(alpha=.30f),tint.copy(alpha=.40f))))
-                .border(1.dp,Color.White.copy(alpha=.14f),shape)
-        }
-    }
+    private fun Modifier.dockSurface(radius:Dp,style:String):Modifier=dockMaterial(radius,style,Color(getColor(R.color.gc_dark_surface)))
     /** Translucent tint, edge highlight and dark lower layer; no wallpaper capture. */
     private fun Modifier.frostedGlass(radius:Dp):Modifier {
         val shape=RoundedCornerShape(radius)
@@ -3191,7 +3184,7 @@ class HomeActivity : ComponentActivity() {
                 if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis,
-                    style=LocalTextStyle.current.copy(shadow=if(dock||stableHome&&!fixedDrawerIcon)
+                    style=LocalTextStyle.current.copy(shadow=if((dock&&fg==Color.White)||stableHome&&!fixedDrawerIcon)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
                 else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                     style=LocalTextStyle.current.copy(shadow=if(stableHome)

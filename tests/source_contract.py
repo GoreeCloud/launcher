@@ -468,6 +468,21 @@ class ManifestTests(unittest.TestCase):
         self.assertCountEqual(expected,actual)
         self.assertEqual(len(actual),len(set(actual)))
         self.assertNotIn("Mango PRO",settings)
+    def test_dock_material_default_and_shared_preview(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        layout=(base/"DockLayout.kt").read_text()
+        appearance=(base/"DockAppearance.kt").read_text()
+        activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn('const val DEFAULT_STYLE="frosted"',layout)
+        for style in ("frosted","dark","tinted","glass","clear_glass","light","solid","transparent"):
+            self.assertIn('"'+style+'" to ',layout)
+        self.assertIn("DockAppearancePicker(dockStyle",activity)
+        self.assertIn("dockMaterial(radius,style",activity)
+        self.assertIn("dockMaterial(8.dp,id,darkSurface)",appearance)
+        self.assertIn("dockInk(dockStyle)",activity)
+        self.assertIn("selectable(selected=active,role=Role.RadioButton",appearance)
+        self.assertIn('putString("dock_style",value).commit()',activity)
+
     def test_packaged_license_source_bytes(self):
         import package_notices as notices
         for entry,source in notices.NOTICES.items():

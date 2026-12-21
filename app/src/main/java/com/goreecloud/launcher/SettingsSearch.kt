@@ -9,7 +9,7 @@ internal object SettingsSearch {
         "Home grid columns" to "workspace layout density width",
         "Dock apps per page" to "bottom bar capacity slots",
         "Manage dock apps" to "bottom bar pins shortcuts",
-        "Dock appearance" to "bottom bar background glass transparency",
+        "Dock appearance" to "bottom bar background glass transparency frosted frost dark tinted light solid clear",
         "Dock pages" to "bottom bar pagination overflow",
         "Manage hidden apps" to "hide unhide reveal",
         "Favorites" to "star starred favourites",

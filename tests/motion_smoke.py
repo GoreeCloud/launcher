@@ -1716,7 +1716,7 @@ tap("Back to pinned apps")
 tap("Cancel")
 assert dock_keys()==before_edit
 tap("Dock appearance")
-tap("Transparent")
+settings_item("Transparent")
 def wait_dock_style(expected):
     deadline=time.monotonic()+10
     observed=None
@@ -1727,9 +1727,12 @@ def wait_dock_style(expected):
         time.sleep(.25)
     raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
 wait_dock_style("transparent")
-tap("Dock appearance")
-tap("Soft glass")
-wait_dock_style("glass")
+for label,style in (("Soft glass","glass"),("Dark","dark"),("Tinted","tinted"),
+                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Frosted","frosted")):
+    tap("Dock appearance")
+    settings_item(label)
+    wait_dock_style(style)
+    assert dock_keys()==before_edit,"Dock style changed pinned apps"
 tap("Clear settings search","content-desc")
 back_to_home()
 assert dock_keys()==before_edit
