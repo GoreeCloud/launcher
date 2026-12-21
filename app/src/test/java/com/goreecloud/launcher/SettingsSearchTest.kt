@@ -17,6 +17,14 @@ class SettingsSearchTest{
         assertFalse(SettingsSearch.matches("dark mode","Appearance","Icon shape","Original"))
         assertFalse(SettingsSearch.matches("notification dots","Home screen","Dock appearance","Solid"))
     }
+    @Test fun unifiedCatalogOrdersAllGroupsIncludingUnknownOnes(){
+        val entries=listOf(SettingEntry("Example","Detail"){})
+        val groups=listOf("Future","Getting started","Dock","Home screen","Folders","Other").map{SettingGroup(it,entries)}
+        val ordered=SettingsCatalog.ordered(groups)
+        assertEquals(listOf("Home screen","Dock","Folders","Getting started","Future","Other"),ordered.map{it.title})
+        assertEquals(groups.toSet(),ordered.toSet())
+        assertTrue(SettingsCatalog.ordered(emptyList()).isEmpty())
+    }
     @Test fun categoryCatalogGroupsAndFiltersWithoutDroppingKnownGroups(){
         val titles=SettingsCatalog.categories.map{it.title}
         assertEquals(titles.size,titles.distinct().size)

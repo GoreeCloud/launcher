@@ -165,7 +165,9 @@ def home():
 def settings_item(label,click=True,key="text"):
     size=re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1]
     w,h=map(int,size)
-    for _ in range(20):
+    direction=1
+    previous=None
+    for _ in range(45):
         nodes=tree()
         all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
         if all_settings is not None and label!="All settings":
@@ -175,7 +177,11 @@ def settings_item(label,click=True,key="text"):
         if n is not None:
             if click: touch("tap",*center(n))
             return n
-        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+        signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
+        if signature==previous: direction=-direction
+        previous=signature
+        start,end=(.78,.42) if direction>0 else (.42,.78)
+        touch("swipe",w//2,int(h*start),w//2,int(h*end),480)
     print("Settings labels:",[(n.get("text"),n.get("content-desc")) for n in tree() if n.get("text")][:50],flush=True)
     raise AssertionError("Settings item not found: "+label)
 
@@ -1500,14 +1506,16 @@ def back_to_home():
 
 open_settings()
 capture_visual("launcher-settings-light")
-# Verify the category route, its return affordance and global search.
-tap("Folders");wait_for("Folder appearance");wait_for("Folder window")
+# Verify direct grouped rows and global search without a category landing page.
+assert not any(n.get("text")=="All settings" for n in tree()),"Duplicate settings route remains"
+tap("Search settings")
+touch("text","folder");wait_for("Folder appearance");wait_for("Folder window")
 capture_visual("settings-category")
-tap("Back to settings categories","content-desc");wait_for("Home screen")
+tap("Clear settings search","content-desc");wait_for("Home screen")
 tap("Search settings")
 touch("text","dark%smode");wait_for("Launcher theme")
-tap("Clear settings search","content-desc");wait_for("All settings")
-# Choose the actual all-settings route, retaining the existing detailed assertions.
+tap("Clear settings search","content-desc");wait_for("Home screen")
+# Detailed settings are reachable directly from the unified list.
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
 settings_item("Launcher theme")

@@ -67,7 +67,9 @@ def workspace(direction):
     touch("swipe",*pts[direction],350)
 def settings_item(label,click=True):
     w,h=map(int,re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1])
-    for _ in range(20):
+    direction=1
+    previous=None
+    for _ in range(45):
         nodes=tree()
         all_settings=next((n for n in nodes if n.get("text")=="All settings"),None)
         if all_settings is not None and label!="All settings":
@@ -77,7 +79,11 @@ def settings_item(label,click=True):
         if n is not None:
             if click:touch("tap",*center(n))
             return n
-        touch("swipe",w//2,int(h*.78),w//2,int(h*.42),480)
+        signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
+        if signature==previous: direction=-direction
+        previous=signature
+        start,end=(.78,.42) if direction>0 else (.42,.78)
+        touch("swipe",w//2,int(h*start),w//2,int(h*end),480)
     raise AssertionError("Settings item not found: "+label)
 def settings():
     workspace("up");find("Settings","content-desc");tap("Settings","content-desc");find("Launcher Settings")

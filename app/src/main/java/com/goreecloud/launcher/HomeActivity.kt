@@ -786,6 +786,27 @@ class HomeActivity : ComponentActivity() {
         if(!saved){toast("Could not save search privacy setting");return false}
         return true
     }
+    /** Local, non-credential preferences share the main settings catalog. */
+    private fun localSearchSettings():List<SettingEntry>{
+        fun toggleEntry(title:String,detail:String,key:String,default:Boolean=true):SettingEntry{
+            val enabled=prefs.getBoolean(key,default)
+            return SettingEntry(title,(if(enabled)"On" else "Off")+" · "+detail){
+                if(prefs.edit().putBoolean(key,!prefs.getBoolean(key,default)).commit())revision++
+                else toast("Could not save search setting")
+            }
+        }
+        return listOf(
+            toggleEntry("Search installed apps","Visible apps only","search_apps_enabled"),
+            toggleEntry("Search contacts","Local contacts · requires Android permission","search_contacts_enabled"),
+            toggleEntry("Search app shortcuts","Requires default launcher access","search_shortcuts_enabled"),
+            toggleEntry("Search calculator","Offline arithmetic","search_calculator_enabled"),
+            toggleEntry("Search unit conversions","Offline conversions",SearchConversions.ENABLED),
+            toggleEntry("Search device actions","Android settings shortcuts","search_actions_enabled"),
+            toggleEntry("Search result filters","Filter typed searches by category","search_result_filters"),
+            toggleEntry("Limit search apps to one row","Expand results when needed",SearchConversions.COMPACT,false),
+            toggleEntry("Search keyboard automatically","Focus query when opening search",SearchConversions.KEYBOARD)
+        )
+    }
     private fun searchRecords():Map<String,UsageRank.Record>{
         if(!searchHistoryEnabled())return emptyMap()
         // Consent for Universal Search is independent of automatic home recommendations.
@@ -1521,14 +1542,15 @@ class HomeActivity : ComponentActivity() {
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
                                 item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit()){prefs.edit{putInt("rows",6);putInt("columns",5)};revision++}},
                                 item("Home app selection",when(homeMode()){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode();dialog="homeMode"}},
+                                item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"})),
+                            SettingGroup("Dock",listOf(
                                 item("Dock",if(showDock)"Visible" else "Hidden"){if(allowLayoutEdit()){prefs.edit{putBoolean("show_dock",!showDock)};revision++}},
                                 item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){if(allowLayoutEdit())dialog="dockSlots"},
                                 item("Manage dock apps","${list("dock").size} pinned · add, remove and reorder"){if(allowLayoutEdit())dialog="manageDock"},
                                 item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
                                 item("Dock icon size",if(dockIconOverride in DockLayout.iconSizes)"$dockPreferredIconSize dp · fits available width" else "Follow home · $dockPreferredIconSize dp"){if(allowLayoutEdit())dialog="dockIconSize"},
                                 item("Dock icon labels",if(dockLabels)"Shown" else "Hidden"){if(allowLayoutEdit()){prefs.edit{putBoolean("dock_labels",!dockLabels)};revision++}},
-                                item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){if(allowLayoutEdit())dialog="dockPages"},
-                                item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"})),
+                                item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){if(allowLayoutEdit())dialog="dockPages"})),
                             SettingGroup("App drawer",listOf(
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                                 item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
@@ -1544,7 +1566,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
                                 item("Home swipe-down","Universal Search opens only with this home gesture"){dialog="swipe_down"},
                                 item("Search suggestions",if(searchHistoryEnabled())"Frequent and Recent enabled · on-device" else "Frequent and Recent history off"){setSearchHistory(!searchHistoryEnabled())},
-                                item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})),
+                                item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})+localSearchSettings()),
                             SettingGroup("Appearance",listOf(
                                 item("Wallpapers","${WallpaperCollection.designs.size} built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
                                 item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
