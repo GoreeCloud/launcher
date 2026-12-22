@@ -46,7 +46,8 @@ import kotlinx.coroutines.delay
         }
     }
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
-        Surface(Modifier.fillMaxWidth(.94f).widthIn(max=560.dp).heightIn(max=560.dp),shape=MaterialTheme.shapes.extraLarge){
+        GlassWindow()
+        Surface(Modifier.fillMaxWidth(.94f).widthIn(max=560.dp).heightIn(max=560.dp).glass(MaterialTheme.shapes.extraLarge),shape=MaterialTheme.shapes.extraLarge,color=androidx.compose.ui.graphics.Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("Search local files",style=MaterialTheme.typography.titleLarge)
                 Text("Choose a local folder to search file names. No file contents, permanent access or cloud queries.",style=MaterialTheme.typography.bodySmall)

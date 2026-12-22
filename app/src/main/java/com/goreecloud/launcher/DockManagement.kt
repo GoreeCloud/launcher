@@ -24,7 +24,7 @@ internal data class DockChoice(val key:String,val label:String)
     val open=pins.size<DockLayout.MAX_APPS&&shown<room
     val eligible=choices.map{it.key}.toSet()
     val available=choices.filter{it.key !in pins&&it.label.contains(query.trim(),ignoreCase=true)}
-    AlertDialog(onDismissRequest=close,title={Text(if(adding)"Add dock apps" else "Manage dock apps")},text={
+    GlassDialog(onDismissRequest=close,title={Text(if(adding)"Add dock apps" else "Manage dock apps")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(if(adding)"Choose apps to pin. Changes are saved together." else "${pins.size} pinned · arrange in page order",style=MaterialTheme.typography.bodySmall)
             if(adding){

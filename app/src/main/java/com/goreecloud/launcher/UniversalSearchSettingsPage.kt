@@ -29,7 +29,7 @@ import java.util.Locale
 @Composable
 internal fun SearchServerEditor(origin:String,close:()->Unit,save:(String)->Unit){
     var draft by remember(origin){mutableStateOf(origin)}
-    AlertDialog(onDismissRequest=close,title={Text("SearXNG server")},text={
+    GlassDialog(onDismissRequest=close,title={Text("SearXNG server")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             OutlinedTextField(draft,{draft=it.take(253)},Modifier.fillMaxWidth(),
                 label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,

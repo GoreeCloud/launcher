@@ -1822,8 +1822,10 @@ class HomeActivity : ComponentActivity() {
                 return options
             }
             val folderOpen=dialog=="folder"||dialog=="companionFolder"
-            val softened=folderOpen&&FolderPreferences.from(prefs.all).tone in setOf("frosted","glass")
-            if(Build.VERSION.SDK_INT>=31)LaunchedEffect(softened){window.setBackgroundBlurRadius(if(softened&&windowManager.isCrossWindowBlurEnabled)(24*resources.displayMetrics.density).toInt() else 0)}
+            // Every menu, pop-up and Universal Search is glass; an open folder follows its chosen surface.
+            val softened=if(folderOpen)FolderPreferences.from(prefs.all).tone in setOf("frosted","glass")
+                else dialog.isNotBlank()&&dialog!="settings"&&dialog!="widgets"||searchOverlay!=null||importCandidate!=null
+            LaunchedEffect(softened){window.softenBehind(softened,resources.displayMetrics.density)}
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
                     if(onboarding){
@@ -2345,8 +2347,8 @@ class HomeActivity : ComponentActivity() {
                 }
                 if(pullPreview>0f&&!drawer&&!editing&&!overview&&!opaqueOverlay&&searchOverlay==null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp)
-                        .fillMaxWidth().graphicsLayer{alpha=pullPreview;translationY=-(1f-pullPreview)*64.dp.toPx()},
-                        shape=RoundedCornerShape(28.dp),color=scheme.surfaceContainerHigh,shadowElevation=6.dp){
+                        .fillMaxWidth().graphicsLayer{alpha=pullPreview;translationY=-(1f-pullPreview)*64.dp.toPx()}.glass(RoundedCornerShape(28.dp)),
+                        shape=RoundedCornerShape(28.dp),color=Color.Transparent){
                         Row(Modifier.height(52.dp).padding(horizontal=16.dp).clearAndSetSemantics{},
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Glyph("search",scheme.onSurfaceVariant)
@@ -2361,24 +2363,25 @@ class HomeActivity : ComponentActivity() {
             }
             searchOverlay?.let{mode->
                 key(mode){
-                    UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},searchOnly=layoutMode==LauncherLayoutMode.SEARCH,suspended=settingsOpen,onSettings={settingsOpen=true},
+                    GlassTheme{UniversalSearchOverlay(mode,apps,hidden.toSet(),{searchOverlay=null},searchOnly=layoutMode==LauncherLayoutMode.SEARCH,suspended=settingsOpen,onSettings={settingsOpen=true},
                         onLaunch={appKey->searchOverlay=null;launchApp(appKey)},
-                        onAction={action->performSearchAction(action,{searchOverlay=null},{settingsOpen=true})})
+                        onAction={action->performSearchAction(action,{searchOverlay=null},{settingsOpen=true})})}
                 }
             }
+            val glassColors=glassScheme()
             when(dialog) {
                 "launcherLayoutMode" -> Dialog(onDismissRequest={dialog=""},properties=DialogProperties(usePlatformDefaultWidth=false)){
-                    Surface(shape=RoundedCornerShape(32.dp),color=scheme.surface,modifier=Modifier.padding(horizontal=20.dp,vertical=24.dp).widthIn(max=440.dp)){
+                    GlassTheme{GlassWindow();Surface(shape=RoundedCornerShape(32.dp),color=Color.Transparent,contentColor=glassColors.onSurface,modifier=Modifier.padding(horizontal=20.dp,vertical=24.dp).widthIn(max=440.dp).glass(RoundedCornerShape(32.dp))){
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){
                             Text("Launcher layout mode",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(horizontal=4.dp))
                             LauncherModePicker(draftLayoutMode){draftLayoutMode=it}
-                            Text("Your Standard pages, dock, folders and widgets are kept when you switch.",style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=4.dp))
+                            Text("Your Standard pages, dock, folders and widgets are kept when you switch.",style=MaterialTheme.typography.bodyMedium,color=glassColors.onSurfaceVariant,modifier=Modifier.padding(horizontal=4.dp))
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                                 TextButton(onClick={dialog=""},modifier=Modifier.weight(1f).heightIn(min=52.dp)){Text("Cancel")}
                                 Button(onClick={saveLayoutMode()},modifier=Modifier.weight(1f).heightIn(min=52.dp)){Text("Save")}
                             }
                         }
-                    }
+                    }}
                 }
                 "workHome" -> {
                     val key=selected
@@ -2403,7 +2406,7 @@ class HomeActivity : ComponentActivity() {
                     }
                     Menu(if(visible)item!!.app.label else ProfileHomePins.unavailableLabel(Build.VERSION.SDK_INT),{dialog=""},options)
                 }
-                "layoutLock" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text(if(layoutLocked)"Unlock home and dock?" else "Lock home and dock editing?")},
+                "layoutLock" -> GlassDialog(onDismissRequest={dialog="settings"},title={Text(if(layoutLocked)"Unlock home and dock?" else "Lock home and dock editing?")},
                     text={Text(if(layoutLocked)"Allow shortcut, folder, widget and page editing again." else "Protect manual home and dock shortcuts from accidental moves, pinning, folder and widget edits. Unlock before changing grid, setup or restoring a layout. App launch and search remain available. This is not an authentication or security lock.")},
                     confirmButton={TextButton(onClick={
                         val reason=if(layoutLocked)null else WorkspaceEditLock.blockReason(homeMode(),prefs.getBoolean("seeded",false),prefs.getInt("pending_widget",-1)>=0,recoveryBusy)
@@ -2451,7 +2454,7 @@ class HomeActivity : ComponentActivity() {
                         if(value.isEmpty())editor.remove(HomePageSettings.nameKey(target)) else editor.putString(HomePageSettings.nameKey(target),value)
                         if(editor.commit()){revision++;dialog="pageSettings"}else toast("Could not save page name")
                     }
-                    AlertDialog(onDismissRequest={dialog="pageOptions"},title={Text("Rename home page")},text={Column{
+                    GlassDialog(onDismissRequest={dialog="pageOptions"},title={Text("Rename home page")},text={Column{
                         Text("A local name displayed in Home Editor. Leave blank to use the standard name.")
                         OutlinedTextField(name,{name=it.take(HomePageSettings.MAX_NAME)},singleLine=true,label={Text("Page name")})
                     }},confirmButton={TextButton(enabled=HomePageSettings.validOptional(name.trim()),onClick={saveName(name.trim())}){Text("Save")}},dismissButton={TextButton(onClick={dialog="pageOptions"}){Text("Cancel")}})
@@ -2459,7 +2462,7 @@ class HomeActivity : ComponentActivity() {
                 "manageDock" -> {
                     val before=remember{list("dock")}
                     DockManagement(before,dockRoom(),{app(it)!=null},apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
-                        label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,scheme.onSurface)},
+                        label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,glassColors.onSurface)},
                         close={dialog="settings"},save={draft->
                             val available=apps.map{it.key}.filterNot{it in hidden}.toSet()
                             if(list("dock")!=before||draft.any{it !in before&&it !in available})toast("Dock or app list changed. Reopen dock manager.")
@@ -2494,7 +2497,7 @@ class HomeActivity : ComponentActivity() {
                 }})
                 "searchMode" -> Menu("Search presentation",{dialog="settings"},SearchPresentation.modes.map{(value,label)->
                     (label+if(value==searchMode)" (selected)" else "") to {prefs.edit{putString("search_mode",value)};revision++;dialog="settings"}})
-                "deletePage" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
+                "deletePage" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
                     confirmButton={TextButton(onClick={if(deleteTarget in 0 until pages()&&deletePage(deleteTarget)){overviewStart=deleteTarget.coerceAtMost(pages()-1);overview=false;requestedPage=overviewStart};dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true)};revision++;dialog="settings"})
                 "rows","columns","drawer_rows","drawer_columns","size" -> {
@@ -2505,7 +2508,7 @@ class HomeActivity : ComponentActivity() {
                             when(setting){"rows"->changeHomeGrid(n,columns);"columns"->changeHomeGrid(rows,n);else->{prefs.edit{putInt(if(setting=="size")"icon_size" else setting,n)};revision++}}
                             dialog="settings"}})
                 }
-                "recommended" -> AlertDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace main-home shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
+                "recommended" -> GlassDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace main-home shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
                     confirmButton={TextButton(onClick={if(list(Workspace.pageKey(primaryHomePage)).any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
                     dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
                 "shape" -> Menu("Icon shape",{dialog=""},listOf("original","rounded","circle","square").map{v->v.replaceFirstChar{it.uppercase()} to {prefs.edit { putString("icon_shape",v) };revision++;dialog=""}})
@@ -2527,7 +2530,7 @@ class HomeActivity : ComponentActivity() {
                 "gestures" -> Menu("Home gestures (blank workspace)",{dialog=""},listOf(
                     "Swipe up · $up" to {dialog="swipe_up"},"Swipe down · $down" to {dialog="swipe_down"},"Double tap · $double" to {dialog="double_tap"}))
                 "swipe_up","swipe_down","double_tap" -> {val setting=dialog;Menu("Choose action",{dialog="gestures"},SetupOptions.gesturesFor(setting).map{v->SetupOptions.gestureLabel(v) to {prefs.edit { putString(setting,v) };revision++;dialog="gestures"}})}
-                "searchPrivacy" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search is off until you configure your own HTTPS SearXNG origin and enable it. Only an explicit search opens your chosen query in a browser. The browser may have its own network and privacy behavior. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
+                "searchPrivacy" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Universal Search privacy")},text={Text("Search runs on this device. Visible apps, permitted device contacts, native shortcuts, device settings and offline arithmetic are searched locally. Local queries are not stored or automatically sent. Web search is off until you configure your own HTTPS SearXNG origin and enable it. Only an explicit search opens your chosen query in a browser. The browser may have its own network and privacy behavior. OpenRouter sends only an explicitly approved question. Contacts require Android permission; no file access. Hidden apps remain excluded. Home and drawer rankings always count successful local launches across accessible profiles. Search suggestions remain separately controlled. Launch history and profile identities are never included in portable backups. The catalog is not sent to AI.")},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "backup" -> Menu("Layout backup and restore",{dialog=""},listOf(
                     "Export layout (personal app identifiers; excludes work pins)" to {dialog="";exportLayout()},
                     "Import layout (replaces local shortcuts and settings)" to {dialog="";if(widgetsPresent())toast("Remove widgets and finish pending binding first") else importPicker.launch(arrayOf("text/plain","application/octet-stream","application/x-java-properties"))}
@@ -2536,9 +2539,9 @@ class HomeActivity : ComponentActivity() {
                     "Save current layout locally" to {dialog="confirmRecovery"},
                     "Restore last recovery copy" to {if(recoveryAvailable){dialog="";restoreRecovery()}else toast("No recovery copy saved")},
                     "Delete recovery copy" to {dialog="deleteRecovery"}))
-                "confirmRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
-                "deleteRecovery" -> AlertDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
-                "notificationAccessHelp" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Enable notification access")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                "confirmRecovery" -> GlassDialog(onDismissRequest={dialog="recovery"},title={Text("Save recovery copy?")},text={Text("Replace the previous local recovery copy. Includes shortcuts, folders, favorites and settings, not widget IDs or usage history.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={dialog="";createRecovery()}){Text("Save")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
+                "deleteRecovery" -> GlassDialog(onDismissRequest={dialog="recovery"},title={Text("Delete recovery copy?")},text={Text("Your current layout stays unchanged.")},confirmButton={TextButton(enabled=!recoveryBusy,onClick={recoveryFile.delete();recoveryAvailable=false;dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog="recovery"}){Text("Cancel")}})
+                "notificationAccessHelp" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Enable notification access")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text("Android must approve access before badges can appear. GoreeCloud keeps only active notification counts in memory.")
                     if(Build.VERSION.SDK_INT>=33){
                         Text("Switch disabled or controlled by restricted settings?",style=MaterialTheme.typography.titleSmall)
@@ -2546,7 +2549,7 @@ class HomeActivity : ComponentActivity() {
                         OutlinedButton(onClick={runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}.onFailure{toast("Open Android Settings → Apps → GoreeCloud Launcher")}},modifier=Modifier.fillMaxWidth()){Text("Open App info")}
                     }
                 }},confirmButton={TextButton(onClick={dialog="";openNotificationAccess()}){Text("Open notification access")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
-                "notificationBadges" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                "notificationBadges" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text("Choose Count, Dot or Off. Android notification access is required for Count and Dot. Only active package/profile counts are kept in memory; no message content, notification history or network transfer. Counts are not unread-message totals.")
                     BadgeStyle.entries.forEach{style->
                         val chosen=badgeStyle()==style
@@ -2557,20 +2560,20 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
-                "clearHistory" -> AlertDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
+                "clearHistory" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> AlertDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
+                "about" -> GlassDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}
-                        Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
                         HorizontalDivider()
                         Text("Make home your own",style=MaterialTheme.typography.titleMedium)
-                        Text("Local by default",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Local by default",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
                         Text("Preferences, device search and launch history stay on your device.",style=MaterialTheme.typography.bodyMedium)
-                        Text("Optional online services",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Optional online services",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
                         Text("SearXNG opens in your browser. OpenRouter only receives questions you choose to send.",style=MaterialTheme.typography.bodyMedium)
-                        Text("Privacy and security",style=MaterialTheme.typography.labelLarge,color=scheme.primary)
+                        Text("Privacy and security",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
                         Text("No ads or analytics. Third-party widgets have their own policies. Hidden apps are not a security boundary.",style=MaterialTheme.typography.bodyMedium)
                     }
                 },confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
@@ -2587,7 +2590,7 @@ class HomeActivity : ComponentActivity() {
                     val source=selected
                     var filter by remember(source){mutableStateOf("")}
                     val current=prefs.getString("app_swipe_up:$source",null)
-                    AlertDialog(onDismissRequest={dialog="personalize"},title={Text("Icon swipe up")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    GlassDialog(onDismissRequest={dialog="personalize"},title={Text("Icon swipe up")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
                         Text("Swipe upward on this app's home or dock icon to open another app. Tap and hold are unchanged.",style=MaterialTheme.typography.bodySmall)
                         Text("Current: "+(current?.let{app(it)?.label}?:"None"))
                         OutlinedTextField(filter,{filter=it.take(100)},singleLine=true,label={Text("Find app")})
@@ -2605,7 +2608,7 @@ class HomeActivity : ComponentActivity() {
                     val preference=(if(labelMode)"app_label:" else "app_category:")+selected
                     var value by remember(dialog,selected){mutableStateOf(prefs.getString(preference,"").orEmpty())}
                     val max=if(labelMode)60 else 30
-                    AlertDialog(onDismissRequest={dialog="personalize"},title={Text(if(labelMode)"Custom label" else "Custom drawer category")},
+                    GlassDialog(onDismissRequest={dialog="personalize"},title={Text(if(labelMode)"Custom label" else "Custom drawer category")},
                         text={Column{Text(if(labelMode)"Only changes the launcher display name." else "Use a category name to group apps in the drawer.");OutlinedTextField(value,{value=it.take(max)},singleLine=true,label={Text(if(labelMode)"Name" else "Category")})}},
                         confirmButton={TextButton(enabled=Personalization.validText(value.trim(),max),onClick={setAppPreference(preference,value.trim());dialog="personalize"}){Text("Save")}},
                         dismissButton={TextButton(onClick={setAppPreference(preference,null);dialog="personalize"}){Text("Use default")}})
@@ -2621,7 +2624,7 @@ class HomeActivity : ComponentActivity() {
                     val pack=remember(selectedPack){IconPack.open(packageManager,selectedPack)}
                     val names=remember(pack){pack?.names().orEmpty()}
                     val filtered=remember(names,pickerQuery){names.filter{it.contains(pickerQuery.trim(),true)}}
-                    AlertDialog(onDismissRequest={dialog="appIconPacks"},title={Text("Choose icon")},text={
+                    GlassDialog(onDismissRequest={dialog="appIconPacks"},title={Text("Choose icon")},text={
                         Column {
                             OutlinedTextField(pickerQuery,{pickerQuery=it.take(100)},label={Text("Search icon names")},singleLine=true)
                             if(filtered.isEmpty())Text("No supported icons")
@@ -2651,7 +2654,7 @@ class HomeActivity : ComponentActivity() {
                 "folderOrder" -> Menu("Reorder folder",{dialog="folder"},list("members_$selected").mapIndexed{index,key->
                     "${index+1}. ${app(key)?.label?:"Unavailable app"} · move up" to {val old=list("members_$selected");if(index>0)put("members_$selected",Workspace.move(old,index,index-1))}
                 })
-                "removeFolder" -> AlertDialog(onDismissRequest={dialog="folder"},title={Text("Remove folder?")},text={Text("Only the folder shortcut is removed. Installed apps remain available.")},confirmButton={TextButton(onClick={removeFolder(selectedPage,selected);dialog=""}){Text("Remove")}},dismissButton={TextButton(onClick={dialog="folder"}){Text("Cancel")}})
+                "removeFolder" -> GlassDialog(onDismissRequest={dialog="folder"},title={Text("Remove folder?")},text={Text("Only the folder shortcut is removed. Installed apps remain available.")},confirmButton={TextButton(onClick={removeFolder(selectedPage,selected);dialog=""}){Text("Remove")}},dismissButton={TextButton(onClick={dialog="folder"}){Text("Cancel")}})
                 "widgets" -> WidgetCatalog(selectedPage,{dialog=""},{target->widgetTarget=target;dialog="widgetOptions"},{target->
                     widgetTarget=target;widgetReturn="widgets";dialog="removeWidget"
                 },{info->dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)})
@@ -2659,15 +2662,15 @@ class HomeActivity : ComponentActivity() {
                     {dialog="widgetMovePage"},{widgetReturn="widgetOptions";dialog="removeWidget"})
                 "widgetMovePage" -> WidgetPageMenu(widgetTarget,primaryHomePage,{dialog="widgetOptions"},
                     {dialog="";widgetTarget=null;requestedPage=it},{dialog="";widgetTarget=null})
-                "removeWidget" -> AlertDialog(onDismissRequest={dialog=widgetReturn},title={Text("Remove widget?")},text={Text("The widget will be removed from this home screen. The installed app stays unchanged.")},
+                "removeWidget" -> GlassDialog(onDismissRequest={dialog=widgetReturn},title={Text("Remove widget?")},text={Text("The widget will be removed from this home screen. The installed app stays unchanged.")},
                     confirmButton={TextButton(onClick={
                         val target=widgetTarget
                         if(target!=null&&target.matches(widgetId(target.page,target.slot)))removeWidget(target.page,target.slot)
                         dialog=if(widgetReturn=="widgets")"widgets" else "";widgetTarget=null
-                    }){Text("Remove",color=scheme.error)}},dismissButton={TextButton(onClick={dialog=widgetReturn}){Text("Cancel")}})
+                    }){Text("Remove",color=glassColors.error)}},dismissButton={TextButton(onClick={dialog=widgetReturn}){Text("Cancel")}})
             }
             importCandidate?.let { candidate ->
-                AlertDialog(onDismissRequest={importCandidate=null},title={Text("Replace current layout?")},
+                GlassDialog(onDismissRequest={importCandidate=null},title={Text("Replace current layout?")},
                     text={Text("Restore ${candidate["page_count"]} page(s), dock, folders, hidden apps and appearance settings. The current layout will be replaced. Export your current layout first if needed. Widgets and device-local work pins are not included; work pins must be added again.")},
                     confirmButton={TextButton(enabled=!recoveryBusy,onClick={importCandidate=null;restoreLayout(candidate)}){Text("Restore")}},
                     dismissButton={TextButton(onClick={importCandidate=null}){Text("Cancel")}})
@@ -2676,7 +2679,7 @@ class HomeActivity : ComponentActivity() {
     }
     }
     @Composable private fun HomeModeDialog(mode:String,choose:(String)->Unit,close:()->Unit,save:(String)->Unit){
-        AlertDialog(onDismissRequest=close,title={Text("Choose home apps")},text={Column {
+        GlassDialog(onDismissRequest=close,title={Text("Choose home apps")},text={Column {
             Text("Choose how apps above the dock are selected. Successful launches from home, dock, drawer and Universal Search count locally. No system usage permission or network. Search suggestions have separate privacy controls.")
             listOf("frequent" to "Most used","recent" to "Recently used","manual" to "Manual shortcuts").forEach{(value,title)->
                 Row(Modifier.fillMaxWidth().clickable{choose(value)}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){RadioButton(mode==value,{choose(value)});Text(title)}
@@ -2873,15 +2876,17 @@ class HomeActivity : ComponentActivity() {
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
         if(!suspended&&!expandedAnswer&&!fileSearch)Dialog(onDismissRequest=dismiss,
-            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive)){
-            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
+            properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive,decorFitsSystemWindows=!immersive)){
+            Box(Modifier.fillMaxSize().then(if(immersive)Modifier.glass(androidx.compose.ui.graphics.RectangleShape,edge=false) else Modifier).safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){
                 if(!immersive)Box(Modifier.matchParentSize().clickable(
                     interactionSource=remember{MutableInteractionSource()},indication=null,onClick=dismiss).clearAndSetSemantics{})
                 val panel=if(immersive)Modifier.fillMaxSize() else Modifier.widthIn(max=560.dp).fillMaxWidth(.94f)
                     .heightIn(max=if(pullDown)430.dp else 500.dp).then(if(pullDown)Modifier.graphicsLayer{
                         translationY=-(1f-reveal.value)*96.dp.toPx();alpha=reveal.value
                     }else Modifier)
-                Surface(modifier=panel,shape=if(immersive)RoundedCornerShape(0.dp) else RoundedCornerShape(28.dp),color=scheme.surface){
+                GlassWindow(fullScreen=immersive)
+                val panelShape=if(immersive)androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(28.dp)
+                Surface(modifier=if(immersive)panel else panel.glass(panelShape),shape=panelShape,color=Color.Transparent,contentColor=scheme.onSurface){
                 Column(Modifier.fillMaxWidth().then(if(immersive)Modifier.fillMaxHeight() else Modifier).padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     // A single query row in every presentation, including compact windows.
                     // Keep three 48dp targets at most: clear replaces the decorative magnifier.
@@ -2935,7 +2940,7 @@ class HomeActivity : ComponentActivity() {
                                     contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)){
                                     Text((filterOptions[effectiveFilter]?:"All results")+" ▾",style=MaterialTheme.typography.labelLarge)
                                 }
-                                DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                GlassDropdown(expanded=filterMenu,onDismissRequest={filterMenu=false}){
                                     filterOptions.forEach{(id,label)->
                                         DropdownMenuItem(text={Text(label)},onClick={resultFilter=id;filterMenu=false},trailingIcon={if(id==effectiveFilter)Text("✓")})
                                     }
@@ -3080,7 +3085,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
         if(!suspended)aiConsent?.let{question->
-            AlertDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask with web?" else "Send to OpenRouter?")},text={
+            GlassDialog(onDismissRequest={aiConsent=null},title={Text(if(aiWebRequested)"Ask with web?" else "Send to OpenRouter?")},text={
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Surface(shape=RoundedCornerShape(12.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
                         Text(question,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium)
@@ -3205,17 +3210,17 @@ class HomeActivity : ComponentActivity() {
         LaunchedEffect(nativeActions!=null){if(nativeActions!=null)entrance.animateTo(1f,tween(170))}
         BackHandler(enabled=!holding,onBack=close)
         // Do not intercept the original drag-capable press; dismiss outside only after release.
-        Box(Modifier.fillMaxSize().graphicsLayer{alpha=entrance.value}.background(Color.Black.copy(alpha=.26f)).then(if(holding)Modifier else Modifier.clickable(
+        Box(Modifier.fillMaxSize().graphicsLayer{alpha=entrance.value}.background(Color.Black.copy(alpha=.16f)).then(if(holding)Modifier else Modifier.clickable(
             interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close)).clearAndSetSemantics{})
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
+        GlassTheme{BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()){
             val tiers=options.groupBy{LauncherPresentation.menuTier(it.first,folder)}
             val menuHeight=LauncherPresentation.menuMaxHeightDp(maxHeight.value).dp
             var more by remember{mutableStateOf(false)}
             val content:@Composable ()->Unit={
                 val scheme=MaterialTheme.colorScheme
-                Surface(shape=RoundedCornerShape(28.dp),color=scheme.surface,shadowElevation=10.dp,
+                Surface(shape=RoundedCornerShape(28.dp),color=Color.Transparent,contentColor=scheme.onSurface,
                     modifier=Modifier.width(300.dp).heightIn(max=menuHeight).graphicsLayer{alpha=entrance.value;scaleX=.95f+.05f*entrance.value;scaleY=.95f+.05f*entrance.value}
-                        .semantics{paneTitle=menuTitle;isTraversalGroup=true}){
+                        .semantics{paneTitle=menuTitle;isTraversalGroup=true}.glass(RoundedCornerShape(28.dp))){
                     Column(Modifier.padding(horizontal=10.dp,vertical=10.dp)){
                         // Keep the close target outside the clipped scrolling viewport.
                         Row(Modifier.fillMaxWidth().zIndex(1f).padding(start=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -3263,11 +3268,11 @@ class HomeActivity : ComponentActivity() {
                     offset?.let{anchor?.bottom?.minus(it.y)?.toInt()})
                 layout(w,h){if(offset!=null&&nativeActions!=null)child.place(x,y)}
             }
-        }
+        }}
     }
     @Composable private fun PinDialog(request:PinRequest){
         val pkg=packageOf(request.key)?:return
-        val scheme=MaterialTheme.colorScheme
+        val scheme=glassScheme()
         var pin by remember{mutableStateOf("")}
         var confirmation by remember{mutableStateOf("")}
         var error by remember{mutableStateOf("")}
@@ -3277,7 +3282,7 @@ class HomeActivity : ComponentActivity() {
         Dialog(onDismissRequest={if(!busy)pinRequest=null},properties=DialogProperties(dismissOnClickOutside=false)){
             val secure=androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
             SideEffect{secure?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)}
-            Surface(shape=RoundedCornerShape(24.dp),color=scheme.surface){
+            GlassTheme{GlassWindow();Surface(shape=RoundedCornerShape(24.dp),color=Color.Transparent,contentColor=scheme.onSurface,modifier=Modifier.glass(RoundedCornerShape(24.dp))){
                 Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(when(request.mode){"lock"->"Lock app";"unlock"->"Unlock app";else->"Enter app PIN"},style=MaterialTheme.typography.titleLarge)
                     Text(app(request.key)?.label?:"Application")
@@ -3300,6 +3305,7 @@ class HomeActivity : ComponentActivity() {
                         }){Text(if(creating)"Lock" else if(request.mode=="unlock")"Unlock" else "Open")}
                     }
                 }
+            }
             }
         }
     }
@@ -3588,12 +3594,12 @@ class HomeActivity : ComponentActivity() {
         })
     }
     @Composable private fun WidgetOptionsPanel(target:WidgetTarget,hasOtherPages:Boolean,close:()->Unit,movePage:()->Unit,remove:()->Unit){
-        val scheme=MaterialTheme.colorScheme
+        val scheme=glassScheme()
         val grid=remember(revision,target){homeGrid(target.page)};val block=widgetBlock(target.slot)
         val span=grid.positions[block]
         val title=widgetName(target.id)
         val otherFree=hasOtherPages&&(0 until pages()).any{it!=target.page&&WidgetSlots.freeSlot(widgetIds(it))!=null}
-        AlertDialog(onDismissRequest=close,title={
+        GlassDialog(onDismissRequest=close,title={
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 Surface(shape=RoundedCornerShape(12.dp),color=scheme.secondaryContainer){Box(Modifier.size(42.dp),contentAlignment=Alignment.Center){Glyph("widgets",scheme.onSecondaryContainer)}}
                 Column(Modifier.weight(1f)){Text("Widget options",style=MaterialTheme.typography.titleLarge);Text(title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)}
@@ -3647,13 +3653,15 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @Composable private fun Menu(title:String,close:()->Unit,options:List<Pair<String,()->Unit>>) {
-        val scheme=MaterialTheme.colorScheme
-        AlertDialog(onDismissRequest=close,shape=RoundedCornerShape(28.dp),containerColor=scheme.surface,title={Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)},text={
+        val scheme=glassScheme()
+        // Lists of choices show a check mark only; lists of actions show icons.
+        val choices=options.any{it.first.endsWith("(selected)")}
+        GlassDialog(onDismissRequest=close,title={Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)},text={
             if(options.isEmpty())Text("No items available") else LazyColumn(Modifier.fillMaxWidth().heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 items(options.size){i->
                     val (name,action)=options[i]
                     val chosen=name.endsWith("(selected)")
-                    val kind=LauncherPresentation.menuGlyph(name).takeIf{it!="info"}
+                    val kind=LauncherPresentation.menuGlyph(name).takeIf{it!="info"&&!choices}
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if(chosen)scheme.primaryContainer else Color.Transparent)
                         .clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=action).heightIn(min=52.dp).padding(horizontal=12.dp,vertical=8.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
@@ -3734,7 +3742,7 @@ class HomeActivity : ComponentActivity() {
             var actionsOpen by remember(k){mutableStateOf(false)}
             Box{
                 AppTile(a,size,settings.labels,ink,{launch(k)},{actionsOpen=true},iconShape=shape,tileHeight=tileHeight,dragOrigin=folderSource?.takeIf{editable&&!live},folderLabel=true)
-                DropdownMenu(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
+                GlassDropdown(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
                     if(editable&&!live&&removeMember!=null)DropdownMenuItem(text={Text("Remove from folder")},leadingIcon={Glyph("minus",scheme.onSurfaceVariant)},
                         onClick={actionsOpen=false;removeMember(k)})
                     if(editable&&!live&&moveMember!=null){
@@ -3772,7 +3780,7 @@ class HomeActivity : ComponentActivity() {
                                     if(editable&&!live)IconButton(onClick=edit,modifier=Modifier.semantics{contentDescription="Edit folder apps"}){Glyph("plus",ink)}
                                     if(visible.isNotEmpty()||editable)Box{
                                         IconButton(onClick={actionsOpen=true},modifier=Modifier.semantics{contentDescription="Folder actions"}){Glyph("more",ink)}
-                                        DropdownMenu(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
+                                        GlassDropdown(expanded=actionsOpen,onDismissRequest={actionsOpen=false}){
                                             if(editable&&!live){
                                                 DropdownMenuItem(text={Text("Edit apps")},onClick={actionsOpen=false;edit()})
                                                 DropdownMenuItem(text={Text("Reorder")},onClick={actionsOpen=false;reorder()})
@@ -3852,7 +3860,7 @@ class HomeActivity : ComponentActivity() {
         var name by remember{mutableStateOf(initial)}
         var members by remember{mutableStateOf(initialMembers)}
         var filter by remember{mutableStateOf("")}
-        AlertDialog(onDismissRequest=close,title={Text(title)},text={Column {
+        GlassDialog(onDismissRequest=close,title={Text(title)},text={Column {
             OutlinedTextField(name,{name=it.take(40)},label={Text("Folder name")},singleLine=true)
             OutlinedTextField(filter,{filter=it},label={Text("Find apps")},singleLine=true)
             LazyColumn(Modifier.heightIn(max=300.dp)){
