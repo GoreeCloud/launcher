@@ -45,4 +45,15 @@ internal object DockLayout {
         next.add(index.coerceIn(0,next.size),key)
         return next
     }
+    /** Pins the catalog cannot resolve keep their membership but never occupy a visible position. */
+    fun shown(items:List<String>,catalogReady:Boolean,available:(String)->Boolean):List<String> =
+        if(catalogReady)items.filter(available) else items
+    /** Save a visible order; unresolved pins follow it so they return if their app does. */
+    fun merge(items:List<String>,shown:List<String>,next:List<String>):List<String> =
+        next+items.filter{it !in shown&&it !in next}
+    /** [index] counts visible icons, which is what the finger was over. */
+    fun placeShown(items:List<String>,shown:List<String>,key:String,index:Int):List<String>? {
+        if(key !in items&&items.size>=MAX_APPS)return null
+        return place(shown,key,index,MAX_APPS)?.let{merge(items,shown,it)}
+    }
 }

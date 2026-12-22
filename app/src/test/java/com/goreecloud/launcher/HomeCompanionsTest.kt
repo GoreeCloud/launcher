@@ -58,6 +58,19 @@ class HomeCompanionsTest {
         assertTrue(LayoutBackup.ownedKey(key))
         for(invalid in listOf(-1,2,8))try{LayoutBackup.encode(base+(key to invalid));fail("Invalid placement")}catch(_:IllegalArgumentException){}
     }
+    @Test fun shortcutInTopRowDoesNotPushTheLastRowOffThePage(){
+        // Reported: one app in the first row left no leading rows to reserve, so the page overflowed.
+        val occupied=listOf(true,false,false,false,true,true)
+        val extra=HomeCompanions.height(true,true,1f)
+        fun plan(folded:Int)=HomeLayout.plan(620,5,(6-folded)*5,48,true,1f,emptyList(),extra)
+        assertTrue(plan(0).scroll)
+        val folded=HomeLayout.foldedRows(occupied,0){plan(it).scroll}
+        assertFalse(plan(folded.size).scroll)
+        assertTrue(folded.isNotEmpty()&&folded.none{occupied[it]})
+        assertEquals(setOf(0,1),HomeLayout.foldedRows(listOf(false,false,false,true),2){false})
+        assertTrue(HomeLayout.foldedRows(List(6){true},0){true}.isEmpty())
+        assertTrue(HomeLayout.foldedRows(occupied,0){false}.isEmpty())
+    }
     @Test fun companionLayoutPreservesOccupiedGeometryWhenSpaceAllows(){
         val base=HomeLayout.plan(700,5,30,48,true,1f,emptyList())
         val extra=HomeCompanions.height(true,true,1f)

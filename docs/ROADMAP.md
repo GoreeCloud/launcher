@@ -1,12 +1,12 @@
 # Roadmap
 
-Reviewed December 21, 2026. Current published stable: v0.20.3 (50). v0.20.19 (66) is the development candidate, not a published release; v0.20.18 (65) is integrated on main and signed for migration qualification only. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 21, 2026. Current published stable: v0.20.3 (50). v0.20.20 (67) is the development candidate, not a published release; v0.20.18 (65) is integrated on main and signed for migration qualification only. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 | Milestone | Status / gate |
 | --- | --- |
 | Stable 0.20.3 | Published; retain compatible update/recovery path |
 | Integrated 0.20.18 (65) | Merged on main; signed for migration qualification only, not published; founder device feedback received |
-| Candidate 0.20.19 (66) | Navigation, menu, settings, layout picker and weather corrections from device feedback; exact-revision hosted checks, signing and physical acceptance required |
+| Candidate 0.20.20 (67) | Dock and Home placement, navigation, menu, settings, layout picker and weather corrections from device feedback; exact-revision hosted checks, signing and physical acceptance required |
 | Documentation | Standard set introduced and verified in preceding documentation revision; default-branch readback pending |
 | Protected source | Review and merge through branch protection; exact final source/build verification |
 | Signing and upgrade | Original identity recovery verified separately; permanent authorized signer enrollment and actual signed artifact validation outstanding |

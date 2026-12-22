@@ -720,7 +720,7 @@ class HomeActivity : ComponentActivity() {
             if(!autoPage(page)&&prefs.contains(WorkspaceSlots.key(page))&&prior.filter{it in tiles}==tiles.filter{it in prior}){
                 val next=pageCells(page).map{it?.takeIf{key->key in tiles}}.toMutableList()
                 for(key in tiles.filter{it !in prior}){
-                    val free=next.indexOf(null)
+                    val free=WorkspaceSlots.open(next,homeColumns())
                     if(free>=0)next[free]=key
                 }
                 if(next.filterNotNull()==tiles)editor.putString(WorkspaceSlots.key(page),WorkspaceSlots.encode(next))
@@ -828,6 +828,8 @@ class HomeActivity : ComponentActivity() {
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
     private fun app(key: String) = appIndex[key]
+    private fun dockShown():List<String> =
+        DockLayout.shown(list("dock"),hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)){app(it)!=null}
     private fun packageOf(key:String)=ComponentName.unflattenFromString(SearchDiscovery.component(key))?.packageName
     private fun profileLabel(launcher:android.content.pm.LauncherApps,user:android.os.UserHandle):String? {
         val current=user==android.os.Process.myUserHandle()
@@ -1207,12 +1209,12 @@ class HomeActivity : ComponentActivity() {
         if(from!=null&&from !in 0 until pages()||to!=null&&to !in 0 until pages())return false
         val editor=prefs.edit()
         if(destination=="dock"){
-            val next=DockLayout.place(list("dock"),key,position,DockLayout.MAX_APPS)?:run{toast("Dock is full");return false}
+            val next=DockLayout.placeShown(list("dock"),dockShown(),key,position)?:run{toast("Dock is full");return false}
             editor.putString("dock",next.joinToString("\n"))
         }else{
             val original=pageCells(to!!)
             val before=if(dissolve&&memberPage==to)WorkspaceSlots.remove(original,memberFolder!!) else original
-            val index=if(position==Int.MAX_VALUE)before.indexOf(key).takeIf{it>=0}?:before.indexOf(null) else position
+            val index=if(position==Int.MAX_VALUE)before.indexOf(key).takeIf{it>=0}?:WorkspaceSlots.open(before,homeColumns()) else position
             val next=WorkspaceSlots.place(before,key,index)?:run{toast("No space on this home page");return false}
             finishManualEdit(editor,to,next.filterNotNull(),next)
         }
@@ -1427,7 +1429,7 @@ class HomeActivity : ComponentActivity() {
                 if(drawer)return null
                 val candidates=dropBounds.entries.filter{entry->
                     entry.value.contains(point)&&
-                        ((prefs.getBoolean("show_dock",true)&&((entry.key.startsWith("slot:dock:$dockPage:")&&(entry.key.substringAfterLast(':').toIntOrNull()?:-1) in dockPage*dockDropCapacity until minOf(list("dock").size,(dockPage+1)*dockDropCapacity))||entry.key=="area:dock"))||
+                        ((prefs.getBoolean("show_dock",true)&&((entry.key.startsWith("slot:dock:$dockPage:")&&(entry.key.substringAfterLast(':').toIntOrNull()?:-1) in dockPage*dockDropCapacity until minOf(dockShown().size,(dockPage+1)*dockDropCapacity))||entry.key=="area:dock"))||
                         ((entry.key.startsWith("slot:page:${logicalPage()}:")&&(entry.key.substringAfterLast(':').toIntOrNull()?:-1) in pageCells(logicalPage()).indices)||entry.key=="area:page:${logicalPage()}"))
                 }
                 return (candidates.firstOrNull{it.key.startsWith("slot:")}?:candidates.firstOrNull{it.key.startsWith("area:")})?.key
@@ -1441,7 +1443,15 @@ class HomeActivity : ComponentActivity() {
                 if(target!=null){
                     val parts=target.split(':')
                     val destination=if(parts[1]=="dock")"dock" else "page:"+parts[2]
-                    val index=if(parts[0]=="slot")parts.last().toIntOrNull()?:Int.MAX_VALUE else if(destination=="dock")minOf(list("dock").size,(dockPage+1)*dockDropCapacity) else Int.MAX_VALUE
+                    // Blank space above the shortcuts means the closest open position on screen.
+                    fun nearestOpen():Int {
+                        val home=logicalPage()
+                        return pageCells(home).withIndex().filter{it.value==null}.mapNotNull{cell->
+                            dropBounds["slot:page:$home:${cell.index}"]?.let{cell.index to (it.center-dragPoint).getDistanceSquared()}
+                        }.minByOrNull{it.second}?.first?:Int.MAX_VALUE
+                    }
+                    val index=if(parts[0]=="slot")parts.last().toIntOrNull()?:Int.MAX_VALUE
+                        else if(destination=="dock")minOf(dockShown().size,(dockPage+1)*dockDropCapacity) else nearestOpen()
                     val folderCell=source.startsWith("member:")&&destination.startsWith("page:")&&index!=Int.MAX_VALUE&&
                         pageCells(logicalPage()).getOrNull(index)?.startsWith("folder:")==true
                     if(folderCell||!placeShortcut(dragKey,source,destination,index))toast("Could not place item here")
@@ -1599,7 +1609,10 @@ class HomeActivity : ComponentActivity() {
             }
             val rootWidth=with(LocalDensity.current){androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()}
             val edgeMargin=with(LocalDensity.current){30.dp.toPx()}
-            val dragEdge=if(dragSource!=null&&!drawer&&rootWidth>edgeMargin*2)
+            // The dock turns its own pages; holding an icon there must not turn Home behind it.
+            val overDock=dragSource!=null&&!drawer&&prefs.getBoolean("show_dock",true)&&
+                dropBounds["surface:dock"]?.let{dragPoint.y>=it.top&&dragPoint.y<=it.bottom}==true
+            val dragEdge=if(dragSource!=null&&!drawer&&!overDock&&rootWidth>edgeMargin*2)
                 Workspace.edgePage(logicalPage(),count,if(rtl)rootWidth-dragPoint.x else dragPoint.x,rootWidth,edgeMargin) else null
             LaunchedEffect(dragSource,dragEdge){
                 if(dragSource!=null&&dragEdge!=null){
@@ -1625,10 +1638,11 @@ class HomeActivity : ComponentActivity() {
                 }
                 if(!layoutLocked){
                 options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")) to {togglePage(p,k);dialog=""}
-                val dockItems=list("dock");val di=dockItems.indexOf(k)
+                val dockItems=dockShown();val di=dockItems.indexOf(k)
+                fun saveDock(next:List<String>){put("dock",DockLayout.merge(list("dock"),dockItems,next))}
                 options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
-                if(di>0)options+="Move dock icon left" to {put("dock",Workspace.move(dockItems,di,di-1));dialog=""}
-                if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {put("dock",Workspace.move(dockItems,di,di+1));dialog=""}
+                if(di>0)options+="Move dock icon left" to {saveDock(Workspace.move(dockItems,di,di-1));dialog=""}
+                if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {saveDock(Workspace.move(dockItems,di,di+1));dialog=""}
                 if(i>0)options+="Move earlier" to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
                 if(i>=0&&i<tiles.lastIndex)options+="Move later" to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
                 if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
@@ -1848,7 +1862,7 @@ class HomeActivity : ComponentActivity() {
                                         if(showDock){
                                             Spacer(Modifier.height(6.dp))
                                             Row(Modifier.fillMaxWidth().dockSurface(16.dp,dockStyle).height(LauncherPresentation.PREVIEW_DOCK_DP.dp).padding(horizontal=6.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
-                                                repeat(dockSlots){slot->val a=list("dock").getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
+                                                repeat(dockSlots){slot->val a=dockShown().getOrNull(slot)?.let(::app);val bitmap=remember(a?.icon){runCatching{a?.icon?.toBitmap(48,48)?.asImageBitmap()}.getOrNull()}
                                                     Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){if(bitmap!=null)Image(bitmap,null,Modifier.size(23.dp))}
                                                 }
                                             }
@@ -2122,10 +2136,12 @@ class HomeActivity : ComponentActivity() {
                                 val leading=allRows.indexOfFirst{line->line.any{it!=null}}.let{if(it<0)allRows.size else it}
                                 val baseline=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size,iconSize,labels,fontScale,widgetHeights)
                                 val reservedRows=HomeLayout.companionRows(leading,extra,baseline.rowHeight,editing)
-                                val plan=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size-reservedRows*columns,iconSize,labels,fontScale,widgetHeights,extra)
+                                fun planFor(folded:Int)=HomeLayout.plan(availableHeight.value.toInt(),columns,cells.size-folded*columns,iconSize,labels,fontScale,widgetHeights,extra)
+                                val foldedRows=HomeLayout.foldedRows(allRows.map{line->line.any{it!=null}},reservedRows){extra>0&&!editing&&planFor(it).scroll}
+                                val plan=planFor(foldedRows.size)
                                 val tileHeight=plan.rowHeight.dp
                                 SideEffect{
-                                    if(virtualIndex==pager.currentPage)for(slot in 0 until reservedRows*columns)dropBounds.remove("slot:page:$index:$slot")
+                                    if(virtualIndex==pager.currentPage)for(row in foldedRows)for(col in 0 until columns)dropBounds.remove("slot:page:$index:${row*columns+col}")
                                 }
                                 val workspaceScroll=rememberScrollState()
                                 Column(Modifier.fillMaxSize().then(if(plan.scroll)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
@@ -2169,7 +2185,7 @@ class HomeActivity : ComponentActivity() {
                                             CustomAccessibilityAction(if(layoutMode==LauncherLayoutMode.STANDARD)"Open app drawer" else "Exit Standard editing"){finishEditing();drawer=layoutMode==LauncherLayoutMode.STANDARD;true},
                                             CustomAccessibilityAction("Edit home screen"){openEditor();true})}){
                                         Spacer(Modifier.fillMaxWidth().height(plan.blankHeight.dp).onGloballyPositioned{if(virtualIndex==pager.currentPage)dropBounds["area:page:$index"]=it.boundsInWindow()}.pointerInput(editing,double){detectTapGestures(onLongPress={openEditor()},onDoubleTap={if(!editing)gesture(double)})})
-                                        for(row in reservedRows until leading)drawRow(row,allRows[row])
+                                        for(row in 0 until leading)if(row !in foldedRows)drawRow(row,allRows[row])
                                     }
                                     if(companions.isNotEmpty())Row(Modifier.fillMaxWidth().height(companionHeight.dp),horizontalArrangement=Arrangement.Start){
                                         companions.forEach{folder->
@@ -2182,7 +2198,7 @@ class HomeActivity : ComponentActivity() {
                                         }
                                         repeat((columns-companions.size).coerceAtLeast(0)){Spacer(Modifier.weight(1f))}
                                     }
-                                    for(row in leading until allRows.size)drawRow(row,allRows[row])
+                                    for(row in leading until allRows.size)if(row !in foldedRows)drawRow(row,allRows[row])
                                     if(widgetId(index,bottomSlot)>=0)WidgetArea(index,bottomSlot,rev,virtualIndex==pager.currentPage){id->widgetOptions(index,bottomSlot,id)}
                                 }
                             }
@@ -2193,8 +2209,8 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
-                                val dockItems=list("dock")
+                            BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned{dropBounds["surface:dock"]=it.boundsInWindow()}.then(swipeModifier).dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)){
+                                val dockItems=dockShown()
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
                                 SideEffect{dockDropCapacity=capacity}
@@ -2203,6 +2219,16 @@ class HomeActivity : ComponentActivity() {
                                 val dockPager=rememberPagerState(initialPage=dockPage.coerceIn(0,dockCount-1)){dockCount}
                                 LaunchedEffect(dockCount){if(dockPager.currentPage>=dockCount)dockPager.scrollToPage(dockCount-1)}
                                 LaunchedEffect(dockPager.currentPage){dockPage=dockPager.currentPage.coerceIn(0,dockCount-1)}
+                                val dockEdge=dropBounds["surface:dock"]?.takeIf{overDock}?.let{surface->
+                                    val x=(dragPoint.x-surface.left).coerceIn(0f,surface.width)
+                                    Workspace.edgePage(dockPager.currentPage,dockCount,if(rtl)surface.width-x else x,surface.width,edgeMargin)
+                                }
+                                LaunchedEffect(dragSource,dockEdge){
+                                    if(dragSource!=null&&dockEdge!=null){
+                                        delay(650)
+                                        if(dragSource!=null)dockPager.scrollToPage(dockEdge)
+                                    }
+                                }
                                 Column(Modifier.fillMaxWidth()){
                                     HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(dockTileHeight),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity

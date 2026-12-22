@@ -58,6 +58,21 @@ class DockLayoutTest{
         for(style in DockLayout.styles.keys)assertEquals(style,LayoutBackup.decode(LayoutBackup.encode(mapOf("dock_style" to style)))["dock_style"])
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(mapOf("dock_style" to "unknown"))}
     }
+    @Test fun unresolvedPinNeverTakesAVisiblePosition(){
+        // Reported: five saved pins, one app gone, so the dock showed four icons and a gap.
+        val saved=listOf("phone","chat","mail","gone","camera")
+        val shown=DockLayout.shown(saved,true){it!="gone"}
+        assertEquals(listOf("phone","chat","mail","camera"),shown)
+        assertEquals(saved,DockLayout.shown(saved,false){it!="gone"})
+        val next=DockLayout.placeShown(saved,shown,"browser",4)!!
+        assertEquals(listOf("phone","chat","mail","camera","browser","gone"),next)
+        assertEquals(1,DockLayout.pageCount(DockLayout.shown(next,true){it!="gone"}.size,5,1))
+        assertEquals(listOf("browser","phone","chat","mail","camera","gone"),DockLayout.placeShown(next,next-"gone","browser",0))
+        assertEquals(listOf("chat","phone","gone"),DockLayout.merge(listOf("phone","gone","chat"),listOf("phone","chat"),listOf("chat","phone")))
+        val full=(1..DockLayout.MAX_APPS).map{it.toString()}
+        assertNull(DockLayout.placeShown(full,full.drop(1),"new",0))
+        assertEquals(full.toSet(),DockLayout.placeShown(full,full.drop(1),"9",0)!!.toSet())
+    }
     @Test fun pinFormat(){
         for(s in listOf("0123","12345","123456"))assertTrue(AppPinStore.validPin(s))
         for(s in listOf("123","1234567","1a23","１２３４"," 1234"))assertFalse(AppPinStore.validPin(s))
