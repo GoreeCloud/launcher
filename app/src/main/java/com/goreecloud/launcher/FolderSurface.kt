@@ -68,7 +68,7 @@ internal fun FolderSurfacePicker(initial:FolderPreferences,close:()->Unit,save:(
     var opacity by remember(initial){mutableIntStateOf(initial.opacity)}
     val scheme=MaterialTheme.colorScheme
     val material=folderMaterial(initial.copy(tone=tone,opacity=opacity),scheme)
-    AlertDialog(onDismissRequest=close,title={Text("Folder surface")},text={
+    GlassDialog(onDismissRequest=close,title={Text("Folder surface")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(16.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF527987),Color(0xFF29354B))))
@@ -103,7 +103,7 @@ internal fun FolderSurfacePicker(initial:FolderPreferences,close:()->Unit,save:(
                     }
                 }
             }
-            Text("Frosted and Soft glass are translucent. Android 12 and later also softens what is behind an open folder.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            Text("Frosted and Soft glass are translucent. Android 12 and later also softens what is behind an open folder.",style=MaterialTheme.typography.bodySmall,color=glassScheme().onSurfaceVariant)
         }
     },confirmButton={TextButton(onClick={save(tone,opacity)}){Text("Apply")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}})

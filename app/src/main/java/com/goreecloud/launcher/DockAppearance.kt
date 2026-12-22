@@ -44,7 +44,7 @@ internal fun Modifier.dockMaterial(radius:Dp,style:String,darkSurface:Color):Mod
 
 @Composable
 internal fun DockAppearancePicker(selected:String,darkSurface:Color,close:()->Unit,select:(String)->Unit){
-    AlertDialog(onDismissRequest=close,title={Text("Dock appearance")},text={
+    GlassDialog(onDismissRequest=close,title={Text("Dock appearance")},text={
         LazyColumn(Modifier.heightIn(max=420.dp).selectableGroup().semantics{contentDescription="Dock style choices"},verticalArrangement=Arrangement.spacedBy(4.dp)){
             items(DockLayout.styles.size,key={DockLayout.styles.keys.elementAt(it)}){i->
                 val (id,label)=DockLayout.styles.entries.elementAt(i)

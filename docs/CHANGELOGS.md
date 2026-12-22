@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.22 (69) — frosted glass menus and search
+
+- App, folder, widget and default Home item menus, choice lists, confirmations and other launcher pop-ups share one frosted glass surface in the light and dark themes, instead of an opaque sheet.
+- Universal Search uses the same glass in all three presentations. Immersive search also reaches under the system bars. A full-page AI answer stays opaque for long reading.
+- Home, the app drawer and Launcher Settings are softened behind an open menu, pop-up or search on Android 12 and later. Android can turn off window blur, for example in Battery Saver; launcher content is then still softened, the wallpaper is not, and the translucent surface keeps text readable. Earlier Android versions show the translucent surface without softening.
+- Text, icon and warning colors on glass keep at least 4.5:1 contrast over any wallpaper color, checked by a unit test.
+- Lists of choices mark the current one with a check only, instead of showing an icon beside some options.
+
 ## Unreleased — 0.20.21 (68) — free Home placement
 
 - Home pages are one fixed grid shared by shortcuts, folders, At a glance, default folders and widgets. Any item can be dragged up, down, sideways and to another page. While dragging, open positions are outlined and the exact landing position is highlighted.

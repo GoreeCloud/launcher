@@ -20,7 +20,7 @@ internal fun GlanceWeatherSettings(prefs:Map<String,*>,granted:Boolean,close:()-
     var enabled by remember{mutableStateOf(GlanceWeather.enabled(prefs))}
     var fahrenheit by remember{mutableStateOf(GlanceWeather.fahrenheit(prefs))}
     val context=LocalContext.current
-    AlertDialog(onDismissRequest=close,title={Text("Glance weather")},text={
+    GlassDialog(onDismissRequest=close,title={Text("Glance weather")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Show weather",Modifier.weight(1f));Switch(checked=enabled,onCheckedChange={enabled=it},modifier=Modifier.semantics{contentDescription=if(enabled)"Show weather: On" else "Show weather: Off"})

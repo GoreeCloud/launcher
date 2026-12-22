@@ -190,7 +190,7 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             }
         }
     }
-    if(confirmSkip)AlertDialog(onDismissRequest={confirmSkip=false},title={Text("Skip setup?")},text={Text("Unfinished preferences stay unchanged. Any wallpaper you already applied is kept. On a new installation the recommended defaults are used. You can reopen Setup Wizard in Launcher Settings.")},confirmButton={TextButton(onClick=onSkip){Text("Skip")}},dismissButton={TextButton(onClick={confirmSkip=false}){Text("Keep setting up")}})
+    if(confirmSkip)GlassDialog(onDismissRequest={confirmSkip=false},title={Text("Skip setup?")},text={Text("Unfinished preferences stay unchanged. Any wallpaper you already applied is kept. On a new installation the recommended defaults are used. You can reopen Setup Wizard in Launcher Settings.")},confirmButton={TextButton(onClick=onSkip){Text("Skip")}},dismissButton={TextButton(onClick={confirmSkip=false}){Text("Keep setting up")}})
 }
 @Composable private fun StepTitle(title:String,detail:String){
     Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
