@@ -214,14 +214,19 @@ class ManifestTests(unittest.TestCase):
         widgets=(base/"WidgetPicker.kt").read_text()
         scrims=(base/"SystemBarContrast.kt").read_text()
         self.assertIn("navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)",activity)
-        self.assertIn("isAppearanceLightNavigationBars = false",activity)
-        self.assertIn("SystemBarContrastScrims(systemBarSurface,status=false,wallpaperStatus=false)",activity)
+        self.assertIn("isAppearanceLightNavigationBars = darkStatusIcons",activity)
+        self.assertIn("window.isNavigationBarContrastEnforced=false",activity)
+        # Founder feedback: wallpaper must continue behind gesture navigation, with no painted strip.
+        self.assertIn("if(!opaqueOverlay&&!overview&&backdrop<.72f)WallpaperNavigationFade()",activity)
+        self.assertNotIn("SystemBarContrastScrims",activity)
+        self.assertIn("if(buttons.getBottom(density)>0)Spacer",scrims)
+        self.assertNotIn("darkSurface",scrims)
         self.assertIn("LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay)",activity)
         self.assertIn("DialogWindowProvider",widgets)
-        self.assertIn("isAppearanceLightNavigationBars=false",widgets)
-        self.assertIn("isAppearanceLightStatusBars=false",widgets)
-        self.assertIn("SystemBarContrastScrims(barSurface,status=true)",widgets)
-        for inset in ("windowInsetsTopHeight(WindowInsets.statusBars)","windowInsetsBottomHeight(WindowInsets.navigationBars)",
+        self.assertIn("isAppearanceLightNavigationBars=lightBars",widgets)
+        self.assertIn("isAppearanceLightStatusBars=lightBars",widgets)
+        self.assertIn("val lightBars=scheme.background.luminance()>.5f",widgets)
+        for inset in ("windowInsetsBottomHeight(WindowInsets.navigationBars)",
                       "windowInsetsStartWidth(WindowInsets.navigationBars)","windowInsetsEndWidth(WindowInsets.navigationBars)"):
             self.assertIn(inset,scrims)
         self.assertNotIn("clickable",scrims)
@@ -229,7 +234,6 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val image = preview?.bitmap",widgets)
         self.assertIn("null->scheme.surfaceContainerHigh",widgets)
         self.assertNotIn("context.getColor(",widgets)
-        self.assertIn("colorResource(R.color.gc_dark_surface)",widgets)
         self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
     def test_physical_feedback_search_home_and_folder_controls(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
@@ -282,6 +286,9 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("ACCESS_FINE_LOCATION",location)
         self.assertIn("continuation.invokeOnCancellation{signal.cancel()}",location)
         self.assertIn("WeatherLocation.resolve",activity)
+        # Pausing requests for a menu must not blank an authorized reading.
+        self.assertNotIn("}finally{value=WeatherDisplay()",activity)
+        self.assertIn("LocationManagerCompat.isLocationEnabled(manager)",location)
         self.assertIn("instanceFollowRedirects=false",weather)
         self.assertIn("output.size()+n>MAX_BYTES",weather)
         self.assertIn("Lifecycle.State.RESUMED",activity)
@@ -496,9 +503,14 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("SettingsHeader(title,back=",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        self.assertIn("clip(shape).background(scheme.surfaceContainerHigh)",settings)
+        # Flat, color-coded list: no per-row card fill, and direct preferences announce a switch.
+        row=settings[settings.index("private fun SettingRow"):settings.index("private fun SettingsRail")]
+        self.assertNotIn("surfaceContainer",row)
+        self.assertIn("toggleable(value=entry.checked,role=Role.Switch",row)
+        self.assertIn("Switch(checked=entry.checked,onCheckedChange=null)",row)
+        self.assertIn("selectable(selected=selected,role=Role.Tab",settings)
         self.assertIn("items(group.entries.size,key=",settings)
-        self.assertIn("SettingsSectionHeading(group.title,leading=",settings)
+        self.assertIn("SettingsSectionHeading(group.title,CategoryTones.of(group.title,scheme).ink)",settings)
         self.assertIn("SettingsCatalog.ordered(groups).map",settings)
         self.assertIn("BackHandler(enabled=query.isNotBlank())",settings)
         self.assertNotIn('Text("All settings")',settings)
@@ -556,14 +568,14 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("PopupPositionProvider",activity)
         self.assertIn('BackHandler(enabled=!holding,onBack=close)',activity)
         self.assertIn('contentDescription="App shortcut actions"',activity)
-        self.assertIn('val menuHeight=LauncherPresentation.menuViewportDp(maxHeight.value,options.size,groups.size,allowed.isNotEmpty(),LocalDensity.current.fontScale).dp',activity)
-        self.assertIn('.width(304.dp).height(menuHeight)',activity)
-        self.assertIn('LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}',activity)
+        self.assertIn('val menuHeight=LauncherPresentation.menuMaxHeightDp(maxHeight.value).dp',activity)
+        self.assertIn('.width(300.dp).heightIn(max=menuHeight)',activity)
+        self.assertIn('Column(Modifier.weight(1f,fill=false).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}.verticalScroll(rememberScrollState()))',activity)
+        # Open only at the final size, so late shortcuts cannot move an anchored panel.
+        self.assertIn('if(offset!=null&&nativeActions!=null)child.place(x,y)',activity)
         menu=activity[activity.index("private fun AppContextMenu"):activity.index("private fun PinDialog")]
         self.assertIn('IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"})',menu)
-        self.assertIn('Spacer(Modifier.height(8.dp))',menu)
-        self.assertLess(menu.index('contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"'),menu.index('Spacer(Modifier.height(8.dp))'))
-        self.assertLess(menu.index('Spacer(Modifier.height(8.dp))'),menu.index('LazyColumn('))
+        self.assertLess(menu.index('contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"'),menu.index('contentDescription="App shortcut actions"'))
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
         member=hold[hold.index("if(deferMenu)"):hold.index("iconHoldActive=touchTarget!=null")]
         ordinary=hold[hold.index("iconHoldActive=touchTarget!=null"):]

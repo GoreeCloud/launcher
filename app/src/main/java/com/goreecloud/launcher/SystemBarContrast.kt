@@ -7,21 +7,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 
-/** Draw only in system-owned inset space, outside the interactive workspace. */
+/** Wallpaper continues behind navigation. Gesture navigation needs no protection; three-button
+ * navigation reports tappable insets and receives only a soft fade behind its white glyphs. */
 @Composable
-internal fun BoxScope.SystemBarContrastScrims(darkSurface:Color, status:Boolean, wallpaperStatus:Boolean=false) {
-    if(status) Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth()
-        .windowInsetsTopHeight(WindowInsets.statusBars).background(darkSurface))
-    // Never paint an opaque status strip over Home wallpaper. Fade only the inset,
-    // retaining enough protection for white system glyphs over pale images.
-    if(wallpaperStatus) Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth()
-        .windowInsetsTopHeight(WindowInsets.statusBars)
-        .background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.54f),.72f to Color.Black.copy(alpha=.54f),1f to Color.Transparent)))
-    Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-        .windowInsetsBottomHeight(WindowInsets.navigationBars).background(darkSurface))
-    Spacer(Modifier.align(Alignment.CenterStart).fillMaxHeight()
-        .windowInsetsStartWidth(WindowInsets.navigationBars).background(darkSurface))
-    Spacer(Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-        .windowInsetsEndWidth(WindowInsets.navigationBars).background(darkSurface))
+internal fun BoxScope.WallpaperNavigationFade() {
+    val density=LocalDensity.current
+    val direction=LocalLayoutDirection.current
+    val buttons=WindowInsets.tappableElement
+    if(buttons.getBottom(density)>0)Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        .windowInsetsBottomHeight(WindowInsets.navigationBars)
+        .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=.42f)))))
+    if(buttons.getLeft(density,direction)>0||buttons.getRight(density,direction)>0){
+        Spacer(Modifier.align(Alignment.CenterStart).fillMaxHeight().windowInsetsStartWidth(WindowInsets.navigationBars).background(Color.Black.copy(alpha=.28f)))
+        Spacer(Modifier.align(Alignment.CenterEnd).fillMaxHeight().windowInsetsEndWidth(WindowInsets.navigationBars).background(Color.Black.copy(alpha=.28f)))
+    }
 }

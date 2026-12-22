@@ -91,6 +91,12 @@ class GlanceWeatherTest {
         session.clear()
         assertNull(session.recent(false,100L))
     }
+    @Test fun approximateLocationAgeIsBounded(){
+        val hour=3_600_000_000_000L
+        assertTrue(WeatherLocation.usable(0,WeatherLocation.RECENT_NANOS));assertFalse(WeatherLocation.usable(hour,WeatherLocation.RECENT_NANOS))
+        assertTrue(WeatherLocation.usable(11*hour,WeatherLocation.FALLBACK_NANOS));assertFalse(WeatherLocation.usable(13*hour,WeatherLocation.FALLBACK_NANOS))
+        assertFalse(WeatherLocation.usable(-1,WeatherLocation.FALLBACK_NANOS))
+    }
     @Test fun validAndInvalidProviderData(){
         val fixture="""{"current_units":{"temperature_2m":"°C"},"current":{"temperature_2m":20.5,"weather_code":2,"is_day":1,"time":100000}}"""
         val reading=GlanceWeather.parse(fixture,100100)!!

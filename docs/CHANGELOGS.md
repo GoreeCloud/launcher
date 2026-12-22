@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.19 (66) — founder device feedback
+
+- Home wallpaper continues behind gesture navigation. Remove the opaque strip under the dock; three-button navigation keeps a soft fade for readable buttons. Navigation icons now follow the surface behind them, including the widget picker.
+- Redesign app, folder and default-item menus: frequent actions in an icon row, app shortcuts with their own icons, a dimmed background, and ordering alternatives under More move options. All previous actions remain available.
+- Redesign Launcher Settings as one flat, color-coded list with purpose icons, real switches for direct preferences and category navigation. Search, setting names and actions are unchanged.
+- Replace the layout mode radio list with schematic previews in settings, Home Editor and setup.
+- Weather keeps its reading while a menu is open instead of showing Unavailable. Reuse a recent approximate location, fall back to one up to 12 hours old, allow more time for a new one, and explain whether location is off, being found, or the service cannot be reached. No new permission, provider or stored location.
+
 ## Unreleased — 0.20.18 (65) — integrated workspace and settings candidate
 
 - Allocate a new monotonically increasing version code rather than reuse the earlier signed Build 64 identity. This is a development candidate; exact-build qualification and compatible signing are required.

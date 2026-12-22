@@ -1,6 +1,6 @@
 # Implemented features
 
-Reviewed December 21, 2026. Current published stable: v0.20.3 (50). v0.20.18 (65) is the development candidate, not a published release; v0.20.17 (64) is integrated on main. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 21, 2026. Current published stable: v0.20.3 (50). v0.20.19 (66) is the development candidate, not a published release; v0.20.18 (65) is integrated on main and signed for migration qualification only. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 Android 8/API 26 minimum; Kotlin and Jetpack Compose. Target SDK 35; native Home role. The candidate's automated profile matrix covers API 34, 35 and 36, not every supported device.
 

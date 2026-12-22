@@ -7,9 +7,10 @@ internal object LauncherLayoutMode {
     const val SEARCH="search_only"
     const val APPS="apps_only"
     val labels=linkedMapOf(STANDARD to "Standard Mode",SEARCH to "Search Only Mode",APPS to "Apps Only Mode")
+    val short=mapOf(STANDARD to "Standard",SEARCH to "Search only",APPS to "Apps only")
     val descriptions=mapOf(
         STANDARD to "Home pages, shortcuts, widgets, folders, dock and app drawer.",
-        SEARCH to "Wallpaper and bottom search only. Swipe down to search; hold the wallpaper to edit.",
+        SEARCH to "Wallpaper and a search bar. Hold the wallpaper to edit.",
         APPS to "All visible apps on swipeable Home pages, without an app drawer."
     )
     fun sanitize(value:String?)=value?.takeIf{it in labels}?:STANDARD
