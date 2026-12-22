@@ -13,7 +13,7 @@ import kotlin.coroutines.coroutineContext
 /** On-device results only. No persistent contact index, network, or background permission requests. */
 internal object NativeSearchSources {
     data class Contact(val name:String,val uri:Uri)
-    data class Shortcut(val pkg:String,val id:String,val label:String)
+    data class Shortcut(val pkg:String,val id:String,val label:String,val icon:android.graphics.drawable.Drawable?=null)
     fun contactsGranted(context:Context)=context.checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED
     fun shortcutsGranted(context:Context)=runCatching{context.getSystemService(LauncherApps::class.java).hasShortcutHostPermission()}.getOrDefault(false)
     suspend fun contacts(context:Context,query:String):List<Contact>{
@@ -36,7 +36,7 @@ internal object NativeSearchSources {
             result
         }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){emptyList()}
     }
-    suspend fun shortcuts(context:Context,query:String,allowed:Set<String>,allowEmpty:Boolean=false,appLabels:Map<String,String> = emptyMap()):List<Shortcut>{
+    suspend fun shortcuts(context:Context,query:String,allowed:Set<String>,allowEmpty:Boolean=false,appLabels:Map<String,String> = emptyMap(),icons:Boolean=false):List<Shortcut>{
         val q=UniversalSearch.normalize(query)
         if((q.length<2&&!(allowEmpty&&q.isEmpty()))||allowed.isEmpty()||!shortcutsGranted(context))return emptyList()
         return try{
@@ -47,7 +47,8 @@ internal object NativeSearchSources {
                 coroutineContext.ensureActive()
                 if(s.isEnabled&&s.`package` in allowed){
                     val label=s.shortLabel?.toString()?.take(160).orEmpty()
-                    if(label.isNotBlank()&&(q.isEmpty()||listOf(label,s.longLabel?.toString().orEmpty(),appLabels[s.`package`].orEmpty()).any{UniversalSearch.normalize(it).contains(q)}))result+=Shortcut(s.`package`,s.id,label)
+                    if(label.isNotBlank()&&(q.isEmpty()||listOf(label,s.longLabel?.toString().orEmpty(),appLabels[s.`package`].orEmpty()).any{UniversalSearch.normalize(it).contains(q)}))result+=Shortcut(s.`package`,s.id,label,
+                        if(icons)runCatching{launcher.getShortcutIconDrawable(s,context.resources.displayMetrics.densityDpi)}.getOrNull() else null)
                 }
                 if(result.size>=20)break
             }

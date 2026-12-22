@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.window.DialogWindowProvider
@@ -110,15 +111,15 @@ internal fun WidgetPickerDialog(
     val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val dialogWindow=(LocalView.current.parent as? DialogWindowProvider)?.window
+        val lightBars=scheme.background.luminance()>.5f
         SideEffect {
             dialogWindow?.let { w ->
                 WindowInsetsControllerCompat(w,w.decorView).apply {
-                    isAppearanceLightStatusBars=false
-                    isAppearanceLightNavigationBars=false
+                    isAppearanceLightStatusBars=lightBars
+                    isAppearanceLightNavigationBars=lightBars
                 }
             }
         }
-        val barSurface=colorResource(R.color.gc_dark_surface)
         Box(Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier.fillMaxSize(), color = scheme.background
@@ -185,7 +186,6 @@ internal fun WidgetPickerDialog(
                 }
             }
         }
-        SystemBarContrastScrims(barSurface,status=true)
         }
     }
 }

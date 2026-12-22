@@ -11,13 +11,11 @@ class MotionStabilityTest{
         assertTrue(1.05/(luminance+.05)>=4.5)
     }
     @Test fun reducedMotionAndContrast(){assertEquals(0,LauncherPresentation.drawerDuration(true,true));assertEquals(280,LauncherPresentation.drawerDuration(true,false));assertFalse(LauncherPresentation.darkStatusIcons(true,false,0f));assertTrue(LauncherPresentation.darkStatusIcons(true,false,1f));assertFalse(LauncherPresentation.darkStatusIcons(false,true,1f))}
-    @Test fun menuViewportAdaptsWithoutAsyncOrScrollInputs(){
-        assertEquals(148f,LauncherPresentation.menuViewportDp(700f,1,1,false,1f),0f)
-        assertEquals(440f,LauncherPresentation.menuViewportDp(700f,10,4,true,1f),0f)
-        assertEquals(204f,LauncherPresentation.menuViewportDp(220f,10,4,true,2f),0f)
-        assertEquals(0f,LauncherPresentation.menuViewportDp(8f,1,1,false,1f),0f)
-        assertTrue(LauncherPresentation.menuViewportDp(700f,1,1,false,2f)>148f)
-        assertEquals(0f,LauncherPresentation.menuViewportDp(Float.NaN,1,1,false,1f),0f)
+    @Test fun menuHeightIsBoundedByAvailableSpace(){
+        assertEquals(560f,LauncherPresentation.menuMaxHeightDp(900f),0f)
+        assertEquals(204f,LauncherPresentation.menuMaxHeightDp(220f),0f)
+        assertEquals(0f,LauncherPresentation.menuMaxHeightDp(8f),0f)
+        assertEquals(0f,LauncherPresentation.menuMaxHeightDp(Float.NaN),0f)
     }
     @Test fun editorPreviewAndActionsAdaptToWindowAndType(){
         assertEquals(201.6f,LauncherPresentation.editorPreviewWidth(360f),.01f)

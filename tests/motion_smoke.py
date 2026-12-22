@@ -70,7 +70,7 @@ def shortcut_evidence(stage):
         nodes=list(ET.fromstring(data).iter("node"))
         fields={label:[n.get("bounds") for n in nodes if n.get("package")==PKG and n.get(key)==label]
                 for key,label in (("content-desc","Close app shortcuts"),("content-desc","App shortcut actions"),
-                                  ("text","App shortcuts"),("text","App info"),("text","Remove from page"))}
+                                  ("text","App info"),("text","Remove from page"))}
         (args.shortcut_evidence/(stage+".json")).write_text(json.dumps(fields,indent=2)+"\n",encoding="utf-8")
         (args.shortcut_evidence/(stage+".xml")).write_text(data,encoding="utf-8")
     except (OSError,subprocess.SubprocessError,ET.ParseError) as exc:
@@ -881,8 +881,8 @@ def exercise_interactions():
     try:
         deadline=time.monotonic()+8
         while time.monotonic()<deadline:
-            labels={n.get("text") for n in tree()}
-            if {"App shortcuts","Drag-and-Drop Mode · move to place"}<=labels:
+            nodes=tree();labels={n.get("text") for n in nodes}|{n.get("content-desc") for n in nodes}
+            if {"Close app shortcuts","Drag-and-Drop Mode · move to place"}<=labels:
                 assert hold.poll() is None,"Context menu did not appear until release"
                 break
             time.sleep(.25)
@@ -896,7 +896,7 @@ def exercise_interactions():
     wait_for("Dock workspace","content-desc")
     after=dock_keys()
     assert len(after)==len(before)+1 and set(before)<=set(after),"Dock drag lost or duplicated pins"
-    assert not any(n.get("text") in ("App shortcuts","Drag-and-Drop Mode","Drag-and-Drop Mode · move to place") for n in tree()),"Drag UI remained after drop"
+    assert not any(n.get("content-desc")=="Close app shortcuts" or n.get("text") in ("Drag-and-Drop Mode","Drag-and-Drop Mode · move to place") for n in tree()),"Drag UI remained after drop"
     # Test actual occupied tile geometry, not a model of the layout.
     dock=wait_for("Dock workspace","content-desc");x1,y1,x2,y2=bounds(dock)
     nodes=[bounds(n) for n in tree() if n.get("content-desc") and n.get("content-desc")!="Dock workspace" and n.get("long-clickable")=="true"]
@@ -1567,7 +1567,7 @@ while time.monotonic()<deadline and fixture is None:
 assert fixture is not None,"Installed QA app not visible in drawer"
 x,y=center(fixture)
 touch("swipe",x,y,x,y,800)
-wait_for("App shortcuts")
+wait_for("Close app shortcuts","content-desc")
 tap("Close app shortcuts","content-desc")
 wait_for("All profiles")
 print("PASS drawer app context menu",flush=True)
@@ -1801,7 +1801,7 @@ def fixture_menu():
     n=wait_for("AAA Launcher QA",fixture_key)
     x,y=center(n)
     touch("swipe",x,y,x,y,800)
-    wait_for("App shortcuts")
+    wait_for("Close app shortcuts","content-desc")
 
 swipe_workspace("up")
 wait_for("All profiles")
@@ -2183,7 +2183,7 @@ def place_fixture_on_page2(label):
     n=wait_for(label,"content-desc")
     x,y=center(n)
     touch("swipe",x,y,x,y,800)
-    wait_for("App shortcuts")
+    wait_for("Close app shortcuts","content-desc")
     tap("Move app")
     tap("Home page 2")
     wait_for("Page 2 of 2","content-desc")
@@ -2222,7 +2222,7 @@ assert set(layout_state().get("members_"+folder,"").splitlines())==set(members+[
 # A stationary long hold must expose an anchored folder menu, not open the folder.
 x,y=center(wait_for("Folder Folder","content-desc"))
 touch("swipe",x,y,x,y,850)
-wait_for("Folder shortcuts")
+wait_for("Close folder shortcuts","content-desc")
 tap("Close folder shortcuts","content-desc")
 # Drag the folder to a distinct cell, retaining its identity and members.
 x,y=center(wait_for("Folder Folder","content-desc"))

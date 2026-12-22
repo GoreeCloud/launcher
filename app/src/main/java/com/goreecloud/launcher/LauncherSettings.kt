@@ -3,6 +3,12 @@ package com.goreecloud.launcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,12 +21,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
-internal data class SettingEntry(val title:String,val detail:String,val action:()->Unit)
+/** checked is non-null only for a direct on/off preference; such rows render and announce a switch. */
+internal data class SettingEntry(val title:String,val detail:String,val checked:Boolean?=null,val action:()->Unit)
 internal data class SettingGroup(val title:String,val entries:List<SettingEntry>)
 
 /** Stable category metadata; actions are still supplied by the owning settings controller. */
@@ -28,16 +39,25 @@ internal object SettingsCatalog {
     data class Category(val title:String,val section:String,val detail:String,val glyph:String,val tone:Int)
     val categories=listOf(
         Category("Home screen","Screens","Layout, pages, dock and recommendations","home",0),
-        Category("Dock","Screens","Pinned apps, icon size and appearance","pin",0),
+        Category("Dock","Screens","Pinned apps, icon size and appearance","dock",0),
         Category("App drawer","Screens","Grid, sorting, hidden apps and favorites","category",1),
         Category("Folders","Screens","Previews, appearance and folder windows","folder",2),
         Category("Universal Search","Screens","Search presentation, suggestions and privacy","search",0),
         Category("Appearance","Look & behavior","Themes, wallpaper, icons and labels","wallpaper",2),
-        Category("Gestures & interaction","Look & behavior","Gestures, shortcuts and default Home","move",0),
+        Category("Gestures & interaction","Look & behavior","Gestures, shortcuts and default Home","touch",0),
         Category("Notification badges","Look & behavior","Unread indicators and Android permissions","notification",1),
         Category("Privacy & recovery","General","Local data, backup, recovery and about","shield",2),
-        Category("Getting started","General","Setup and gesture tips","info",1)
+        Category("Getting started","General","Setup and gesture tips","spark",1)
     )
+    private val short=mapOf("Home screen" to "Home","App drawer" to "Drawer","Universal Search" to "Search","Gestures & interaction" to "Gestures",
+        "Notification badges" to "Badges","Privacy & recovery" to "Privacy","Getting started" to "Start")
+    fun short(title:String)=short[title]?:title
+    /** First list index of every visible section: one heading followed by its entries. */
+    fun starts(groups:List<SettingGroup>):Map<String,Int>{
+        var index=0
+        return groups.associate{group->(group.title to index).also{index+=1+group.entries.size}}
+    }
+    fun current(starts:Map<String,Int>,first:Int)=starts.entries.lastOrNull{it.value<=first}?.key
     fun sections(titles:Set<String>)=categories.filter{it.title in titles}.groupBy{it.section}
     /** Preserve every group, including a future uncatalogued group, in one scrollable surface. */
     fun ordered(groups:List<SettingGroup>):List<SettingGroup>{
@@ -48,7 +68,7 @@ internal object SettingsCatalog {
 
 @Composable
 internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGlyph:@Composable ()->Unit,searchGlyph:@Composable ()->Unit,clearGlyph:@Composable ()->Unit,
-    categoryGlyph:@Composable (String,Color)->Unit,initialGroup:String?=null) {
+    categoryGlyph:@Composable (String,Color,Dp)->Unit,initialGroup:String?=null) {
     var query by remember { mutableStateOf("") }
     val visible=SettingsCatalog.ordered(groups).map{group->
         group.copy(entries=group.entries.filter{SettingsSearch.matches(query,group.title,it.title,it.detail)})
@@ -74,6 +94,21 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
             "Search settings",searchGlyph,
             {if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
             onSearch={keyboard?.hide()})
+        val starts=SettingsCatalog.starts(visible)
+        val scope=rememberCoroutineScope()
+        // The end of the list cannot scroll every short section to the top; keep an explicit choice until the user scrolls.
+        var chosen by remember{mutableStateOf<String?>(null)}
+        val dragging by listState.interactionSource.collectIsDraggedAsState()
+        LaunchedEffect(dragging){if(dragging)chosen=null}
+        val first by remember{derivedStateOf{listState.firstVisibleItemIndex}}
+        if(query.isBlank())SettingsRail(visible.map{it.title},chosen?:SettingsCatalog.current(starts,first),categoryGlyph){title->
+            chosen=title;starts[title]?.let{target->scope.launch{
+                // Jump close first so a distant section settles as quickly as a neighboring one.
+                val distance=target-listState.firstVisibleItemIndex
+                if(kotlin.math.abs(distance)>6)listState.scrollToItem((target-if(distance>0)3 else -3).coerceAtLeast(0))
+                listState.animateScrollToItem(target)
+            }}
+        }
         if(query.isNotBlank()){
             val count=visible.sumOf{it.entries.size}
             Text(if(count==1)"1 matching setting" else "$count matching settings",style=MaterialTheme.typography.labelMedium,
@@ -87,36 +122,75 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
                 TextButton(onClick={query=""}){Text("Clear search")}
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(start=4.dp,end=4.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+        LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
             visible.forEach { group ->
                 item(key="group:"+group.title){
-                    val glyph=SettingsCatalog.categories.firstOrNull{it.title==group.title}?.glyph
-                    SettingsSectionHeading(group.title,leading=glyph?.let{kind->{categoryGlyph(kind,scheme.primary)}})
+                    SettingsSectionHeading(group.title,CategoryTones.of(group.title,scheme).ink)
                 }
                 items(group.entries.size,key={j->group.title+":"+group.entries[j].title}){j->
                     val entry=group.entries[j]
-                    SettingsCardRow(entry.title,entry.detail,j,group.entries.size,{keyboard?.hide();entry.action()})
+                    SettingRow(entry,CategoryTones.of(group.title,scheme),categoryGlyph,{keyboard?.hide();entry.action()})
                 }
             }
         }
     }
 }
 
+private val settingGlyphs=mapOf(
+    "Setup Wizard" to "spark","Tips" to "touch","Launcher layout mode" to "layout","Home pages" to "pages","Default Home items" to "home",
+    "Glance weather" to "cloud","Lock home & dock editing" to "lock","Home grid" to "grid","Home grid columns" to "category","Reset home grid" to "reset",
+    "Home app selection" to "star","Recommended layout" to "spark","Dock" to "dock","Dock apps per page" to "category","Manage dock apps" to "pin",
+    "Dock appearance" to "palette","Dock icon size" to "size","Dock icon labels" to "label","Dock pages" to "pages","Drawer rows" to "sort",
+    "Drawer columns" to "grid","Categories" to "category","Sort apps" to "sort","Manage hidden apps" to "eye-off","Favorites" to "star",
+    "Folder appearance" to "palette","Folder window" to "folder","Folder search" to "search","Search presentation" to "layout","Home swipe-down" to "touch",
+    "Search suggestions" to "clock","Search privacy" to "shield","Search installed apps" to "grid","Search contacts" to "person","Search app shortcuts" to "launch",
+    "Search calculator" to "calculator","Search unit conversions" to "convert","Search device actions" to "settings","Search result filters" to "filter",
+    "Limit search apps to one row" to "category","Search keyboard automatically" to "keyboard","Search result order" to "sort","Allow contacts access" to "person",
+    "SearXNG server" to "globe","Web search" to "globe","Configure AI Support" to "spark","Send AI questions directly" to "spark","Wallpapers" to "wallpaper",
+    "Choose own wallpaper" to "wallpaper","Icon size" to "size","Icon labels" to "label","Personal app badges" to "person","Icon shape" to "shape",
+    "Icon pack" to "category","Launcher theme" to "theme","Home gestures" to "touch","Set as default launcher" to "home","Request Android Home role" to "home",
+    "Create folders by dragging (preview)" to "folder","Show notification badges" to "notification","Android notification access" to "shield",
+    "Layout backup and restore" to "backup","Local recovery copy" to "clock","Clear launch history" to "trash","Privacy & about" to "info","Cancel unfinished widget" to "widgets")
+
+/** Flat list row: the color-coded glyph carries the category, the trailing control shows what a tap does. */
 @Composable
-private fun SettingsCardRow(title:String,detail:String,index:Int,count:Int,onClick:()->Unit,leading:(@Composable ()->Unit)?=null){
+private fun SettingRow(entry:SettingEntry,tone:CategoryTone,glyph:@Composable (String,Color,Dp)->Unit,onClick:()->Unit){
     val scheme=MaterialTheme.colorScheme
-    val outer=24.dp;val inner=8.dp
-    val shape=RoundedCornerShape(topStart=if(index==0)outer else inner,topEnd=if(index==0)outer else inner,
-        bottomStart=if(index==count-1)outer else inner,bottomEnd=if(index==count-1)outer else inner)
-    Row(Modifier.fillMaxWidth().clip(shape).background(scheme.surfaceContainerHigh).clickable(role=Role.Button,onClick=onClick)
-        .heightIn(min=56.dp).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(14.dp)){
-        leading?.invoke()
-        Column(Modifier.weight(1f)){
-            Text(title,style=MaterialTheme.typography.titleSmall,color=scheme.onSurface)
-            Text(detail,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+    val interaction=if(entry.checked!=null)Modifier.toggleable(value=entry.checked,role=Role.Switch,onValueChange={onClick()})
+        else Modifier.clickable(role=Role.Button,onClick=onClick)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).then(interaction).heightIn(min=56.dp)
+        .padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(tone.container),contentAlignment=Alignment.Center){
+            glyph(settingGlyphs[entry.title]?:"settings",tone.ink,22.dp)
         }
-        Text("›",style=MaterialTheme.typography.headlineSmall,color=scheme.onSurfaceVariant)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
+            Text(entry.title,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium,color=scheme.onSurface)
+            Text(entry.detail,style=MaterialTheme.typography.bodyMedium,color=scheme.onSurfaceVariant)
+        }
+        if(entry.checked!=null)Switch(checked=entry.checked,onCheckedChange=null)
+        else glyph("forward",scheme.onSurfaceVariant.copy(alpha=.7f),18.dp)
+    }
+}
+
+/** Jump navigation for the single settings list. It moves the list; it never hides settings. */
+@Composable
+private fun SettingsRail(titles:List<String>,current:String?,glyph:@Composable (String,Color,Dp)->Unit,onSelect:(String)->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val state=rememberLazyListState()
+    LaunchedEffect(current,titles){titles.indexOf(current).takeIf{it>=0}?.let{state.animateScrollToItem((it-1).coerceAtLeast(0))}}
+    LazyRow(Modifier.fillMaxWidth().padding(top=8.dp,bottom=4.dp).selectableGroup(),state=state,
+        contentPadding=PaddingValues(horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        items(titles.size,key={titles[it]}){i->
+            val title=titles[i];val selected=title==current;val tone=CategoryTones.of(title,scheme)
+            val ink=if(selected)tone.ink else scheme.onSurfaceVariant
+            Row(Modifier.heightIn(min=48.dp).clip(CircleShape).selectable(selected=selected,role=Role.Tab,onClick={onSelect(title)})
+                .semantics{contentDescription="Go to $title"}.padding(vertical=4.dp).clip(CircleShape)
+                .background(if(selected)tone.container else Color.Transparent).heightIn(min=40.dp).padding(horizontal=14.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                glyph(SettingsCatalog.categories.firstOrNull{it.title==title}?.glyph?:"settings",ink,18.dp)
+                Text(SettingsCatalog.short(title),style=MaterialTheme.typography.labelLarge,color=ink,modifier=Modifier.clearAndSetSemantics{})
+            }
+        }
     }
 }
 
@@ -126,17 +200,13 @@ internal fun SettingsHeader(title:String,back:@Composable ()->Unit,trailing:(@Co
     Row(Modifier.fillMaxWidth().padding(bottom=8.dp,end=4.dp).heightIn(min=56.dp),
         verticalAlignment=Alignment.CenterVertically){
         back()
-        Text(title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f))
+        Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
         trailing?.invoke()
     }
 }
 
 @Composable
-internal fun SettingsSectionHeading(title:String,leading:(@Composable ()->Unit)?=null){
-    Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=12.dp,bottom=6.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        leading?.invoke()
-        Text(title,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary,
-            modifier=Modifier.weight(1f).semantics{heading()})
-    }
+internal fun SettingsSectionHeading(title:String,color:Color){
+    Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,color=color,
+        modifier=Modifier.fillMaxWidth().padding(start=8.dp,end=8.dp,top=20.dp,bottom=6.dp).semantics{heading()})
 }
