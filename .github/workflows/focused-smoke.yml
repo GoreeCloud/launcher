@@ -19,7 +19,8 @@ permissions:
 jobs:
   focused:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Interaction acceptance runs 18 to 20 minutes on slower runners; leave room for cleanup.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

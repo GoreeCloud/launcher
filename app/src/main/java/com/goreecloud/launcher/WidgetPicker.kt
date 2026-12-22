@@ -148,7 +148,7 @@ internal fun WidgetPickerDialog(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                     )
                 } else {
-                    Text("Both widget positions are occupied. Manage or remove an existing widget to make room.",
+                    Text("This page has the most widgets it can hold. Remove one, or choose another page.",
                         style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp))
                 }

@@ -9,8 +9,10 @@ internal object LauncherPresentation {
     const val EDITOR_DOCK_ICON_DP=36
     const val PREVIEW_DOCK_DP=34
     // Bound editor-only previews on large windows. Never change workspace cell geometry.
-    fun editorPreviewWidth(available:Float):Float =
-        if(available.isFinite()) (available.coerceAtLeast(0f)*.56f).coerceAtMost(360f) else 0f
+    fun editorPreviewWidth(available:Float,height:Float):Float =
+        if(available.isFinite()&&height.isFinite()) minOf(available.coerceAtLeast(0f)*.68f,height.coerceAtLeast(0f)/PREVIEW_RATIO,400f) else 0f
+    /** A calm page shape: wide enough to read, with a neighbor visible on each side. */
+    const val PREVIEW_RATIO=1.65f
     fun editorActionColumns(available:Float,fontScale:Float):Int {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
         return if(available>=320f*scale)4 else 2
@@ -48,6 +50,7 @@ internal object LauncherPresentation {
     fun menuTier(label:String,folder:Boolean)=when{
         label=="Lock"||label=="Unlock"||label.contains("favorites")||label.startsWith("Personalize")||label=="App info"->MenuTier.QUICK
         folder&&(label.startsWith("Edit")||label.startsWith("Reorder")||label.startsWith("Folder appearance"))->MenuTier.QUICK
+        folder&&(label.startsWith("Folder icon")||label.startsWith("Sort")||label.startsWith("Window")||label.endsWith("folder search"))->MenuTier.MORE
         label.startsWith("Move earlier")||label.startsWith("Move later")||label.startsWith("Move dock icon")||(!folder&&label=="Move to another page")->MenuTier.MORE
         else->MenuTier.MAIN
     }
@@ -60,6 +63,15 @@ internal object LauncherPresentation {
         else->label
     }
     fun menuGlyph(label:String)=when{
+        label=="Narrower"->"minus"
+        label=="Wider"->"plus"
+        label.startsWith("Columns")->"category"
+        label.startsWith("Rows")->"grid"
+        label.startsWith("Folder icon")->"shape"
+        label.endsWith("app names")->"label"
+        label.startsWith("Sort")->"sort"
+        label.startsWith("Window")->"size"
+        label.endsWith("folder search")->"search"
         label=="Lock"->"lock"
         label=="Unlock"->"unlock"
         label.contains("favorites")->"star"

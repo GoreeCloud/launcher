@@ -18,13 +18,16 @@ class MotionStabilityTest{
         assertEquals(0f,LauncherPresentation.menuMaxHeightDp(Float.NaN),0f)
     }
     @Test fun editorPreviewAndActionsAdaptToWindowAndType(){
-        assertEquals(201.6f,LauncherPresentation.editorPreviewWidth(360f),.01f)
+        assertEquals(244.8f,LauncherPresentation.editorPreviewWidth(360f,600f),.01f)
+        // Reported: previews were tall and skinny. Short windows narrow the page instead of stretching it.
+        assertEquals(200f,LauncherPresentation.editorPreviewWidth(360f,330f),.01f)
+        assertTrue(LauncherPresentation.PREVIEW_RATIO in 1.3f..1.7f)
         // Side previews must have meaningful visible area even after their static scale and spacing.
-        val width=LauncherPresentation.editorPreviewWidth(360f)
-        assertTrue((360f-width)/2-6f-width*.09f>=48f)
-        assertEquals(360f,LauncherPresentation.editorPreviewWidth(900f),0f)
-        assertEquals(0f,LauncherPresentation.editorPreviewWidth(Float.NaN),0f)
-        assertEquals(0f,LauncherPresentation.editorPreviewWidth(-1f),0f)
+        val width=LauncherPresentation.editorPreviewWidth(360f,600f)
+        assertTrue((360f-width)/2-10f-width*.05f>=34f)
+        assertEquals(400f,LauncherPresentation.editorPreviewWidth(900f,900f),0f)
+        assertEquals(0f,LauncherPresentation.editorPreviewWidth(Float.NaN,600f),0f)
+        assertEquals(0f,LauncherPresentation.editorPreviewWidth(-1f,600f),0f)
         assertEquals(4,LauncherPresentation.editorActionColumns(340f,1f))
         assertEquals(2,LauncherPresentation.editorActionColumns(300f,1f))
         assertEquals(2,LauncherPresentation.editorActionColumns(480f,2f))

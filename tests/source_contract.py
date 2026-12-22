@@ -309,7 +309,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Layout','Settings'])
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
-        self.assertIn('HomeLayout.plan(',activity)
+        self.assertIn('HomeLayout.cellHeight(',activity)
         self.assertNotIn('val widgetLimit=',activity)
     def test_folder_material_shared_and_portable(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
@@ -317,8 +317,8 @@ class ManifestTests(unittest.TestCase):
         material=(base/"FolderSurface.kt").read_text()
         preferences=(base/"FolderPreferences.kt").read_text()
         backup=(base/"LayoutBackup.kt").read_text()
-        self.assertIn('val labels:Boolean=false',preferences)
-        self.assertIn('p["folder_labels"] as? Boolean?:false',preferences)
+        self.assertIn('val labels:Boolean=true',preferences)
+        self.assertIn('p["folder_labels"] as? Boolean?:true',preferences)
         self.assertIn('AppTile(a,size,settings.labels,ink',activity)
         self.assertIn('prefs.edit().putBoolean("folder_labels",!settings.labels).commit()',activity)
         self.assertIn('contentDescription=if(profile==null)a.label',activity)
@@ -346,13 +346,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("ViewConfiguration.getLongPressTimeout()",host)
         self.assertIn("parent?.requestDisallowInterceptTouchEvent(true)",host)
         self.assertNotIn("reposition?.invoke(dx,dy)",host)
-        self.assertIn("if(dispatchWidgetDrag(event,point))return true",activity)
-        self.assertIn("widgetDragBounds[registration]=WidgetDragBounds",activity)
-        self.assertIn("DisposableEffect(registration){onDispose{widgetDragBounds.remove(registration)}}",activity)
-        self.assertIn("gesture.mayRelease&&target!=null&&widgetDragAllowed(target)",activity)
+        # Icons, default items and widgets share one capture path and one landing calculation.
+        self.assertNotIn("dispatchWidgetDrag",activity)
+        self.assertIn('dragTargets[registration]=DragTarget(widgetBlock(slot)+":$id"',activity)
+        self.assertIn("DisposableEffect(registration){onDispose{dragTargets.remove(registration)}}",activity)
+        self.assertIn("HomeGrid.landBlock(",activity)
+        self.assertIn("beginHold()",activity)
         self.assertIn("cancel.action=android.view.MotionEvent.ACTION_CANCEL",activity)
         self.assertIn("WidgetSlots.transferSlot",activity)
-        self.assertIn("WidgetSlots.dragDestination",activity)
+        self.assertIn("keepBlocks(editor,page)",activity)
         self.assertIn("WidgetOptionsRoute(widgetTarget,count>1",activity)
         self.assertIn("target.matches(widgetId(target.page,target.slot))",activity)
         self.assertIn('Text("Remove widget?")',activity)
@@ -371,7 +373,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",tile)
         self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)
         self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
-        self.assertIn("val textHeight=ceil(24*",layout)
+        self.assertIn("ceil(24*scale).toInt()+8",layout)
         self.assertNotIn('else "All apps"',activity)
         drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
         self.assertLess(drawer.index('GlyphButton("Sort"'),drawer.index('Text("All profiles")'))
@@ -470,7 +472,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("MotionEvent.ACTION_CANCEL",activity)
         self.assertIn("DragTouchGate.Result.CAPTURE",activity)
         self.assertIn("if(drawer){keyboard?.hide();closeDrawer()}",activity)
-        self.assertIn("WorkspaceSlots.place(before,key,index)",activity)
+        self.assertIn("HomeGrid.placeApp(grid,key,index,source==destination,unseenTiles(to))",activity)
         self.assertIn('Text("Drag-and-Drop Mode"',activity)
         self.assertIn('else "Edit Mode"',activity)
         self.assertIn("delay(650)",activity)
@@ -481,7 +483,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('Text("Tap preview to open"',activity)
         self.assertIn('contentDescription="Home Editor page indicators"',activity)
         self.assertIn('deleteTarget=index;dialog="deletePage"',activity)
-        self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value).dp",activity)
+        self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value,maxHeight.value*.98f).dp",activity)
         self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
         self.assertIn("actions.chunked(actionColumns)",activity)
         self.assertIn("if(active||reducedMotion)1f",activity)
@@ -561,7 +563,7 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("DockLayout.occupiedSlots(items.size,capacity)",activity)
         self.assertIn("Modifier.width(dockSlotWidth)",activity)
-        self.assertIn('(dialog=="app"||dialog=="folderMenu")&&iconHoldActive',activity)
+        self.assertIn('(dialog=="app"||dialog=="folderMenu"||dialog=="companionOptions")&&iconHoldActive',activity)
         self.assertIn('if(dialog=="app"){',activity)
         self.assertIn("Layout(content=content",activity)
         self.assertEqual(activity.count("AppContextMenu(app(selected)"),1)
@@ -577,8 +579,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('IconButton(onClick=close,modifier=Modifier.size(48.dp).semantics{contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"})',menu)
         self.assertLess(menu.index('contentDescription=if(folder)"Close folder shortcuts" else "Close app shortcuts"'),menu.index('contentDescription="App shortcut actions"'))
         hold=activity[activity.index("private fun iconHoldModifier"):activity.index("private fun AppTile")]
-        member=hold[hold.index("if(deferMenu)"):hold.index("iconHoldActive=touchTarget!=null")]
-        ordinary=hold[hold.index("iconHoldActive=touchTarget!=null"):]
+        member=hold[hold.index("if(deferMenu)"):hold.index("beginHold()")]
+        ordinary=hold[hold.index("beginHold()"):]
         self.assertLess(ordinary.index("menu()"),ordinary.index("waitForUpOrCancellation()"))
         self.assertIn("waitForUpOrCancellation()?.let{it.consume();menu()}",member)
     def test_all_app_launches_share_recording_and_consent(self):
