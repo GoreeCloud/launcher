@@ -154,7 +154,8 @@ def swipe_workspace(direction):
     x=(x1+x2)//2;y=(y1+y2)//2
     if direction in ("up","down"):
         assert y2-y1>160
-        start,end=(y2-12,y1+12) if direction=="up" else (y1+12,y2-12)
+        start,end=(y2-12,y1+12) if direction=="up" else (y1+(y2-y1)//5,y2-12)
+        # Home now starts right below the status bar; begin lower so Android does not open its own shade.
         touch("swipe",x,start,x,end,350)
     else:
         assert x2-x1>160

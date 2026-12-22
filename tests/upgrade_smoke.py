@@ -175,6 +175,15 @@ source=center(find(FIXTURE,"content-desc"))
 touch("draganddrop",*source,*target,1800)
 find("Page 2 of 2","content-desc")
 before=bounds(find(FIXTURE,"content-desc"))
+def grid_position():
+    # Each version draws a shortcut in one full cell. Compare the cell, because Build 68
+    # spreads rows over the page instead of stacking them at a fixed height.
+    x1,y1,x2,y2=bounds(find(FIXTURE,"content-desc"))
+    left=bounds(find("Home workspace","content-desc"))[0]
+    page_bottom=bounds(find("Page 2 of 2","content-desc"))[1]
+    assert y2<=page_bottom+2,"Shortcut extends past the page"
+    return ((x1+x2)/2-left)//(x2-x1),(page_bottom-(y1+y2)/2)//(y2-y1)
+before_cell=grid_position()
 workspace("right")
 find("Page 1 of 2","content-desc")
 settings()
@@ -256,7 +265,7 @@ launch()
 find("Page 1 of 2","content-desc")
 workspace("left")
 find("Page 2 of 2","content-desc")
-assert bounds(find(FIXTURE,"content-desc"))==before,"Final update changed shortcut geometry"
+assert grid_position()==before_cell,f"Final update moved the shortcut: {before_cell} to {grid_position()}"
 workspace("right")
 find("Page 1 of 2","content-desc")
 assert_vault_configured()
