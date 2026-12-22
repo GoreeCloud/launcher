@@ -4,7 +4,9 @@ import org.junit.Test
 class DockLayoutTest{
     @Test fun expandsAndPages(){
         assertEquals(5,DockLayout.perPage(320,56))
-        assertEquals(2,DockLayout.pageCount(7,5,1))
+        assertEquals(1,DockLayout.pageCount(7,5,1))
+        assertEquals(2,DockLayout.pageCount(7,5,2))
+        assertEquals(3,DockLayout.pageCount(11,5,2))
         assertEquals(4,DockLayout.pageCount(7,5,4))
         assertEquals(40,DockLayout.decode((1..50).joinToString("\n")).size)
     }
@@ -16,7 +18,7 @@ class DockLayoutTest{
             val pins=(1..13).map{it.toString()}
             val cap=DockLayout.visibleSlots(360,n)
             assertEquals(pins,pins.chunked(cap).flatten())
-            assertTrue(DockLayout.pageCount(pins.size,cap,1)*cap>=pins.size)
+            assertTrue(DockLayout.pageCount(pins.size,cap,2)*cap>=pins.size)
         }
         assertEquals(5,DockLayout.visibleSlots(260,6))
         assertEquals(6,DockLayout.visibleSlots(288,6))
@@ -72,6 +74,17 @@ class DockLayoutTest{
         val full=(1..DockLayout.MAX_APPS).map{it.toString()}
         assertNull(DockLayout.placeShown(full,full.drop(1),"new",0))
         assertEquals(full.toSet(),DockLayout.placeShown(full,full.drop(1),"9",0)!!.toSet())
+    }
+    @Test fun pagesAreOffByDefaultAndAFullDockRefusesNewIcons(){
+        val five=listOf("a","b","c","d","e")
+        assertFalse(DockLayout.paged(1));assertTrue(DockLayout.paged(2))
+        assertEquals(5,DockLayout.room(1,5));assertEquals(DockLayout.MAX_APPS,DockLayout.room(2,5))
+        assertFalse(DockLayout.fits(five,"new",DockLayout.room(1,5)))
+        assertTrue(DockLayout.fits(five,"c",DockLayout.room(1,5)))
+        assertTrue(DockLayout.fits(five.take(4),"new",DockLayout.room(1,5)))
+        assertTrue(DockLayout.fits(five,"new",DockLayout.room(2,5)))
+        // Saved beyond the single visible page: kept, but it cannot displace a visible icon.
+        assertFalse(DockLayout.fits(five+"f","f",DockLayout.room(1,5)))
     }
     @Test fun pinFormat(){
         for(s in listOf("0123","12345","123456"))assertTrue(AppPinStore.validPin(s))

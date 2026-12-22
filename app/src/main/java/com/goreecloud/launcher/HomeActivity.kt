@@ -828,6 +828,14 @@ class HomeActivity : ComponentActivity() {
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
     private fun app(key: String) = appIndex[key]
+    /** Icons the measured dock width can hold; only narrow displays lower it. */
+    private var dockWidthFit=DockLayout.MAX_APPS
+    private fun dockRoom()=DockLayout.room(prefs.getInt("dock_pages",1),minOf(DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS)),dockWidthFit))
+    private fun dockAccepts(key:String):Boolean{
+        if(DockLayout.fits(dockShown(),key,dockRoom()))return true
+        toast(if(DockLayout.paged(prefs.getInt("dock_pages",1)))"Dock is full" else "Dock is full. Remove an app or turn on Dock pages.")
+        return false
+    }
     private fun dockShown():List<String> =
         DockLayout.shown(list("dock"),hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)){app(it)!=null}
     private fun packageOf(key:String)=ComponentName.unflattenFromString(SearchDiscovery.component(key))?.packageName
@@ -1209,6 +1217,7 @@ class HomeActivity : ComponentActivity() {
         if(from!=null&&from !in 0 until pages()||to!=null&&to !in 0 until pages())return false
         val editor=prefs.edit()
         if(destination=="dock"){
+            if(!dockAccepts(key))return false
             val next=DockLayout.placeShown(list("dock"),dockShown(),key,position)?:run{toast("Dock is full");return false}
             editor.putString("dock",next.joinToString("\n"))
         }else{
@@ -1454,7 +1463,8 @@ class HomeActivity : ComponentActivity() {
                         else if(destination=="dock")minOf(dockShown().size,(dockPage+1)*dockDropCapacity) else nearestOpen()
                     val folderCell=source.startsWith("member:")&&destination.startsWith("page:")&&index!=Int.MAX_VALUE&&
                         pageCells(logicalPage()).getOrNull(index)?.startsWith("folder:")==true
-                    if(folderCell||!placeShortcut(dragKey,source,destination,index))toast("Could not place item here")
+                    // The dock explains its own refusal.
+                    if(folderCell||(!placeShortcut(dragKey,source,destination,index)&&destination!="dock"))toast("Could not place item here")
                 }else toast("Drop on a home position or dock")
                 cancelIconDrag()
             }
@@ -1640,9 +1650,9 @@ class HomeActivity : ComponentActivity() {
                 options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")) to {togglePage(p,k);dialog=""}
                 val dockItems=dockShown();val di=dockItems.indexOf(k)
                 fun saveDock(next:List<String>){put("dock",DockLayout.merge(list("dock"),dockItems,next))}
-                options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
+                options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {if(k in list("dock")||dockAccepts(k))toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
                 if(di>0)options+="Move dock icon left" to {saveDock(Workspace.move(dockItems,di,di-1));dialog=""}
-                if(di>=0&&di<dockItems.lastIndex)options+="Move dock icon right" to {saveDock(Workspace.move(dockItems,di,di+1));dialog=""}
+                if(di>=0&&di<minOf(dockItems.size,dockRoom())-1)options+="Move dock icon right" to {saveDock(Workspace.move(dockItems,di,di+1));dialog=""}
                 if(i>0)options+="Move earlier" to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
                 if(i>=0&&i<tiles.lastIndex)options+="Move later" to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
                 if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
@@ -1746,7 +1756,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
                                 item("Dock icon size",if(dockIconOverride in DockLayout.iconSizes)"$dockPreferredIconSize dp · fits available width" else "Follow home · $dockPreferredIconSize dp"){if(allowLayoutEdit())dialog="dockIconSize"},
                                 item("Dock icon labels",if(dockLabels)"Shown" else "Hidden",dockLabels){if(allowLayoutEdit()){prefs.edit{putBoolean("dock_labels",!dockLabels)};revision++}},
-                                item("Dock pages","${prefs.getInt("dock_pages",1)} preferred · expands automatically"){if(allowLayoutEdit())dialog="dockPages"})),
+                                item("Dock pages",prefs.getInt("dock_pages",1).let{pages->val extra=dockShown().size-dockRoom();if(DockLayout.paged(pages))"On · $pages pages, adds more when needed" else if(extra>0)"Off · $extra saved ${if(extra==1)"app" else "apps"} not shown" else "Off · one page"}){if(allowLayoutEdit())dialog="dockPages"})),
                             SettingGroup("App drawer",listOf(
                                 item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                                 item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
@@ -2213,7 +2223,7 @@ class HomeActivity : ComponentActivity() {
                                 val dockItems=dockShown()
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
-                                SideEffect{dockDropCapacity=capacity}
+                                SideEffect{dockDropCapacity=capacity;dockWidthFit=maxOf(1,dockWidth.value.toInt()/48)}
                                 val preferred=prefs.getInt("dock_pages",1)
                                 val dockCount=DockLayout.pageCount(dockItems.size,capacity,preferred)
                                 val dockPager=rememberPagerState(initialPage=dockPage.coerceIn(0,dockCount-1)){dockCount}
@@ -2230,7 +2240,11 @@ class HomeActivity : ComponentActivity() {
                                     }
                                 }
                                 Column(Modifier.fillMaxWidth()){
-                                    HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(dockTileHeight),userScrollEnabled=dragSource==null){dp->
+                                    HorizontalPager(dockPager,modifier=Modifier.fillMaxWidth().height(dockTileHeight).then(if(dockCount>1)Modifier.semantics{
+                                        // No visible indicator; screen readers still get the position and a direct action.
+                                        contentDescription="Dock page ${dockPager.currentPage+1} of $dockCount"
+                                        customActions=(0 until dockCount).filter{it!=dockPager.currentPage}.map{target->CustomAccessibilityAction("Go to dock page ${target+1}"){scope.launch{dockPager.scrollToPage(target)};true}}
+                                    } else Modifier),userScrollEnabled=dragSource==null){dp->
                                         val start=dp*capacity
                                         val items=dockItems.drop(start).take(capacity)
                                         val occupied=DockLayout.occupiedSlots(items.size,capacity)
@@ -2249,9 +2263,6 @@ class HomeActivity : ComponentActivity() {
                                                     .then(if(dragSource!=null)Modifier.background(dockInk(dockStyle).copy(alpha=if(dropAt(dragPoint)=="slot:dock:$dp:${start+slot}").20f else .06f),RoundedCornerShape(12.dp))else Modifier))
                                             }
                                         }
-                                    }
-                                    if(dockCount>1)Row(Modifier.fillMaxWidth().height(18.dp).semantics{contentDescription="Dock page ${dockPager.currentPage+1} of $dockCount"},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                                        repeat(dockCount){dot->Box(Modifier.padding(horizontal=3.dp).size(if(dot==dockPager.currentPage)7.dp else 4.dp).clip(CircleShape).background(dockInk(dockStyle).copy(alpha=if(dot==dockPager.currentPage)1f else .45f)))}
                                     }
                                 }
                             }
@@ -2436,7 +2447,7 @@ class HomeActivity : ComponentActivity() {
                 }
                 "manageDock" -> {
                     val before=remember{list("dock")}
-                    DockManagement(before,apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
+                    DockManagement(before,dockRoom(),{app(it)!=null},apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
                         label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,scheme.onSurface)},
                         close={dialog="settings"},save={draft->
                             val available=apps.map{it.key}.filterNot{it in hidden}.toSet()
@@ -2453,8 +2464,8 @@ class HomeActivity : ComponentActivity() {
                     DockLayout.iconSizes.map{n->("$n dp"+if(n==dockIconOverride)" (selected)" else "") to {if(allowLayoutEdit()){prefs.edit{putInt("dock_icon_size",n)};revision++;dialog="settings"}}})
                 "dockSlots" -> Menu("Dock apps per page",{dialog="settings"},DockLayout.slotRange.map{n->
                     ("$n apps"+if(n==dockSlots)" (selected)" else "") to {prefs.edit{putInt("dock_slots",n)};revision++;dialog="settings"}})
-                "dockPages" -> Menu("Dock Pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
-                    n.toString() to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
+                "dockPages" -> Menu("Dock pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
+                    ((if(n==1)"Off" else "$n pages")+if(n==prefs.getInt("dock_pages",1).coerceIn(1,DockLayout.MAX_PAGES))" (selected)" else "") to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
                 "moveShortcut" -> Menu("Move app",{dialog="app"},
                     (0 until count).map{p->"Home page ${p+1}" to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))

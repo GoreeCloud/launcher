@@ -1803,6 +1803,13 @@ def fixture_menu():
     touch("swipe",x,y,x,y,800)
     wait_for("Close app shortcuts","content-desc")
 
+# Dock pages are off by default. Turn them on so an extra pin has somewhere to go.
+assert not any((n.get("content-desc") or "").startswith("Dock page ") for n in tree()),"Dock pages on by default"
+open_settings()
+settings_item("Dock pages")
+tap("2 pages")
+back_to_home()
+wait_for("Dock page 1 of 2","content-desc")
 swipe_workspace("up")
 wait_for("All profiles")
 fixture_menu()
@@ -1910,10 +1917,17 @@ assert dock_keys()==before_edit
 print("PASS local settings search, dock draft cancellation, add picker and appearance persistence",flush=True)
 open_settings()
 settings_item("Dock pages")
-tap("3")
+tap("Off")
+back_to_home()
+wait_for("Dock workspace","content-desc")
+assert not any((n.get("content-desc") or "").startswith("Dock page ") for n in tree()),"Dock pages remained on"
+assert dock_keys()==before_edit,"Turning dock pages off changed saved pins"
+open_settings()
+settings_item("Dock pages")
+tap("3 pages")
 back_to_home()
 wait_for("Dock page 1 of 3","content-desc")
-print("PASS configured swipeable dock pages",flush=True)
+print("PASS dock pages off by default, retained pins and configured swipeable pages",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
 enter_fresh_search_query("zzqa-no-app-98765")

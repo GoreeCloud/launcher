@@ -3,7 +3,9 @@
 ## Unreleased — 0.20.20 (67) — dock and Home placement corrections
 
 - A dock pin whose app is no longer available keeps its membership but no longer occupies an invisible position. New icons fill the visible gap instead of pushing another app to the next dock page.
-- Hold an icon at the left or right end of the dock to turn dock pages while dragging. Dragging along the dock no longer turns Home pages behind it.
+- Dock pages are off by default. The dock is one page and a full dock declines new icons with an explanation. Pins saved beyond the first page are kept, are counted in settings and return when Dock pages is turned on. A previously chosen page count stays on.
+- Remove the dock page indicator. Dock pages remain swipeable, and screen readers get the page position and direct page actions.
+- When Dock pages is on, hold an icon at the left or right end of the dock to turn dock pages while dragging. Dragging along the dock no longer turns Home pages behind it.
 - Dropping on blank Home space uses the closest open position on screen, and Move or Pin without a position joins existing shortcuts, instead of the hidden top-left position.
 - When default content would push shortcuts off the page, empty rows fold first. Saved positions are unchanged and existing affected layouts recover without a reset. A page with no empty rows can still scroll.
 

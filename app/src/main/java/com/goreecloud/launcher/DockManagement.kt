@@ -15,11 +15,13 @@ import androidx.compose.ui.unit.dp
 internal data class DockChoice(val key:String,val label:String)
 
 /** Draft editor: only Save changes the dock; existing unavailable pins remain in the draft. */
-@Composable internal fun DockManagement(initial:List<String>,choices:List<DockChoice>,label:(String)->String,
+@Composable internal fun DockManagement(initial:List<String>,room:Int,resolves:(String)->Boolean,choices:List<DockChoice>,label:(String)->String,
     glyph:@Composable (String)->Unit,close:()->Unit,save:(List<String>)->Unit){
     var pins by remember(initial){mutableStateOf(initial)}
     var adding by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
+    val shown=pins.count(resolves)
+    val open=pins.size<DockLayout.MAX_APPS&&shown<room
     val eligible=choices.map{it.key}.toSet()
     val available=choices.filter{it.key !in pins&&it.label.contains(query.trim(),ignoreCase=true)}
     AlertDialog(onDismissRequest=close,title={Text(if(adding)"Add dock apps" else "Manage dock apps")},text={
@@ -29,7 +31,7 @@ internal data class DockChoice(val key:String,val label:String)
                 OutlinedTextField(value=query,onValueChange={query=it.take(120)},label={Text("Find an app")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 LazyColumn(Modifier.heightIn(max=280.dp)){
                     itemsIndexed(available,key={_,a->a.key}){_,a->
-                        TextButton(enabled=pins.size<DockLayout.MAX_APPS,onClick={pins=DockLayout.add(pins,a.key,eligible)},modifier=Modifier.fillMaxWidth()){
+                        TextButton(enabled=open,onClick={pins=DockLayout.add(pins,a.key,eligible)},modifier=Modifier.fillMaxWidth()){
                             Text(a.label,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis);glyph("plus")
                         }
                     }
@@ -50,7 +52,9 @@ internal data class DockChoice(val key:String,val label:String)
                     }
                 }
                 if(pins.isEmpty())Text("No pinned apps. Add an app to get started.",style=MaterialTheme.typography.bodySmall)
-                TextButton(enabled=pins.size<DockLayout.MAX_APPS,onClick={adding=true}){Text("Add apps")}
+                TextButton(enabled=open,onClick={adding=true}){Text("Add apps")}
+                if(!open)Text(if(shown>room)"Dock pages are off. The first $room available apps are shown; the rest stay saved." else "The dock is full. Unpin an app"+(if(room<DockLayout.MAX_APPS)" or turn on Dock pages to add more." else " to add more."),
+                    style=MaterialTheme.typography.bodySmall)
                 Text("Unpinning does not uninstall or delete an app.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
