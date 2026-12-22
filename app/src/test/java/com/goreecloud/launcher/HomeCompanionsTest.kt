@@ -47,7 +47,8 @@ class HomeCompanionsTest {
         assertEquals(listOf(HomeCompanions.PRODUCTIVITY),HomeCompanions.folders(moved,1))
         assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(moved,2))
         assertEquals(1,HomeCompanions.page(moved+(HomeCompanions.pageKey(HomeCompanions.GC) to 99),HomeCompanions.GC))
-        assertEquals(1,HomeCompanions.page(moved+(HomeCompanions.pageKey(HomeCompanions.GLANCE) to 2),HomeCompanions.GLANCE))
+        assertEquals(1,HomeCompanions.page(moved,HomeCompanions.GLANCE))
+        assertEquals(2,HomeCompanions.page(moved+(HomeCompanions.pageKey(HomeCompanions.GLANCE) to 2),HomeCompanions.GLANCE))
         assertTrue(HomeCompanions.folders(moved+(HomeCompanions.GC to false),2).isEmpty())
     }
     @Test fun explicitPlacementSurvivesPortableBackupAndRejectsOutOfRange(){
@@ -57,31 +58,5 @@ class HomeCompanionsTest {
         assertEquals(1,LayoutBackup.decode(LayoutBackup.encode(base+(key to 1)))[key])
         assertTrue(LayoutBackup.ownedKey(key))
         for(invalid in listOf(-1,2,8))try{LayoutBackup.encode(base+(key to invalid));fail("Invalid placement")}catch(_:IllegalArgumentException){}
-    }
-    @Test fun shortcutInTopRowDoesNotPushTheLastRowOffThePage(){
-        // Reported: one app in the first row left no leading rows to reserve, so the page overflowed.
-        val occupied=listOf(true,false,false,false,true,true)
-        val extra=HomeCompanions.height(true,true,1f)
-        fun plan(folded:Int)=HomeLayout.plan(620,5,(6-folded)*5,48,true,1f,emptyList(),extra)
-        assertTrue(plan(0).scroll)
-        val folded=HomeLayout.foldedRows(occupied,0){plan(it).scroll}
-        assertFalse(plan(folded.size).scroll)
-        assertTrue(folded.isNotEmpty()&&folded.none{occupied[it]})
-        assertEquals(setOf(0,1),HomeLayout.foldedRows(listOf(false,false,false,true),2){false})
-        assertTrue(HomeLayout.foldedRows(List(6){true},0){true}.isEmpty())
-        assertTrue(HomeLayout.foldedRows(occupied,0){false}.isEmpty())
-    }
-    @Test fun companionLayoutPreservesOccupiedGeometryWhenSpaceAllows(){
-        val base=HomeLayout.plan(700,5,30,48,true,1f,emptyList())
-        val extra=HomeCompanions.height(true,true,1f)
-        val rows=HomeLayout.companionRows(4,extra,base.rowHeight,false)
-        val plan=HomeLayout.plan(700,5,30-rows*5,48,true,1f,emptyList(),extra)
-        assertTrue(rows in 1..4)
-        assertEquals(base.rowHeight,plan.rowHeight)
-        assertEquals(base.blankHeight+4*base.rowHeight,plan.blankHeight+extra+(4-rows)*plan.rowHeight)
-        assertEquals(0,HomeLayout.companionRows(4,extra,base.rowHeight,true))
-        assertEquals(0,HomeLayout.companionRows(0,extra,base.rowHeight,false))
-        assertTrue(HomeLayout.plan(350,5,30,48,true,2f,emptyList(),HomeCompanions.height(true,true,2f)).scroll)
-        assertEquals(0,HomeCompanions.height(false,false,1f))
     }
 }

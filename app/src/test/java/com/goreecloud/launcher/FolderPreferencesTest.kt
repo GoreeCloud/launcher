@@ -26,7 +26,10 @@ class FolderPreferencesTest {
     }
     @Test fun defaultsAndInvalidOptions(){
         assertEquals(FolderPreferences(),FolderPreferences.from(emptyMap<String,Any>()))
-        assertEquals("light",FolderPreferences.from(emptyMap<String,Any>()).tone)
+        assertEquals("frosted",FolderPreferences.from(emptyMap<String,Any>()).tone)
+        assertEquals("light",FolderPreferences.from(mapOf("folder_tone" to "light")).tone)
+        assertEquals(0,FolderPreferences.from(emptyMap<String,Any>()).rows)
+        assertEquals(6,FolderPreferences.from(mapOf("folder_rows" to 99)).rows)
         assertFalse(FolderPreferences.from(emptyMap<String,Any>()).search)
         assertTrue(FolderPreferences.from(mapOf("folder_search" to true)).search)
         assertFalse(FolderPreferences.from(mapOf("folder_search" to "true")).search)
@@ -38,10 +41,10 @@ class FolderPreferencesTest {
         assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
         assertEquals(5,FolderPreferences.effectiveColumns(5,600,Float.NaN))
     }
-    @Test fun folderLabelsAreOptInAndExplicitChoicesSurviveBackup(){
-        assertFalse(FolderPreferences().labels)
-        assertFalse(FolderPreferences.from(emptyMap<String,Any>()).labels)
-        assertFalse(FolderPreferences.from(mapOf("folder_labels" to "true")).labels)
+    @Test fun folderLabelsAreShownByDefaultAndExplicitChoicesSurviveBackup(){
+        assertTrue(FolderPreferences().labels)
+        assertTrue(FolderPreferences.from(emptyMap<String,Any>()).labels)
+        assertTrue(FolderPreferences.from(mapOf("folder_labels" to "false")).labels)
         assertTrue(FolderPreferences.from(mapOf("folder_labels" to true)).labels)
         assertFalse(FolderPreferences.from(mapOf("folder_labels" to false)).labels)
         val base=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "")
@@ -49,7 +52,7 @@ class FolderPreferencesTest {
             val saved=base+("folder_labels" to enabled)
             assertEquals(enabled,FolderPreferences.from(LayoutBackup.decode(LayoutBackup.encode(saved))).labels)
         }
-        assertFalse(FolderPreferences.from(LayoutBackup.decode(LayoutBackup.encode(base))).labels)
+        assertTrue(FolderPreferences.from(LayoutBackup.decode(LayoutBackup.encode(base))).labels)
         assertTrue(FolderPreferences.from(emptyMap<String,Any>()).title)
     }
     @Test fun folderLabelsHaveTwoLineSpaceAndResponsiveColumns(){
@@ -67,10 +70,10 @@ class FolderPreferencesTest {
         val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "",
             "folder_columns" to 4,"folder_preview" to "first","folder_shape" to "circle",
             "folder_tone" to "dark","folder_window" to "expanded","folder_scroll" to "horizontal",
-            "folder_sort" to "recent","folder_labels" to false,"folder_title" to false,"folder_search" to true)
+            "folder_sort" to "recent","folder_labels" to false,"folder_title" to false,"folder_search" to true,"folder_rows" to 3)
         val restored=LayoutBackup.decode(LayoutBackup.encode(p))
         assertEquals(p,restored)
-        assertEquals(FolderPreferences(4,"first","circle","expanded","horizontal","recent",false,false,"dark",true),FolderPreferences.from(restored))
+        assertEquals(FolderPreferences(4,"first","circle","expanded","horizontal","recent",false,false,"dark",true,100,3),FolderPreferences.from(restored))
     }
     @Test fun surfaceDefaultsAndBoundedOpacity(){
         assertEquals(100,FolderPreferences.from(emptyMap<String,Any>()).opacity)
@@ -89,7 +92,7 @@ class FolderPreferencesTest {
     }
     @Test fun backupRejectsInvalidSettings(){
         val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "")
-        for(invalid in listOf(mapOf("folder_columns" to 100),mapOf("folder_sort" to "evil"),mapOf("folder_labels" to "yes"),mapOf("folder_search" to "yes"),mapOf("folder_opacity" to 79),mapOf("folder_opacity" to 101),mapOf("folder_tone" to "invalid"))){
+        for(invalid in listOf(mapOf("folder_columns" to 100),mapOf("folder_rows" to 7),mapOf("folder_sort" to "evil"),mapOf("folder_labels" to "yes"),mapOf("folder_search" to "yes"),mapOf("folder_opacity" to 79),mapOf("folder_opacity" to 101),mapOf("folder_tone" to "invalid"))){
             try{LayoutBackup.encode(p+invalid);fail("Invalid folder preference accepted")}catch(_:IllegalArgumentException){}
         }
     }

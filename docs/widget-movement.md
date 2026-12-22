@@ -1,9 +1,17 @@
-# Widget movement candidate — December 21, 2026
+# Home item movement
 
-Each standard Home page currently has two widget positions (top and bottom). A stationary long hold opens a glyph-based options panel on release. Holding then dragging vertically at least 48 dp toward the opposite position toggles the page's top/bottom slot order; if both are occupied they exchange positions. Horizontal, short, canceled and multitouch gestures do not place widgets. Ordinary provider taps and pre-hold drags remain provider-owned. A Move to another page action selects an available page and transfers the existing bound widget ID and height in one preferences commit, without allocating, deleting or rebinding an instance. A full destination, stale ID, pending widget setup or locked layout prevents a move. Both destination widgets and app shortcuts are preserved. Menu resize and removal remain available; removal retains confirmation. Native widget IDs are excluded from portable backup as before.
+Each Home page is a grid with the chosen rows and columns. Shortcuts and folders use one cell. Widgets, At a glance and default folders use a rectangle of cells.
 
-Limitations: not arbitrary grid placement or floating live drag preview. Gesture delivery, remote-view provider compatibility, menu scrolling and runtime transfers require emulator and physical acceptance. No new permissions or dependencies.
+- **Drag:** hold an item, then move in any direction. Open positions are outlined and the landing position is highlighted. Hold at a side edge to continue on the next page.
+- **Without dragging:** Widget options has one-step Up, Down, Left and Right, plus Narrower, Wider, Shorter and Taller. App, folder and default-item menus can move an item to another page.
+- **Only the moved item moves.** An occupied position resolves to the closest open one. Two shortcuts on the same page swap.
+- **Full pages:** nothing is dropped. Rows are added for display only and the page scrolls.
 
+## Storage
 
-## Gesture repair
-Hosted motion run 50792369273 failed after successfully moving the widget down from its menu. Activity now observes measured widget bounds for only the current page, captures deliberate post-hold movement before Compose/RemoteViews consume the stream, cancels the child and owns release. Ordinary taps and pre-hold swipes remain native; canceled and multi-touch captured streams cannot place or dispatch an accidental provider release. Widget identity, current page, layout lock and pending binding are revalidated at release. Dedicated focused hosted widget acceptance runs the same widget scenarios as the full motion test, including both directions and coordinate assertions. Root cause of original failure is a hypothesis until runtime confirms the correction.
+- Shortcut positions: `home_slots_<page>` (unchanged).
+- Widget rectangles: `widget_cell_<page>`, `widget_extra_cell_<page>`, then `widget_extra2_cell_<page>` and so on, as `row,column,width,height`. Host IDs never change during a move and are never exported.
+- Default items: `<item>_cell` and `<item>_page`, included in layout backups.
+- A widget from an earlier version has no rectangle until something on its page is edited. Until then its top or bottom position and height select an equivalent one.
+
+The layout lock, pending-widget check and stale-binding checks apply to every move.

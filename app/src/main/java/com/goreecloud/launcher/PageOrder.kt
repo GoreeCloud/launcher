@@ -20,7 +20,7 @@ internal object PageOrder {
         }
     }
     fun keys(page:Int):List<String> = listOf(Workspace.pageKey(page),WorkspaceSlots.key(page),"widget_bottom_$page",HomePageSettings.nameKey(page))+ (0 until WidgetSlots.CAPACITY).flatMap{
-        listOf(WidgetSlots.idKey(page,it),WidgetSlots.heightKey(page,it))
+        listOf(WidgetSlots.idKey(page,it),WidgetSlots.heightKey(page,it),WidgetSlots.cellKey(page,it))
     }
     fun remap(prefs:Map<String,*>,order:List<Int>):Map<String,Any> {
         val out=linkedMapOf<String,Any>()

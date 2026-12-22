@@ -39,12 +39,30 @@ internal object WorkspaceSlots {
         return next
     }
     /** Next open position beside existing content, not the far top corner of the page. */
-    fun open(cells:List<String?>,columns:Int):Int {
+    fun open(cells:List<String?>,columns:Int,blocked:Set<Int> = emptySet()):Int {
         val cols=columns.coerceIn(HomeDefaults.columnRange)
+        fun free(i:Int)=cells[i]==null&&i !in blocked
         val first=cells.indexOfFirst{it!=null}
-        if(first<0)return if(cells.isEmpty())-1 else 0
+        if(first<0)return cells.indices.firstOrNull(::free)?:-1
         val start=first/cols*cols
-        return (start until cells.size).firstOrNull{cells[it]==null}?:if(start>=cols)start-cols else -1
+        return (start until cells.size).firstOrNull(::free)?:(start/cols-1 downTo 0).firstNotNullOfOrNull{row->
+            (row*cols until row*cols+cols).firstOrNull(::free)
+        }?:-1
+    }
+    /** Positions for an edited list. Existing items stay where they are; a reordered list reuses the same positions. */
+    fun retain(cells:List<String?>,tiles:List<String>,columns:Int,blocked:Set<Int>):List<Int>? {
+        val next=cells.map{it?.takeIf{k->k in tiles}}.toMutableList()
+        val kept=tiles.filter{it in next}
+        if(next.filterNotNull()!=kept){
+            val spots=next.indices.filter{next[it]!=null}
+            spots.forEachIndexed{i,spot->next[spot]=kept[i]}
+        }
+        for(key in tiles.filter{it !in kept}){
+            val free=open(next,columns,blocked)
+            if(free<0)return null
+            next[free]=key
+        }
+        return tiles.map{next.indexOf(it)}
     }
     fun remove(cells:List<String?>,key:String)=cells.map{if(it==key)null else it}
 }

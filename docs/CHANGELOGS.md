@@ -1,5 +1,18 @@
 # Changelogs
 
+## Unreleased — 0.20.21 (68) — free Home placement
+
+- Home pages are one fixed grid shared by shortcuts, folders, At a glance, default folders and widgets. Any item can be dragged up, down, sideways and to another page. While dragging, open positions are outlined and the exact landing position is highlighted.
+- Only the item being moved moves. Adding an app from the drawer, removing one, or changing the grid size no longer shifts the others. Dropping on an occupied position uses the closest open one; dropping on another shortcut of the same page still swaps the two.
+- Widgets take a chosen width and height in grid cells, up to six on a page when space allows. Widget options add size and one-step position controls for people who do not drag. Earlier top and bottom widgets keep their place and binding.
+- A slight finger movement during the hold no longer leaves an item stuck with only its menu open.
+- Universal Search keeps Frequent, Recent and New/Updated filled while Android reports background app or profile changes, instead of emptying the lists first.
+- At a glance shows original weather icons and a scene for the current condition. Movement lasts a few seconds each time it appears and is off when animations are off. The provider name is no longer on Home; attribution stays in Weather settings.
+- Folders are frosted and show app names by default, with icons directly on the folder surface. Android 12 and later softens what is behind an open translucent folder. Explicit earlier choices are kept.
+- Folder menus add columns, rows, app names, folder icon, sorting, window and search choices. They apply to every folder.
+- Home Editor previews use a wider page shape and the real grid, including widgets, folders and At a glance.
+- Layout backups include default item positions and folder rows. Older versions can reject backups that contain them. Widgets remain device-bound and are not exported.
+
 ## Unreleased — 0.20.20 (67) — dock and Home placement corrections
 
 - A dock pin whose app is no longer available keeps its membership but no longer occupies an invisible position. New icons fill the visible gap instead of pushing another app to the next dock page.

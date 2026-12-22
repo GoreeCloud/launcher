@@ -45,11 +45,13 @@ internal fun folderMaterial(settings:FolderPreferences,scheme:ColorScheme):Folde
         else->listOf(Color.White)
     }
     // Keep the effective material alpha at least .72 so text stays readable over arbitrary wallpaper.
-    val opacity=FolderPreferences.opacity(settings.opacity)/100f * if(tone=="glass"||tone=="frosted").90f else 1f
+    val opacity=(FolderPreferences.opacity(settings.opacity)/100f * when(tone){"glass"->.90f;"frosted"->.78f;else->1f}).coerceAtLeast(.72f)
     val ink=if(tone=="themed")scheme.onSurface else if(colors.first().luminance()>.45f)Color.Black else Color.White
     val edge=if(tone=="frosted"||tone=="glass")Color.White.copy(alpha=.65f) else null
     return FolderMaterial(colors.map{it.copy(alpha=opacity)},ink,edge)
 }
+/** Closed folders carry icons only, so frosted glass can show more wallpaper than an open panel with text. */
+internal fun FolderMaterial.closed(tone:String)=if(tone!="frosted")this else copy(colors=colors.map{it.copy(alpha=it.alpha*.58f)})
 internal fun Modifier.folderMaterial(shape:Shape,material:FolderMaterial):Modifier{
     val clipped=clip(shape)
     val painted=if(material.colors.size==1)clipped.background(material.colors.first()) else clipped.background(Brush.verticalGradient(material.colors))
@@ -101,7 +103,7 @@ internal fun FolderSurfacePicker(initial:FolderPreferences,close:()->Unit,save:(
                     }
                 }
             }
-            Text("Frosted and Soft glass use translucent material effects, not live wallpaper blur.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
+            Text("Frosted and Soft glass are translucent. Android 12 and later also softens what is behind an open folder.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
         }
     },confirmButton={TextButton(onClick={save(tone,opacity)}){Text("Apply")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}})

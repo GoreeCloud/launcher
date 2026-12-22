@@ -154,7 +154,8 @@ def swipe_workspace(direction):
     x=(x1+x2)//2;y=(y1+y2)//2
     if direction in ("up","down"):
         assert y2-y1>160
-        start,end=(y2-12,y1+12) if direction=="up" else (y1+12,y2-12)
+        start,end=(y2-12,y1+12) if direction=="up" else (y1+(y2-y1)//5,y2-12)
+        # Home now starts right below the status bar; begin lower so Android does not open its own shade.
         touch("swipe",x,start,x,end,350)
     else:
         assert x2-x1>160
@@ -714,7 +715,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert actions[3]<=first[1],"Folder actions must be above app grid"
     assert_folder_header(first)
-    assert_uniform_folder_panel(bounds(wait_for("GoreeCloud")),first,bounds(wait_for("Close folder","content-desc")))
+    assert any(n.get("text")=="AAA Launcher QA" for n in tree()),"Folder app names are not shown by default"
     capture_visual("folder-compact")
     tap("Folder actions","content-desc");wait_for("Open first app")
     touch("keyevent","KEYCODE_BACK")
@@ -764,19 +765,28 @@ def exercise_default_home_items(*, remove_defaults=True):
     print("PASS default folder page movement, persisted membership and independent glance",flush=True)
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Folder appearance")
-    wait_for("App labels · Hidden")
-    tap("App labels · Hidden");wait_for("App labels · Shown")
+    wait_for("App labels · Shown")
+    tap("App labels · Shown");wait_for("App labels · Hidden")
     tap("Preview · Grid");tap("First app icon")
     wait_for("Preview · First app icon")
-    tap("Surface · White");wait_for("Folder surface")
+    tap("Surface · Frosted");wait_for("Folder surface")
     tap("Folder opacity 90 percent","content-desc")
-    settings_item("Folder surface: Frosted",key="content-desc")
+    settings_item("Folder surface: White",key="content-desc")
     tap("Cancel")
-    wait_for("Surface · White")
-    tap("Surface · White");wait_for("Folder surface")
+    wait_for("Surface · Frosted")
+    tap("Surface · Frosted");wait_for("Folder surface")
+    settings_item("Folder surface: White",key="content-desc")
+    tap("Apply");wait_for("Surface · White");tap("Close")
+    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc");tap(labels[0],"content-desc")
+    first=bounds(wait_for("AAA Launcher QA","content-desc"))
+    assert_uniform_folder_panel(bounds(wait_for("GoreeCloud")),first,bounds(wait_for("Close folder","content-desc")))
+    tap("Close folder","content-desc")
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Folder appearance");tap("Surface · White");wait_for("Folder surface")
     tap("Folder opacity 90 percent","content-desc")
-    settings_item("Folder surface: Frosted",key="content-desc")
-    tap("Apply");wait_for("Surface · Frosted");tap("Close")
+    settings_item("Folder surface: Lagoon",key="content-desc")
+    tap("Apply");wait_for("Surface · Lagoon");tap("Close")
     settings_item("Folder window");tap("Scroll · Vertical");tap("Horizontal")
     wait_for("Scroll · Horizontal");tap("Window · Floating panel");tap("Expanded")
     wait_for("Window · Expanded");tap("Close")
@@ -791,16 +801,15 @@ def exercise_default_home_items(*, remove_defaults=True):
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     values={n.get("name"):n.text for n in root}
     assert values.get("folder_preview")=="first" and values.get("folder_window")=="expanded" and values.get("folder_scroll")=="horizontal"
-    assert next(n.get("value") for n in root if n.get("name")=="folder_labels")=="true","Folder labels opt-in not saved"
-    assert values.get("folder_tone")=="frosted","Folder surface not saved"
+    assert next(n.get("value") for n in root if n.get("name")=="folder_labels")=="false","Folder label choice not saved"
+    assert values.get("folder_tone")=="lagoon","Folder surface not saved"
     assert next(n.get("value") for n in root if n.get("name")=="folder_opacity")=="90","Folder opacity not saved"
     # Restore baseline style through the same public controls before unrelated gesture fixtures.
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Folder appearance")
-    wait_for("App labels · Shown")
-    tap("App labels · Shown");wait_for("App labels · Hidden")
+    wait_for("App labels · Hidden")
     tap("Preview · First app icon");tap("Grid")
-    tap("Surface · Frosted");wait_for("Folder surface")
+    tap("Surface · Lagoon");wait_for("Folder surface")
     # Horizontal opacity chips may be clipped on a narrow dialog.
     for _ in range(4):
         if any(n.get("content-desc")=="Folder opacity 100 percent" for n in tree()):break
@@ -907,6 +916,10 @@ def exercise_interactions():
         widths=[c-a for a,c in cells]
         assert max(widths)-min(widths)<=3,"Unequal dock slot widths"
     print("PASS immediate hold menu, continuous drawer-to-dock drag, retained pins and centered dock geometry",flush=True)
+    # Free placement: one icon reaches exact cells above, below and beside it, and nothing else moves.
+    def home_cells():
+        state=prefs();keys=(state.get("home_page_1") or "").splitlines();slots=(state.get("home_slots_1") or "").split(",")
+        return dict(zip(keys,map(int,slots))) if keys else {}
     # Keep a second-page fixture copy so auto recommendations do not exclude the home test target.
     swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
     left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
@@ -921,6 +934,19 @@ def exercise_interactions():
         time.sleep(.25)
     else:raise AssertionError("Fixture was not persisted on home page two")
     assert dock_keys()==after,"Home placement changed the dock pins"
+    left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
+    for cell in (2,14,20,8):
+        source=next(n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<=bottom)
+        others={k:v for k,v in home_cells().items() if not k.startswith("com.goreecloud.launcher.qa/")}
+        touch("draganddrop",*center(source),int(left+(right-left)*(cell%5+.5)/5),int(top+(bottom-top)*(cell//5+.5)/6),1500)
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            now=home_cells();placed=next(v for k,v in now.items() if k.startswith("com.goreecloud.launcher.qa/"))
+            if placed==cell:break
+            time.sleep(.25)
+        else:raise AssertionError(f"Icon did not reach cell {cell}: {placed}")
+        assert {k:v for k,v in now.items() if not k.startswith("com.goreecloud.launcher.qa/")}==others,"Icon drag moved another item"
+    print("PASS free icon placement up, down and across without moving other items",flush=True)
     swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
     open_settings_local()
     settings_item("Home app selection");tap("Most used");tap("Save")
@@ -1239,33 +1265,37 @@ def exercise_widgets():
     touch("keyevent","KEYCODE_BACK")
     widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
     x,y=center(widget)
-    top_y=y
+    def saved_positions():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        values={n.get("name"):n.text for n in root}
+        slot=next(iter(bound));slot=slot.replace("widget_","widget_cell_") if "extra" not in slot else slot.replace("extra_","extra_cell_")
+        span=tuple(map(int,values[slot].split(",")))
+        return span,{k:v for k,v in values.items() if k in ("home","home_slots_0","home_page_1","home_slots_1","dock","home_default_goreecloud_cell","home_default_glance_cell")}
+    def wait_span(expected,label):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            span,rest=saved_positions()
+            if span==expected:return rest
+            time.sleep(.25)
+        raise AssertionError(f"{label}: expected {expected}, observed {saved_positions()[0]}")
+    start,_=saved_positions()
     touch("swipe",x,y,x,y,900)
     wait_for("Widget options")
-    tap("Move to bottom")
-    wait_for("Page 1 of 2","content-desc")
+    # A person who does not drag can make the same moves.
+    tap("Down");baseline=wait_span((start[0]+1,)+start[1:],"Menu move down")
+    tap("Up");wait_span(start,"Menu move up")
+    tap("Close widget options","content-desc");wait_for("Page 1 of 2","content-desc")
     assert widget_ids()==bound,"Moving widget changed host ID"
-    def widget_bottom():
-        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
-        return next((n.get("value")=="true" for n in root if n.get("name")=="widget_bottom_0"),False)
-    assert widget_bottom(),"Menu move did not persist bottom position"
-    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-    x,y=center(widget)
-    assert y>top_y+60,"Widget did not render lower after menu move"
-    print("Widget drag start",x,y,"target",x,max(80,y-350),flush=True)
-    touch("draganddrop",x,y,x,max(80,y-350),1600)
-    deadline=time.monotonic()+10
-    while widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
-    assert not widget_bottom(),"Hold-and-drag did not move widget to top"
-    assert widget_ids()==bound,"Widget drag changed host ID"
-    widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
-    x,y=center(widget)
-    assert y<top_y+60,"Widget top placement did not render"
-    touch("draganddrop",x,y,x,y+350,1600)
-    deadline=time.monotonic()+10
-    while not widget_bottom() and time.monotonic()<deadline:time.sleep(.25)
-    assert widget_bottom(),"Hold-and-drag did not move widget to bottom"
-    assert widget_ids()==bound,"Reverse drag changed host ID"
+    left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
+    cell_w=(right-left)/5;cell_h=(bottom-top)/6
+    # Down, sideways and back up; nothing else on the page may move.
+    for rows,columns,label in ((1,0,"down"),(0,1,"right"),(-1,-1,"up and left")):
+        span,_=saved_positions()
+        x,y=center(wait_for("QA widget hold target",timeout=40,all_packages=True))
+        touch("draganddrop",x,y,int(x+columns*cell_w),int(y+rows*cell_h),1600)
+        rest=wait_span((span[0]+rows,span[1]+columns)+span[2:],"Drag "+label)
+        assert rest==baseline,"Widget drag moved another item"
+        assert widget_ids()==bound,"Widget drag changed host ID"
     widget=wait_for("QA widget hold target",timeout=40,all_packages=True)
     x,y=center(widget)
     touch("swipe",x,y,x,y,900)
