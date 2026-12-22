@@ -38,5 +38,13 @@ internal object WorkspaceSlots {
         next[index]=key
         return next
     }
+    /** Next open position beside existing content, not the far top corner of the page. */
+    fun open(cells:List<String?>,columns:Int):Int {
+        val cols=columns.coerceIn(HomeDefaults.columnRange)
+        val first=cells.indexOfFirst{it!=null}
+        if(first<0)return if(cells.isEmpty())-1 else 0
+        val start=first/cols*cols
+        return (start until cells.size).firstOrNull{cells[it]==null}?:if(start>=cols)start-cols else -1
+    }
     fun remove(cells:List<String?>,key:String)=cells.map{if(it==key)null else it}
 }

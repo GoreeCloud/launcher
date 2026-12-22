@@ -10,7 +10,7 @@ internal object SettingsSearch {
         "Dock apps per page" to "bottom bar capacity slots",
         "Manage dock apps" to "bottom bar pins shortcuts",
         "Dock appearance" to "bottom bar background glass transparency frosted frost dark tinted light solid clear",
-        "Dock pages" to "bottom bar pagination overflow",
+        "Dock pages" to "bottom bar pagination overflow off on multiple",
         "Manage hidden apps" to "hide unhide reveal",
         "Favorites" to "star starred favourites",
         "Launcher theme" to "dark mode night mode light mode",

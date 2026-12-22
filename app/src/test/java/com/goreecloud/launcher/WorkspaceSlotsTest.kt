@@ -31,6 +31,15 @@ class WorkspaceSlotsTest {
         assertNull(WorkspaceSlots.place(listOf("a","b"),folder,0))
         assertEquals(initial,listOf(folder,"a",null,"b"))
     }
+    @Test fun unspecifiedDropJoinsExistingContent(){
+        val cells=WorkspaceSlots.arrange(listOf("a","b"),"",6,5)
+        assertEquals(27,WorkspaceSlots.open(cells,5))
+        val fullRow=WorkspaceSlots.arrange((1..5).map{"$it"},"",6,5)
+        assertEquals(20,WorkspaceSlots.open(fullRow,5))
+        assertEquals(0,WorkspaceSlots.open(List(30){null},5))
+        assertEquals(-1,WorkspaceSlots.open(List(30){"$it"},5))
+        assertEquals(-1,WorkspaceSlots.open(emptyList(),5))
+    }
     @Test fun malformedPositionsNeverDiscardShortcuts(){
         val tiles=listOf("a","b")
         for(raw in listOf("1,1","80,1","1","garbage"))assertEquals(tiles,WorkspaceSlots.arrange(tiles,raw,4,4).filterNotNull())

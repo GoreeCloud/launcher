@@ -26,6 +26,16 @@ internal object HomeLayout {
     /** Reserve only unused leading rows; never remove an occupied slot or change saved indices. */
     fun companionRows(leading:Int,extra:Int,rowHeight:Int,editing:Boolean):Int =
         if(editing||extra<=0||rowHeight<=0)0 else minOf(leading.coerceAtLeast(0),(extra+32+rowHeight-1)/rowHeight)
+    /** Fold empty rows, top first, while default content would otherwise push shortcuts off the page.
+     * Leading rows keep the existing reservation. Occupied rows are never folded and nothing is saved. */
+    fun foldedRows(occupied:List<Boolean>,reserved:Int,overflows:(Int)->Boolean):Set<Int> {
+        val folded=(0 until reserved.coerceIn(0,occupied.size)).filterNot{occupied[it]}.toMutableSet()
+        for(row in occupied.indices){
+            if(!overflows(folded.size))break
+            if(!occupied[row])folded+=row
+        }
+        return folded
+    }
     fun plan(viewport:Int,columns:Int,tiles:Int,iconSize:Int,labels:Boolean,fontScale:Float,widgetHeights:List<Int>,companionHeight:Int=0):Plan {
         val cols=columns.coerceIn(HomeDefaults.columnRange)
         val appRows=(tiles.coerceIn(0,Workspace.MAX_TILES)+cols-1)/cols
