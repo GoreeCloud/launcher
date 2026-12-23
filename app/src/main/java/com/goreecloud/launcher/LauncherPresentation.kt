@@ -15,7 +15,7 @@ internal object LauncherPresentation {
     const val PREVIEW_RATIO=1.65f
     fun editorActionColumns(available:Float,fontScale:Float):Int {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
-        return if(available>=240f*scale)3 else 2
+        return if(available>=320f*scale)4 else 2
     }
 
     fun distance(offset:Float):Float=if(offset.isFinite())abs(offset).coerceIn(0f,1f) else 0f

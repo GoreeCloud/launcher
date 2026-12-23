@@ -137,7 +137,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
 }
 
 private val settingGlyphs=mapOf(
-    "Setup Wizard" to "spark","Tips" to "touch","Home pages" to "pages","Default Home items" to "home",
+    "Setup Wizard" to "spark","Tips" to "touch","Home pages" to "pages","Work home" to "briefcase","Default Home items" to "home",
     "Glance weather" to "cloud","Lock home & dock editing" to "lock","Home grid" to "grid","Home grid columns" to "category","Reset home grid" to "reset",
     "Home app selection" to "star","Recommended layout" to "spark","Dock" to "dock","Dock apps per page" to "category","Manage dock apps" to "pin",
     "Dock appearance" to "palette","Dock icon size" to "size","Dock icon labels" to "label","Dock pages" to "pages","Drawer rows" to "sort",

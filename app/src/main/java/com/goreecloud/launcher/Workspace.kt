@@ -2,7 +2,9 @@ package com.goreecloud.launcher
 
 /** Ordered workspace model; page zero retains the 0.1 preference key. */
 internal object Workspace {
+    /** Pages a saved layout may have. New pages stop at [PAGE_LIMIT]; earlier layouts keep theirs. */
     const val MAX_PAGES = 8
+    const val PAGE_LIMIT = 5
     const val MAX_TILES = 49
     fun pageKey(page: Int): String = if (page == 0) "home" else "home_page_$page"
     fun decode(value: String): List<String> = value.lineSequence().filter { it.isNotBlank() }.distinct().take(MAX_TILES).toList()

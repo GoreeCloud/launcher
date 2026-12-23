@@ -10,6 +10,6 @@ internal object WorkspaceEditLock {
         mode!="manual" -> "Choose Manual shortcuts before locking the layout"
         else -> null
     }
-    fun protectedList(key:String):Boolean = key=="dock" || key=="home" ||
+    fun protectedList(key:String):Boolean = key=="dock" || key==WorkSpace.DOCK || key=="home" ||
         key.startsWith("home_page_") || key.startsWith("members_folder:")
 }

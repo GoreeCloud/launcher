@@ -37,8 +37,8 @@ class HomeCompanionsTest {
         val state=mapOf("page_count" to 1,"home" to gc,"dock" to docs,"hidden" to "",
             HomeCompanions.GC to false,HomeCompanions.PRODUCTIVITY to true,HomeCompanions.GLANCE to false)
         val restored=LayoutBackup.decode(LayoutBackup.encode(state))
-        for(key in HomeCompanions.titles.keys){assertEquals(state[key],restored[key]);assertTrue(LayoutBackup.ownedKey(key))}
-        assertEquals(gc,restored["home"]);assertEquals(docs,restored["dock"])
+        for(key in HomeCompanions.portable){assertEquals(state[key],restored[key]);assertTrue(LayoutBackup.ownedKey(key))}
+        assertFalse(LayoutBackup.ownedKey(WorkSpace.FOLDER));assertEquals(gc,restored["home"]);assertEquals(docs,restored["dock"])
     }
     @Test fun explicitFolderPagesAreIndependentAndInvalidValuesFallBack(){
         val state=mapOf("page_count" to 3,HomePageSettings.PRIMARY_KEY to 1,HomeCompanions.PRODUCTIVITY to true)
