@@ -29,7 +29,7 @@ Home pages, icon positions, dock, folders, favorites, hidden apps, grid sizes, a
 
 ## What must be set up again
 
-Widgets, app PINs, AI credentials, launch history, work-profile shortcuts, notification access and contacts permission. Web search stays off until you enter your own SearXNG server and enable it.
+Widgets, app PINs, AI credentials, launch history, work-profile shortcuts, notification access and contacts permission. Web search uses Startpage until you connect a GoreeCloud Search server, and can be turned off.
 
 ## Evidence
 

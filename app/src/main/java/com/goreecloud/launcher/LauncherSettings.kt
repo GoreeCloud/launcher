@@ -137,7 +137,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
 }
 
 private val settingGlyphs=mapOf(
-    "Setup Wizard" to "spark","Tips" to "touch","Launcher layout mode" to "layout","Home pages" to "pages","Default Home items" to "home",
+    "Setup Wizard" to "spark","Tips" to "touch","Home pages" to "pages","Default Home items" to "home",
     "Glance weather" to "cloud","Lock home & dock editing" to "lock","Home grid" to "grid","Home grid columns" to "category","Reset home grid" to "reset",
     "Home app selection" to "star","Recommended layout" to "spark","Dock" to "dock","Dock apps per page" to "category","Manage dock apps" to "pin",
     "Dock appearance" to "palette","Dock icon size" to "size","Dock icon labels" to "label","Dock pages" to "pages","Drawer rows" to "sort",
@@ -146,7 +146,7 @@ private val settingGlyphs=mapOf(
     "Search suggestions" to "clock","Search privacy" to "shield","Search installed apps" to "grid","Search contacts" to "person","Search app shortcuts" to "launch",
     "Search calculator" to "calculator","Search unit conversions" to "convert","Search device actions" to "settings","Search result filters" to "filter",
     "Limit search apps to one row" to "category","Search keyboard automatically" to "keyboard","Search result order" to "sort","Allow contacts access" to "person",
-    "SearXNG server" to "globe","Web search" to "globe","Configure AI Support" to "spark","Send AI questions directly" to "spark","Wallpapers" to "wallpaper",
+    "GoreeCloud Search server" to "globe","Web search" to "globe","Configure AI Support" to "spark","Send AI questions directly" to "spark","Wallpapers" to "wallpaper",
     "Choose own wallpaper" to "wallpaper","Icon size" to "size","Icon labels" to "label","Personal app badges" to "person","Icon shape" to "shape",
     "Icon pack" to "category","Launcher theme" to "theme","Home gestures" to "touch","Set as default launcher" to "home","Request Android Home role" to "home",
     "Create folders by dragging (preview)" to "folder","Show notification badges" to "notification","Android notification access" to "shield",

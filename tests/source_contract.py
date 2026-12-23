@@ -235,17 +235,18 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("null->scheme.surfaceContainerHigh",widgets)
         self.assertNotIn("context.getColor(",widgets)
         self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
+    def test_visual_evidence_lists_match(self):
+        motion=(ROOT/"tests/motion_smoke.py").read_text()
+        workflow=(ROOT/".github/workflows/motion-smoke.yml").read_text()
+        states=re.findall(r'"([a-z-]+)"',re.search(r'VISUAL_STATES=\(([^)]*)\)',motion)[1])
+        self.assertEqual(sorted(states),sorted(re.search(r'for name in ([a-z -]+); do test -s',workflow)[1].split()))
+        self.assertIn("-type f | wc -l)\" = "+str(len(states)),workflow)
+        self.assertEqual(sorted(set(states)),sorted(set(re.findall(r'capture_visual\("([a-z-]+)"\)',motion))))
     def test_physical_feedback_search_home_and_folder_controls(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
-        start=activity.index("}else if(layoutMode==LauncherLayoutMode.SEARCH&&!editing){")
-        end=activity.index("}else if(layoutMode==LauncherLayoutMode.APPS&&!editing){",start)
-        home=activity[start:end]
-        self.assertIn(".then(swipeModifier)",home)
-        self.assertIn("verticalArrangement=Arrangement.Bottom",home)
-        self.assertIn("onLongPress={if(layoutLocked)settingsOpen=true else openEditor()}",home)
-        self.assertNotIn("GlyphButton(",home)
-        self.assertNotIn("Dock workspace",home)
-        self.assertIn('val down=if(layoutMode==LauncherLayoutMode.SEARCH)"search"',activity)
+        # One Home layout. Universal Search opens only from the Home swipe-down gesture.
+        for retired in ("LauncherLayoutMode","layoutMode","Search Only Home","Apps Only Home","LauncherModePicker"):self.assertNotIn(retired,activity)
+        self.assertIn('val down=prefs.getString("swipe_down"',activity)
         folder=activity[activity.index("private fun FolderContents("):activity.index("private fun FolderEditor(")]
         self.assertLess(folder.index('contentDescription="Folder actions"'),folder.index("LazyVerticalGrid("))
         self.assertIn('val target=if(expanded)null else anchor',folder)
@@ -275,8 +276,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('FolderMemberTransfer.eligibleTargets(key,sourceId',activity)
         self.assertIn('Text("Move to folder")',folder)
         self.assertIn("height(gridHeight)",folder)
-        apps=activity[end:activity.index("// Use native pager swipes",end)]
-        self.assertLess(apps.index('Text("Next")'),apps.index("HorizontalPager(appPager"))
+        # Leaving a ranked page needs an answer first, and only the agreed change runs.
+        self.assertIn("if(!rankingExitAgreed)rankingExit=retry",activity)
+        self.assertIn("try{change()}finally{rankingExitAgreed=false}",activity)
         weather=(ROOT/"app/src/main/java/com/goreecloud/launcher/GlanceWeather.kt").read_text()
         self.assertIn("enabled(p)&&p[CONSENT]==true&&permission",weather)
         self.assertIn('const val PROVIDER="https://api.open-meteo.com"',weather)
@@ -301,12 +303,11 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertNotIn('Text("Delete empty")',activity)
         self.assertNotIn('Editing recommendations switches to Manual',activity)
-        self.assertIn('overview=false;editing=layoutMode!=LauncherLayoutMode.STANDARD}else scope.launch',activity)
-        self.assertIn('LauncherLayoutMode.darkEditor(layoutMode,overview,editing,opaqueOverlay)',activity)
-        self.assertIn('LauncherPresentation.darkStatusIcons(light&&!darkEditor,opaqueOverlay,backdrop)',activity)
+        self.assertIn('overview=false}else scope.launch',activity)
+        self.assertIn('LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)',activity)
         self.assertIn('contentDescription="Edit shortcuts"',activity)
         footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('actions.chunked(actionColumns)')]
-        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Layout','Settings'])
+        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Settings'])
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.cellHeight(',activity)
@@ -439,17 +440,10 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('HomeSearchBar',activity)
         self.assertNotIn('UniversalSearch.calculate(searchQuery)',activity)
         self.assertNotIn('UniversalSearch.rank(searchQuery',activity)
-        # Standard uses the home gesture; alternative modes expose deliberate Home search controls.
-        self.assertEqual(activity.count('searchOverlay=searchMode'),3)
-        alternate=activity[activity.index('}else if(layoutMode==LauncherLayoutMode.SEARCH&&!editing)'):activity.index('drawerTransition.AnimatedContent')]
-        self.assertEqual(alternate.count('searchOverlay=searchMode'),2)
-        self.assertNotIn('drawer=true',alternate)
-        self.assertNotIn('WidgetArea(',alternate)
-        self.assertNotIn('FolderTile(',alternate)
-        self.assertIn('LauncherLayoutMode.page(eligible,index,capacity)',alternate)
-        self.assertIn('searchOnly&&query.isBlank()',activity)
-        self.assertIn('LauncherModePicker(draftLayoutMode)',activity)
-        self.assertIn('LauncherModePicker(options.layoutMode)',(base/'SetupWizard.kt').read_text())
+        # The Home gesture is the only way in: no widget, shortcut or button.
+        self.assertEqual(activity.count('searchOverlay=searchMode'),1)
+        gesture=activity[activity.index('val currentGesture by'):activity.index('searchOverlay=searchMode')]
+        self.assertLess(len(gesture),1200)
     def test_app_pin_and_opt_in_ai_boundaries(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
@@ -524,7 +518,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("LauncherSearchField(query",settings)
         self.assertIn("SettingsHeader(",settings)
         self.assertIn("SettingsHeader(title,back=",search)
-        self.assertIn('SettingEntry("SearXNG server"',activity)
+        self.assertIn('SettingEntry("GoreeCloud Search server"',activity)
         self.assertIn('SettingEntry("Web search"',activity)
         # Every existing settings category is exposed once by the landing catalog.
         import re
@@ -571,7 +565,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('BackHandler(enabled=!holding,onBack=close)',activity)
         self.assertIn('contentDescription="App shortcut actions"',activity)
         self.assertIn('val menuHeight=LauncherPresentation.menuMaxHeightDp(maxHeight.value).dp',activity)
-        self.assertIn('.width(300.dp).heightIn(max=menuHeight)',activity)
+        self.assertIn('.width(LauncherPresentation.menuWidthDp(tileColumns,maxWidth.value).dp).heightIn(max=menuHeight)',activity)
         self.assertIn('Column(Modifier.weight(1f,fill=false).fillMaxWidth().clipToBounds().semantics{contentDescription="App shortcut actions"}.verticalScroll(rememberScrollState()))',activity)
         # Open only at the final size, so late shortcuts cannot move an anchored panel.
         self.assertIn('if(offset!=null&&nativeActions!=null)child.place(x,y)',activity)
@@ -769,7 +763,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("weight(1f,fill=immersive)",search)
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
-        self.assertIn('if(!appsEnabled||(searchOnly&&query.isBlank()))emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))',search)
+        self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))',search)
         self.assertIn('matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))',search)
         self.assertIn('expandedApps=!expandedApps',search)
         self.assertIn('prefs.getBoolean(SearchConversions.COMPACT,false)',search)
@@ -792,10 +786,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('find("1 matching setting")',upgrade)
         self.assertIn('find("AI Support configuration")',upgrade)
         self.assertIn('find("Configured")',upgrade)
-        self.assertIn('SettingEntry("SearXNG server"',activity)
+        self.assertIn('SettingEntry("GoreeCloud Search server"',activity)
         self.assertIn('SettingEntry("Web search"',activity)
-        self.assertIn('if(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))==null)open("searchServer")',activity)
-        self.assertIn('putString(WebSearchEngine.ORIGIN_KEY,next).putBoolean(WebSearchEngine.ENABLED_KEY,false)',activity)
+        self.assertIn('{open("searchServer")}',activity)
+        self.assertIn('putString(WebSearchEngine.ORIGIN_KEY,next).commit()',activity)
         self.assertIn('SearchServerEditor(',page)
         editor=activity[activity.index("private fun SearchCredentialEditor"):activity.index("private fun UniversalSearchOverlay")]
         self.assertIn('securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn',editor)
@@ -832,9 +826,9 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("s.`package` in allowed",native)
         self.assertIn("contactPermission.launch(android.Manifest.permission.READ_CONTACTS)",activity)
         self.assertIn("NativeSearchSources.webUri(webOrigin,query)",activity)
-        self.assertIn("getBoolean(WebSearchEngine.ENABLED_KEY,false)",activity)
-        self.assertIn("val webEnabled = webOrigin != null && webRequested",activity)
-        self.assertIn("putString(WebSearchEngine.ORIGIN_KEY,next).putBoolean(WebSearchEngine.ENABLED_KEY,false)",activity)
+        self.assertIn("getBoolean(WebSearchEngine.ENABLED_KEY,true)",activity)
+        self.assertIn("val webEnabled = webRequested",activity)
+        self.assertIn("putString(WebSearchEngine.ORIGIN_KEY,next).commit()",activity)
         self.assertNotIn('getBoolean("search_web_enabled"',activity)
         backup=(base/"LayoutBackup.kt").read_text()
         self.assertNotIn("search_web_origin",backup)
@@ -887,22 +881,26 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('"search_result_order" to SearchOrder.labels.keys',(base/"LayoutBackup.kt").read_text())
         self.assertIn('"device_settings" -> runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}',activity)
         self.assertIn('"notification_access" -> openNotificationAccess()',activity)
-    def test_native_icon_swipe_and_searxng_only(self):
+    def test_native_icon_swipe_and_web_providers(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("iconSwipeAction(target.key)",activity)
         self.assertIn("if(action!=null)launchApp(action)",activity)
-        self.assertIn("acceptsSwipe={source->layoutMode==LauncherLayoutMode.STANDARD&&settled&&!drawer&&!editing",activity)
+        self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
         engine=(base/"WebSearchEngine.kt").read_text()
         self.assertNotIn("const val ENDPOINT",engine)
         self.assertNotIn("goreecloud.com",engine)
-        self.assertIn('requireNotNull(origin(server))',engine)
-        self.assertIn('return selected + "/search?q="',engine)
+        # Only the connected GoreeCloud Search server, then Startpage. The query leaves only on a tap.
+        self.assertIn('origin(server)?.let { "$it/search?q=" } ?: FALLBACK',engine)
+        self.assertIn('const val FALLBACK = "https://www.startpage.com/sp/search?query="',engine)
+        self.assertEqual(engine.count('"https://'),2)
+        self.assertEqual(activity.count("NativeSearchSources.webUri("),1)
+        self.assertIn("TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)))",activity)
         self.assertIn('uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null',engine)
         self.assertIn('uri.scheme.equals("https", ignoreCase = true)',engine)
         self.assertNotIn("webEngine",activity)
         self.assertNotIn("Web search engine",(base/"UniversalSearchSettingsPage.kt").read_text())
-        self.assertIn('Text("Search SearXNG")',activity)
+        self.assertIn('Text("Search ${WebSearchEngine.label(webOrigin)}")',activity)
         self.assertNotIn("search.brave.com",engine)
         self.assertNotIn("duckduckgo.com",engine)
         self.assertNotIn("google.com",engine)

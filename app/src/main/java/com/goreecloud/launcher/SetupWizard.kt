@@ -64,14 +64,11 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                         Text("Welcome to GoreeCloud Launcher. A private, customizable home for your Android device.",style=MaterialTheme.typography.bodyLarge)
                         InfoCard("Your device. Your choices.","No account, advertising or analytics. Search stays on-device by default; optional AI sends only a question you explicitly approve. You choose whether to keep local app launch history.")
                         InfoCard(if(fresh)"A clean starting point" else "Keep your current home",if(fresh)"Two pages, 6 rows × 5 columns, up to ten apps above a five-app dock. Page two starts empty." else "Setup changes only the preferences you choose. Existing shortcuts, pages and widgets are not replaced.")
-                        OutlinedButton(onClick={options=SetupOptions(light=initial.light,layoutMode=initial.layoutMode);step=steps.lastIndex},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
+                        OutlinedButton(onClick={options=SetupOptions(light=initial.light);step=steps.lastIndex},modifier=Modifier.fillMaxWidth()){Text("Review recommended settings")}
                         Text("Or continue through each step to customize your setup.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
                     }
                     1->{
                         StepTitle("Design your home","Choose the grid that fits your screen. You can change it later.")
-                        Text("Launcher layout mode",style=MaterialTheme.typography.titleMedium)
-                        LauncherModePicker(options.layoutMode){options=options.copy(layoutMode=it)}
-                        if(options.layoutMode!=LauncherLayoutMode.STANDARD)InfoCard("Standard layout is retained","Home shortcuts, folders, dock and widgets are preserved for Standard Mode. The settings below configure that saved layout.")
                         ToggleCard("Show dock","Keep essential apps within reach",options.dock){options=options.copy(dock=it)}
                         if(options.dock){
                             NumberChoices("Dock apps per page",DockLayout.slotRange.toList(),options.dockSlots){options=options.copy(dockSlots=it)}
@@ -138,7 +135,6 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                     7->{StepTitle("A few things to try","Practice gestures here without changing your actual home.");GesturePractice();LauncherTips()}
                     else->{
                         StepTitle("You're ready","Review your preferences before saving.")
-                        InfoCard("Launcher layout mode",LauncherLayoutMode.labels.getValue(options.layoutMode))
                         InfoCard("Home"," ${options.rows} rows × ${options.columns} columns · ${modeLabel(options.homeMode)} · dock ${if(options.dock)"${options.dockSlots} apps" else "off"} · ${if(options.light)"Light" else "Dark"} theme")
                         InfoCard("App drawer","${options.drawerRows} rows × ${options.drawerColumns} columns · app search hidden by default · categories ${if(options.categories)"on" else "off"}")
                         InfoCard("Gestures","Swipe up: ${gestureLabel(options.up)} · Swipe down: ${gestureLabel(options.down)} · Double tap: ${gestureLabel(options.doubleTap)}")

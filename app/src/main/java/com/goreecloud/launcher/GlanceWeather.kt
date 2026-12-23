@@ -23,10 +23,12 @@ internal object GlanceWeather {
     const val ORIGIN="glance_weather_origin"
     const val LATITUDE="glance_weather_latitude"
     const val LONGITUDE="glance_weather_longitude"
-    const val FAHRENHEIT="glance_weather_fahrenheit"
+    // Builds before 70 stored Celsius without asking, so the earlier value is not read.
+    const val FAHRENHEIT="glance_weather_unit_fahrenheit"
+    private const val OLD_UNIT="glance_weather_fahrenheit"
     const val CONSENT="glance_weather_open_meteo_consent"
     const val PROVIDER="https://api.open-meteo.com"
-    val keys=setOf(ENABLED,ORIGIN,LATITUDE,LONGITUDE,FAHRENHEIT,CONSENT)
+    val keys=setOf(ENABLED,ORIGIN,LATITUDE,LONGITUDE,FAHRENHEIT,OLD_UNIT,CONSENT)
     const val CACHE_MS=3_600_000L
     const val REFRESH_MS=900_000L
     /** Minimum spacing after a canceled or failed request; successful requests keep REFRESH_MS. */
@@ -74,7 +76,7 @@ internal object GlanceWeather {
     }
     fun enabled(p:Map<String,*>)=(p[ENABLED] as? Boolean)?:true
     fun authorized(p:Map<String,*>,permission:Boolean)=enabled(p)&&p[CONSENT]==true&&permission
-    fun fahrenheit(p:Map<String,*>)=p[FAHRENHEIT] as? Boolean?:false
+    fun fahrenheit(p:Map<String,*>)=p[FAHRENHEIT] as? Boolean?:true
     fun configuration(lat:Double,lon:Double,fahrenheit:Boolean):Config?{
         if(!lat.isFinite()||!lon.isFinite()||lat !in -90.0..90.0||lon !in -180.0..180.0)return null
         // Quantize before constructing a request; never persist the input coordinates.

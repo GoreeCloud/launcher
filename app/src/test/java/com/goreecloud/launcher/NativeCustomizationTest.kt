@@ -33,8 +33,11 @@ class NativeCustomizationTest {
         assertEquals("https://search.example",WebSearchEngine.origin("HTTPS://SEARCH.EXAMPLE:443/"))
         for(raw in listOf(null,"","http://search.example","https://user:secret@search.example","https://search.example/path","https://search.example?x=1","https://search.example#fragment","https://search.example:99999","https://search.example:","https://search.example.evil/path")){
             assertNull(raw,WebSearchEngine.origin(raw))
-            assertThrows(IllegalArgumentException::class.java){WebSearchEngine.url(raw,q)}
+            assertEquals("https://www.startpage.com/sp/search?query=a+%26+b%23c%3F%E2%98%83",WebSearchEngine.url(raw,q))
+            assertEquals("Startpage",WebSearchEngine.label(raw))
         }
+        assertEquals("GoreeCloud Search",WebSearchEngine.label("https://search.example"))
+        assertThrows(IllegalArgumentException::class.java){WebSearchEngine.url(null," ")}
         assertFalse(WebSearchEngine.url("https://search.example","https://evil.example").contains("https://evil.example"))
     }
     @Test fun configuredSearchOriginAndConsentAreDeviceLocal(){

@@ -33,7 +33,7 @@ def run(*parts):
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
                "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
-               "search-only","glance-weather","folder-compact","folder-expanded","settings-category")
+               "app-menu","glance-weather","folder-compact","folder-expanded","settings-category")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -222,8 +222,7 @@ def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
     tap("Get started")
     wait_for("Design your home")
-    for mode in ("Search Only Mode","Apps Only Mode","Standard Mode"):
-        settings_item("Layout mode: "+mode,key="content-desc")
+    assert not any("layout mode" in ((n.get("text") or "")+(n.get("content-desc") or "")).lower() for n in tree()),"Setup still offers retired Home layouts"
     for capacity in (4,5,6):
         settings_item("Dock apps per page: "+str(capacity),key="content-desc")
     tap("Continue")
@@ -641,59 +640,6 @@ def exercise_local_file_search():
     finally:
         for f in (root+"/"+match,root+"/nested/"+nested,root+"/"+other):run("shell","rm","-f",f)
         run("shell","rmdir",root+"/nested",root)
-
-def exercise_launcher_layout_modes():
-    def stored_layout():
-        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
-        return {n.get("name"):n.text or n.get("value") or "" for n in root
-                if n.get("name") in ("home","dock","page_count","home_page_1","home_slots_0","home_slots_1")
-                or n.get("name","").startswith(("widget_","members_folder:","name_folder:","home_default_"))}
-    def choose(label):
-        wait_for("Launcher layout mode")
-        tap("Layout mode: "+label,"content-desc");tap("Save")
-    before=stored_layout()
-    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
-    settings_item("Launcher layout mode");choose("Search Only Mode")
-    wait_for("Search Only Home","content-desc")
-    nodes=tree()
-    assert not any(n.get("content-desc") in ("Home workspace","Dock workspace","Default folder GoreeCloud","Default folder Productivity","At a glance","AAA Launcher QA") for n in nodes)
-    assert not any(n.get("content-desc") in ("Home Editor","Launcher Settings") for n in nodes),"Search Only Home exposes toolbar buttons"
-    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
-    sl,st,sr,sb=bounds(wait_for("Search your device"))
-    assert st>=t+(b-t)*.80 and sb>=b-(b-t)*.06,"Search bar is not at the bottom"
-    capture_visual("search-only")
-    touch("swipe",(l+r)//2,t+40,(l+r)//2,t+(b-t)//2,350)
-    wait_for("Universal Search query","content-desc");tap("Close Universal Search","content-desc")
-    tap("Search your device");wait_for("Universal Search query","content-desc")
-    assert not any("AAA Launcher QA" in (n.get("content-desc") or "") for n in tree()),"Idle search exposed app suggestions"
-    wait_search_input(cleared=True)
-    touch("text","AAA%sLauncher%sQA")
-    wait_search_input(expected="AAA Launcher QA")
-    wait_for("AAA Launcher QA, Standard profile","content-desc")
-    tap("Close Universal Search","content-desc")
-    l,t,r,b=bounds(wait_for("Search Only Home","content-desc"))
-    x=(l+r)//2;y=t+(b-t)//3
-    touch("swipe",x,y,x,y,850);wait_for("Home Editor")
-    tap("Layout");choose("Apps Only Mode")
-    wait_for("Apps Only Home","content-desc");wait_for("AAA Launcher QA","content-desc")
-    assert not any(n.get("content-desc")=="Dock workspace" or n.get("text")=="All profiles" for n in tree())
-    nodes=tree()
-    indicator=next((re.fullmatch(r"Page 1 of ([1-9][0-9]*)",n.get("text") or "") for n in nodes if re.fullmatch(r"Page 1 of ([1-9][0-9]*)",n.get("text") or "")),None)
-    assert indicator,"Apps Only pagination unavailable"
-    page_count=int(indicator.group(1))
-    if page_count>1:
-        tap("Next");wait_for(f"Page 2 of {page_count}")
-        tap("Launcher Settings","content-desc");wait_for("Launcher Settings")
-        tap("Back from settings","content-desc");wait_for(f"Page 2 of {page_count}")
-        tap("Previous");wait_for(f"Page 1 of {page_count}")
-    assert stored_layout()==before,"Alternative presentation rewrote saved layout"
-    run("shell","am","force-stop",PKG)
-    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-    wait_for("Apps Only Home","content-desc")
-    tap("Launcher Settings","content-desc");settings_item("Launcher layout mode");choose("Standard Mode")
-    wait_for("Page 1 of 2","content-desc")
-    assert stored_layout()==before,"Mode switch rewrote Standard workspace"
-    print("PASS mode selectors, search-only idle privacy, apps-only pages, restart and Standard layout restoration",flush=True)
 
 def exercise_default_home_items(*, remove_defaults=True):
     # Test the actual default Home before the independent legacy interaction fixture.
@@ -1146,6 +1092,58 @@ except (AssertionError,subprocess.SubprocessError,ET.ParseError):
         except (subprocess.SubprocessError,OSError):
             print("Startup diagnostic unavailable: "+label,flush=True)
     raise
+def exercise_ranking_exit():
+    def prefs():
+        return {n.get("name"):n.text or n.get("value") or "" for n in ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))}
+    def wait_mode(expected):
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline:
+            if prefs().get("home_mode")==expected:return
+            time.sleep(.25)
+        raise AssertionError("Home app selection is not "+expected)
+    def remove_first():
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            nodes=tree();dock=bounds(next(n for n in nodes if n.get("content-desc")=="Dock workspace"))
+            page=bounds(next(n for n in nodes if n.get("content-desc")=="Home workspace"))
+            apps=[n for n in nodes if n.get("long-clickable")=="true" and n.get("content-desc") and page[1]<=bounds(n)[1]<dock[1]
+                  and not n.get("content-desc").startswith(("Default folder","Folder","At a glance","Home workspace"))]
+            if apps:break
+            time.sleep(.5)
+        else:raise AssertionError("Ranked Home is empty")
+        name=apps[0].get("content-desc");x,y=center(apps[0]);touch("swipe",x,y,x,y,900)
+        wait_for("Close app shortcuts","content-desc")
+        wait_for("App shortcut actions","content-desc");wait_for("Remove from page")
+        nodes=tree()
+        def target(label):
+            # The label is a child of the button; measure the smallest button around it.
+            inner=bounds(next(n for n in nodes if n.get("text")==label))
+            around=[box for box in (bounds(n) for n in nodes if n.get("clickable")=="true")
+                    if box[0]<=inner[0] and box[1]<=inner[1] and box[2]>=inner[2] and box[3]>=inner[3]]
+            assert around,"No menu button around "+label
+            return min(around,key=lambda box:(box[2]-box[0])*(box[3]-box[1]))
+        targets={label:target(label) for label in ("Lock","App info","Move app","Remove from page")}
+        for label,box in targets.items():
+            assert min(box[2]-box[0],box[3]-box[1])>=47*density,f"Menu target too small: {label} {box}"
+        assert targets["Lock"][1]==targets["App info"][1] and targets["Move app"][1]==targets["Remove from page"][1],f"Menu actions are not side by side: {targets}"
+        tap("Remove from page");wait_for("Switch to manual?")
+        return name
+    density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+    # Earlier checks can leave the drawer open.
+    if any(n.get("text")=="All profiles" for n in tree()):touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
+    swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
+    settings_item("Home app selection");wait_for("Choose home apps");tap("Most used");tap("Save")
+    wait_for("Launcher Settings");tap("Back from settings","content-desc");wait_for("All profiles")
+    touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc");wait_mode("frequent")
+    saved=prefs().get("home")
+    name=remove_first();tap("Keep ranking");wait_for("Page 1 of 2","content-desc");wait_for(name,"content-desc")
+    wait_mode("frequent");assert prefs().get("home")==saved,"Declined change altered saved shortcuts"
+    assert remove_first()==name;tap("Switch to manual");wait_mode("manual")
+    wait_for("Page 1 of 2","content-desc")
+    assert not any(n.get("content-desc")==name for n in tree()),"Agreed change did not run"
+    print("PASS compact menu targets and ranking exit warning, declined and agreed",flush=True)
+
 def exercise_centered_defaults():
     # Verify the real fresh layout before using a two-page legacy regression fixture.
     wait_for("Page 2 of 3","content-desc")
@@ -1353,10 +1351,10 @@ if args.focused=="interactions":
     tap("Review recommended settings")
     tap("Finish setup without changing default")
     exercise_centered_defaults()
-    exercise_launcher_layout_modes()
     exercise_default_home_items()
     exercise_local_file_search()
     exercise_interactions()
+    exercise_ranking_exit()
     print("PASS focused interaction acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="profiles":
@@ -1371,9 +1369,6 @@ wait_for("Set as default launcher")
 tap("Finish setup without changing default")
 exercise_centered_defaults()
 print("PASS first-launch review and optional default action",flush=True)
-# Capture Search Only on the same synthetic device and verify actual gestures
-# before returning to the untouched Standard workspace.
-exercise_launcher_layout_modes()
 # The full visual-evidence gate requires both folder modes as well as the
 # independent user-created folder. Keep the default Home fixture intact.
 exercise_default_home_items(remove_defaults=False)
@@ -1424,42 +1419,46 @@ assert result[1]>=max(category_bounds[3],files_bounds[3]),"Search result overlap
 print("PASS consolidated typed search toolbar",flush=True)
 assert_search_has_no_ai_footer()
 density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
-assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Fresh installation exposed unconfigured web search"
+# Without a connected server the fallback is offered, and nothing opens until it is tapped.
+fallback=bounds(wait_for("Search Startpage"))
+assert fallback[1]>=result[3],"Web action overlaps results"
 tap("Universal Search Settings","content-desc")
 wait_for("Launcher Settings")
 capture_visual("search-settings-light")
-settings_item("SearXNG server")
-wait_for("SearXNG server")
-tap("Your SearXNG HTTPS origin")
+settings_item("GoreeCloud Search server")
+wait_for("GoreeCloud Search server")
+tap("Your server HTTPS address")
 touch("text","https://search.example")
 tap("Save server")
 wait_for("Launcher Settings")
-# Saving alone must not grant consent.
-tap("Back from settings","content-desc")
-wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Server save enabled search without consent"
-tap("Universal Search Settings","content-desc")
-settings_item("Web search")
 tap("Back from settings","content-desc")
 result=bounds(wait_for("AAA Launcher QA, Standard profile","content-desc"))
-web_row=bounds(wait_for("Search SearXNG"))
-assert web_row[1]>=result[3],"Search SearXNG overlaps results"
+web_row=bounds(wait_for("Search GoreeCloud Search"))
+assert not any(n.get("text")=="Search Startpage" for n in tree()),"Fallback offered beside the connected server"
+assert web_row[1]>=result[3],"Web action overlaps results"
 assert web_row[1]-result[3]<=int(40*density),"Unnecessary blank space around web action"
 tap("All results ▾")
 tap("Apps")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search SearXNG" for n in tree()),"App-only filter exposed browser action"
+assert not any(n.get("text")=="Search GoreeCloud Search" for n in tree()),"App-only filter exposed browser action"
 tap("Apps ▾")
 tap("All results")
-wait_for("Search SearXNG")
+wait_for("Search GoreeCloud Search")
+# Turning web search off removes every web action.
+tap("Universal Search Settings","content-desc")
+settings_item("Web search")
+tap("Back from settings","content-desc")
+wait_for("AAA Launcher QA, Standard profile","content-desc")
+assert not any((n.get("text") or "").startswith(("Search GoreeCloud Search","Search Startpage")) for n in tree()),"Disabled web search still offered"
 # Never activate the browser action against a real server in the fixture.
 tap("Universal Search Settings","content-desc")
-settings_item("SearXNG server")
+settings_item("Web search")
+settings_item("GoreeCloud Search server")
 tap("Clear server")
 wait_for("Launcher Settings")
 tap("Back from settings","content-desc")
 wait_for("AAA Launcher QA, Standard profile","content-desc")
-assert not any(n.get("text")=="Search SearXNG" for n in tree()),"Clearing server retained web consent"
+wait_for("Search Startpage")
 
 def clear_universal_search():
     tap("Clear search","content-desc")
@@ -1522,7 +1521,7 @@ def open_editor():
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
     plus=bounds(wait_for("Add page","content-desc"))
-    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Layout","Settings")]
+    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Settings")]
     assert all(a[0]<b[0] for a,b in zip(footer,footer[1:])),"Editor footer order is incorrect"
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
     dots=bounds(wait_for("Home Editor page indicators","content-desc"))
@@ -1802,6 +1801,7 @@ header=bounds(wait_for("Close app shortcuts","content-desc"))
 if args.shortcut_evidence is not None:
     args.shortcut_evidence.mkdir(mode=0o700)
 shortcut_evidence("released")
+capture_visual("app-menu")
 assert all(abs(a-b)<=3 for a,b in zip(before_header,header)),f"Home menu jumped on release {before_header} -> {header}"
 actions=wait_for("App shortcut actions","content-desc")
 x1,y1,x2,y2=bounds(actions)

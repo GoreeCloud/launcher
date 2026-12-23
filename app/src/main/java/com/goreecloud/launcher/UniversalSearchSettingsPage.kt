@@ -25,16 +25,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** A scoped editor, not a second settings catalog. Saving a server never grants web consent. */
+/** A scoped editor, not a second settings catalog. */
 @Composable
 internal fun SearchServerEditor(origin:String,close:()->Unit,save:(String)->Unit){
     var draft by remember(origin){mutableStateOf(origin)}
-    GlassDialog(onDismissRequest=close,title={Text("SearXNG server")},text={
+    GlassDialog(onDismissRequest=close,title={Text("GoreeCloud Search server")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
             OutlinedTextField(draft,{draft=it.take(253)},Modifier.fillMaxWidth(),
-                label={Text("Your SearXNG HTTPS origin")},placeholder={Text("https://search.example")},singleLine=true,
+                label={Text("Your server HTTPS address")},placeholder={Text("https://search.example")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-            Text("Use your own server or an explicitly authorized instance. Saving a server disables web search until you enable it again. No fallback.",style=MaterialTheme.typography.bodySmall)
+            Text("Web searches go to this server. Until you connect one, they go to Startpage. Either opens in your browser only when you tap it.",style=MaterialTheme.typography.bodySmall)
             if(origin.isNotBlank())TextButton(onClick={save("")}){Text("Clear server")}
         }
     },confirmButton={TextButton(onClick={save(draft)},enabled=WebSearchEngine.origin(draft)!=null&&WebSearchEngine.origin(draft)!=origin){Text("Save server")}},

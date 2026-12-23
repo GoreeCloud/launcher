@@ -15,7 +15,7 @@ internal object LayoutBackup {
     private val sorts = DrawerOrganization.sortLabels.keys
     private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56,FolderPreferences.COLUMNS to FolderPreferences.columnRange,FolderPreferences.OPACITY to FolderPreferences.opacityRange,FolderPreferences.ROWS to FolderPreferences.rowRange)+HomeCompanions.placementKeys.associateWith{0 until Workspace.MAX_PAGES}
     private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")+HomeCompanions.titles.keys+FolderPreferences.bools+SearchConversions.preferenceKeys
-    private val enums = mapOf("icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)+FolderPreferences.enums+(LauncherLayoutMode.KEY to LauncherLayoutMode.labels.keys)
+    private val enums = mapOf("icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)+FolderPreferences.enums
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
     private fun entries(s:String, limit:Int, predicate:(String)->Boolean): List<String> {
         if(s.isEmpty()) return emptyList()
@@ -133,9 +133,14 @@ internal object LayoutBackup {
             require(p.getProperty("search_web_engine") in setOf("duckduckgo","brave","google","bing")){"Invalid legacy search engine"}
             setOf("search_web_engine")
         }else emptySet()
-        require(p.stringPropertyNames()==out.keys+"format"+legacyEngine){"Unexpected backup fields"}
+        // Builds 62 to 69 could save an alternative Home layout. It no longer exists, so it is checked and ignored.
+        val legacyLayout=if(p.containsKey("launcher_layout_mode")){
+            require(p.getProperty("launcher_layout_mode") in setOf("standard","search_only","apps_only")){"Invalid legacy layout"}
+            setOf("launcher_layout_mode")
+        }else emptySet()
+        require(p.stringPropertyNames()==out.keys+"format"+legacyEngine+legacyLayout){"Unexpected backup fields"}
         return out
     }
-    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key=="search_web_engine"||key in ints||key in bools||key in enums||key in HomeCompanions.cellKeys||
+    fun ownedKey(key:String):Boolean = key=="home"||key=="dock"||key=="hidden"||key=="favorites"||key=="icon_pack"||key=="search_web_engine"||key=="launcher_layout_mode"||key in ints||key in bools||key in enums||key in HomeCompanions.cellKeys||
         HomePageSettings.owns(key)||Regex("home_page_[1-7]").matches(key)||Regex("home_slots_[0-7]").matches(key)||key.startsWith("name_folder:")||key.startsWith("members_folder:")||Personalization.owns(key)
 }
