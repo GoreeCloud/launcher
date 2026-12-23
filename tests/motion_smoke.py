@@ -589,7 +589,11 @@ def exercise_work_home():
         print("PASS paused Work keeps two homes and returns unchanged",flush=True)
     finally:
         run("shell","pm","remove-user",str(profile))
-    start();wait_for("Work profile removed",timeout=45);tap("OK")
+    start()
+    try:wait_for("Work profile removed",timeout=45)
+    except AssertionError:
+        print("Work keys left:",sorted(k for k in saved() if k.startswith("work_")),"| users:",run("shell","pm","list","users"),flush=True);raise
+    tap("OK")
     wait_for("Page 1 of 2","content-desc")
     state=saved()
     assert not any(k.startswith("work_") for k in state),"Work data remained after removal"

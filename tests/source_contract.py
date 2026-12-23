@@ -243,7 +243,7 @@ class ManifestTests(unittest.TestCase):
             start=activity.index("private fun "+name+"(");self.assertIn("crossesHome(",activity[start:start+3600].split("\n    }\n")[0],name)
         self.assertIn("if(crossesHome(key,from?:if(source==\"dock\")activePage() else null,t.page))return false",activity)
         self.assertIn("if(workGone()){eraseWorkHome(true);return@LaunchedEffect}",activity)
-        self.assertEqual(activity.count("eraseWorkHome(true)"),1);self.assertEqual(activity.count("eraseWorkHome(false)"),1)
+        self.assertEqual(activity.count("eraseWorkHome(true)"),2);self.assertEqual(activity.count("if(workGone()){eraseWorkHome(true);return@LaunchedEffect}"),2);self.assertEqual(activity.count("eraseWorkHome(false)"),1)
         self.assertIn("getUserForSerialNumber(serial)==null}.getOrDefault(false)",activity)
         backup=(base/"LayoutBackup.kt").read_text()
         for word in ("WorkSpace","work_profile","titles.keys"):self.assertNotIn(word,backup)
@@ -622,6 +622,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(user==android.os.Process.myUserHandle())loadApps() else profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
+        self.assertIn("if(isWorkPage(page))workAvailable&&currentRelated()!=null else",activity)
+        self.assertIn("filter(::autoPage).all{rankingSavable(it)}",activity)
         for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to,if(dissolve)memberPage else null)"):
             self.assertIn(guard,activity)
 

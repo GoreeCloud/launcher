@@ -7,6 +7,8 @@ import android.content.SharedPreferences
  * Work data has its own keys. Personal pages keep theirs, so the ones that are not shown are never rewritten.
  */
 internal object WorkSpace {
+    const val REMOVAL_CHECKS=15
+    const val REMOVAL_CHECK_MS=2_000L
     const val SERIAL="work_profile_serial"
     const val ASKED="work_profile_asked"
     const val REMOVED="work_profile_removed_notice"

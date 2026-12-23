@@ -612,6 +612,7 @@ class HomeActivity : ComponentActivity() {
         revision++
         val scope=resumeProfileScope()
         if(AppRefreshPolicy.invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope))profileRevision++
+        if(workGone())profileRevision++
         lastResumeProfileScope=scope
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
@@ -737,6 +738,8 @@ class HomeActivity : ComponentActivity() {
         return UsageRank.recommendations(eligible,excluded+pinned,localUsageRecords(),homeMode(page),HomeDefaults.homeCount(columns))
     }
     private fun rankingReady(page:Int)=if(isWorkPage(page))workAvailable&&relatedCatalog!=null else AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null)
+    /** Saving a ranked page needs the current catalog; a stale one may miss apps and would be kept for good. */
+    private fun rankingSavable(page:Int)=if(isWorkPage(page))workAvailable&&currentRelated()!=null else AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)
     private fun displayedTiles(page:Int,columns:Int):List<String> {
         val manual=list(Workspace.pageKey(page))
         if(!autoPage(page))return manual
@@ -754,7 +757,7 @@ class HomeActivity : ComponentActivity() {
     private var rankingExitAgreed=false
     private fun allowAutomaticPageEdit(vararg pages:Int?,retry:()->Unit):Boolean{
         if(pages.none{it!=null&&autoPage(it)})return true
-        if(pages.filterNotNull().filter(::autoPage).all{rankingReady(it)}){
+        if(pages.filterNotNull().filter(::autoPage).all{rankingSavable(it)}){
             if(!rankingExitAgreed)rankingExit=retry
             return rankingExitAgreed
         }
@@ -1599,6 +1602,11 @@ class HomeActivity : ComponentActivity() {
                 val available=workUser()?.let{user->runCatching{profileAvailable(getSystemService(android.content.pm.LauncherApps::class.java),user)}.getOrDefault(false)}?:true
                 val snapshot=if(needsRelated)withContext(Dispatchers.IO){relatedApps()} else null
                 if(generation==profileRevision){workAvailable=available;relatedCatalog=snapshot;relatedCatalogRevision=generation}
+                // Android announces a removal before it finishes, so the profile can still resolve above.
+                if(twoHomes()&&!available)repeat(WorkSpace.REMOVAL_CHECKS){
+                    kotlinx.coroutines.delay(WorkSpace.REMOVAL_CHECK_MS)
+                    if(workGone()){eraseWorkHome(true);return@LaunchedEffect}
+                }
             }
             val related=currentRelated()
             val workApps=related?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}.associateBy{it.entry.key}
