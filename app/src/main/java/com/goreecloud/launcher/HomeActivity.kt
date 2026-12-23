@@ -2828,7 +2828,7 @@ class HomeActivity : ComponentActivity() {
                     if(query.isBlank()&&appsEnabled){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                             SearchDiscovery.tabs.forEach{section->
-                                Column(Modifier.weight(1f).heightIn(min=40.dp).clip(RoundedCornerShape(12.dp)).clickable{tab=section}
+                                Column(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable{tab=section}
                                     .semantics{selected=tab==section;role=Role.Tab},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                     Text(section,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,
                                         color=if(tab==section)scheme.primary else scheme.onSurfaceVariant)
@@ -3498,7 +3498,7 @@ class HomeActivity : ComponentActivity() {
         val title=widgetName(target.id)
         val otherFree=hasOtherPages&&(0 until pages()).any{it!=target.page&&WidgetSlots.freeSlot(widgetIds(it))!=null}
         val glyph:MenuGlyph={kind,ink,size->Glyph(kind,ink,size)}
-        GlassPanel("Widget options",title+" · Page "+(target.page+1)+(span?.let{" · Row ${it.row+1}, column ${it.col+1} · ${it.w} × ${it.h}"}?:""),"Close widget options",close,glyph,280.dp){
+        GlassPanel("Widget options",title+(span?.let{" · ${it.w} × ${it.h}"}?:""),"Close widget options",close,glyph,280.dp){
             fun edit(label:String,kind:String,change:(HomeGrid.Page,String)->HomeGrid.Span?)=MenuItem(label,kind,change(grid,block)!=null){widgetEdit(target,change)}
             val columns=LauncherPresentation.menuColumns(8,LocalDensity.current.fontScale)
             Column(Modifier.verticalScroll(rememberScrollState())){

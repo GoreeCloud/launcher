@@ -222,8 +222,7 @@ def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
     tap("Get started")
     wait_for("Design your home")
-    for mode in ("Search Only Mode","Apps Only Mode","Standard Mode"):
-        settings_item("Layout mode: "+mode,key="content-desc")
+    assert not any("layout mode" in ((n.get("text") or "")+(n.get("content-desc") or "")).lower() for n in tree()),"Setup still offers retired Home layouts"
     for capacity in (4,5,6):
         settings_item("Dock apps per page: "+str(capacity),key="content-desc")
     tap("Continue")

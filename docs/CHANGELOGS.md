@@ -4,7 +4,7 @@
 
 - App, folder, widget and default item menus show their actions as a grid of labeled icons that fills the panel. Less frequent actions open from the menu header. Touch targets stay at least 48dp, and screen readers get the full action name. Large text uses fewer columns.
 - Choice lists have the title and close control on one line and no unused button row.
-- Universal Search uses tighter rows, narrower tabs and two columns for contacts and app shortcuts, so more results fit without scrolling.
+- Universal Search uses tighter rows and two columns for contacts and app shortcuts, so more results fit without scrolling.
 - Web search uses a connected GoreeCloud Search server, or Startpage until one is connected. It opens the browser only when tapped and can be turned off. A server saved earlier stays connected, and an earlier choice to keep web search off is kept.
 - Changing a ranked Home page, by menu or by dragging, first explains that ranking will turn off. Keep ranking leaves everything as it was.
 - The Search Only and Apps Only Home layouts and their settings are removed. The saved Home pages, dock, folders and widgets are shown again. Older layout backups remain importable.
