@@ -1,0 +1,132 @@
+package com.goreecloud.launcher
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.core.graphics.scale
+import java.io.File
+import kotlin.math.floor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** One wallpaper per profile, drawn by the launcher. The Android home and lock wallpapers are never changed. */
+internal object HomeWallpaper {
+    const val ANDROID="android"
+    const val PHOTO="photo"
+    const val DEFAULT_WORK="Obsidian Glass"
+    val dimRange=0..60
+    fun key(work:Boolean)=if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"
+    fun dimKey(work:Boolean)=key(work)+"_dim"
+    fun versionKey(work:Boolean)=key(work)+"_version"
+    fun photoFile(work:Boolean)=if(work)"wallpaper-work.jpg" else "wallpaper-personal.jpg"
+    fun design(choice:String,work:Boolean)=WallpaperCollection.forProfile(work).firstOrNull{WallpaperCollection.designs[it].name==choice}?:-1
+    /** Personal keeps the Android wallpaper until the person chooses. Work always starts with its own. */
+    fun choice(raw:Map<String,*>,work:Boolean):String{
+        val saved=raw[key(work)] as? String
+        return saved?.takeIf{it==ANDROID||it==PHOTO||design(it,work)>=0}?:if(work)DEFAULT_WORK else ANDROID
+    }
+    fun dim(raw:Map<String,*>,work:Boolean)=((raw[dimKey(work)] as? Int)?:0).coerceIn(dimRange)/100f
+    /** How much of the Work home is on screen, from 0 to 1, at a pager position. */
+    fun workShare(position:Float,count:Int,twoHomes:Boolean):Float{
+        if(!twoHomes)return 0f
+        val base=floor(position).toInt();val part=position-base
+        fun isWork(page:Int)=LoopingHomePages.logical(count,page)==WorkSpace.PAGE
+        return (if(isWork(base))1f-part else 0f)+(if(isWork(base+1))part else 0f)
+    }
+    /** Personal stays solid below a Work image, so the swipe never shows a dark gap between them. */
+    fun personalAlpha(share:Float,workDrawn:Boolean)=if(share>=1f)0f else if(workDrawn)1f else 1f-share
+    /** White labels need a darker picture behind them. */
+    fun contrastDim(luminance:Float)=((luminance-.42f)*.6f).coerceIn(0f,.34f)
+}
+
+internal class LoadedWallpaper(val image:ImageBitmap,val contrastDim:Float)
+
+internal object WallpaperLoader {
+    private const val KEPT=2
+    private val cache=LinkedHashMap<String,LoadedWallpaper>()
+    @Synchronized private fun cached(key:String)=cache[key]
+    @Synchronized private fun keep(key:String,value:LoadedWallpaper){
+        cache.remove(key);cache[key]=value
+        while(cache.size>KEPT)cache.remove(cache.keys.first())
+    }
+    fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?{
+        if(choice==HomeWallpaper.ANDROID||width<=0||height<=0)return null
+        val short=minOf(width,height).coerceAtMost(1440);val long=maxOf(width,height).coerceAtMost(3200)
+        val key="$work|$choice|$version|$short|$long"
+        cached(key)?.let{return it}
+        val bitmap=if(choice==HomeWallpaper.PHOTO)BitmapFactory.decodeFile(File(context.filesDir,HomeWallpaper.photoFile(work)).path)
+            else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{WallpaperCollection.render(it,short,long)}
+        return bitmap?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it))).also{loaded->keep(key,loaded)}}
+    }
+    private fun luminance(bitmap:Bitmap):Float{
+        val small=bitmap.scale(16,16);var sum=0f
+        for(x in 0 until 16)for(y in 0 until 16){val c=small.getPixel(x,y)
+            sum+=(.2126f*android.graphics.Color.red(c)+.7152f*android.graphics.Color.green(c)+.0722f*android.graphics.Color.blue(c))/255f}
+        if(small!==bitmap)small.recycle()
+        return sum/256f
+    }
+    /** Copies a chosen photo into private launcher storage, no larger than the screen needs. */
+    fun savePhoto(context:Context,uri:Uri,work:Boolean){
+        val limit=3200
+        val bitmap=if(Build.VERSION.SDK_INT>=28)ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver,uri)){decoder,info,_->
+            decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
+            val longest=maxOf(info.size.width,info.size.height)
+            if(longest>limit)decoder.setTargetSize((info.size.width.toLong()*limit/longest).toInt().coerceAtLeast(1),(info.size.height.toLong()*limit/longest).toInt().coerceAtLeast(1))
+        }else{
+            val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+            context.contentResolver.openInputStream(uri).use{BitmapFactory.decodeStream(it,null,bounds)}
+            var sample=1;while(maxOf(bounds.outWidth,bounds.outHeight)/sample>limit)sample*=2
+            context.contentResolver.openInputStream(uri).use{BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply{inSampleSize=sample})}
+        }
+        checkNotNull(bitmap){"Unreadable image"}
+        val target=File(context.filesDir,HomeWallpaper.photoFile(work));val part=File(context.filesDir,target.name+".part")
+        try{
+            part.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,92,it))}
+            check(part.renameTo(target))
+        }finally{part.delete();bitmap.recycle()}
+    }
+}
+
+@Composable private fun loadedWallpaper(context:Context,raw:Map<String,*>,work:Boolean,width:Int,height:Int):LoadedWallpaper?{
+    val choice=HomeWallpaper.choice(raw,work);val version=(raw[HomeWallpaper.versionKey(work)] as? Int)?:0
+    val loaded by produceState<LoadedWallpaper?>(null,choice,version,width,height){
+        value=withContext(Dispatchers.Default){runCatching{WallpaperLoader.load(context,choice,work,version,width,height)}.getOrNull()}
+    }
+    return loaded
+}
+
+/** Sits behind the Home pages and follows the swipe between Personal and Work. */
+@Composable internal fun HomeWallpaperLayer(context:Context,raw:Map<String,*>,twoHomes:Boolean,count:Int,pager:PagerState,modifier:Modifier=Modifier){
+    BoxWithConstraints(modifier.fillMaxSize()){
+        val personal=loadedWallpaper(context,raw,false,constraints.maxWidth,constraints.maxHeight)
+        val work=if(twoHomes)loadedWallpaper(context,raw,true,constraints.maxWidth,constraints.maxHeight) else null
+        val personalDim=(HomeWallpaper.dim(raw,false)+(personal?.contrastDim?:0f)).coerceAtMost(.75f)
+        val workDim=if(twoHomes)(HomeWallpaper.dim(raw,true)+(work?.contrastDim?:0f)).coerceAtMost(.75f) else 0f
+        fun share()=HomeWallpaper.workShare(pager.currentPage+pager.currentPageOffsetFraction,count,twoHomes)
+        val personalIn by animateFloatAsState(if(personal!=null)1f else 0f,tween(220),label="Personal wallpaper")
+        val workIn by animateFloatAsState(if(work!=null)1f else 0f,tween(220),label="Work wallpaper")
+        if(personal!=null)Image(personal.image,null,Modifier.fillMaxSize().graphicsLayer{alpha=personalIn*HomeWallpaper.personalAlpha(share(),work!=null)},contentScale=ContentScale.Crop)
+        if(work!=null)Image(work.image,null,Modifier.fillMaxSize().graphicsLayer{alpha=workIn*share()},contentScale=ContentScale.Crop)
+        if(personalDim>0f||workDim>0f)Box(Modifier.fillMaxSize().graphicsLayer{val s=share();alpha=personalDim*(1f-s)+workDim*s}.background(Color.Black))
+    }
+}

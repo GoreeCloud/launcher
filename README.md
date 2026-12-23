@@ -8,7 +8,7 @@ A native, privacy-first Android home-screen replacement inspired by Nova Launche
 ## Current status
 - **Published stable:** v0.20.3 (Build 50).
 - **Integrated on main:** v0.20.18 (Build 65), signed for migration testing only, not a published release.
-- **Development candidate:** v0.20.24 (Build 71). Separate Personal and Work homes, compact menus and search, frosted glass menus, pop-ups and Universal Search, free Home placement, widgets, folders, weather, search, dock, navigation area, menu, settings, layout picker and weather corrections; see the [changelog](docs/CHANGELOGS.md). Exact-revision checks, compatible signing and physical-device acceptance are required before release. Current candidates cannot update an installed v0.20.3 in place because the signing certificates differ; see [moving from v0.20.3](docs/MIGRATING-FROM-0.20.3.md).
+- **Development candidate:** v0.20.25 (Build 72). A wallpaper for each home, closer icon lines, separate Personal and Work homes, compact menus and search, frosted glass menus, pop-ups and Universal Search, free Home placement, widgets, folders, weather, search, dock, navigation area, menu, settings, layout picker and weather corrections; see the [changelog](docs/CHANGELOGS.md). Exact-revision checks, compatible signing and physical-device acceptance are required before release. Current candidates cannot update an installed v0.20.3 in place because the signing certificates differ; see [moving from v0.20.3](docs/MIGRATING-FROM-0.20.3.md).
 
 ## v0.20.5 — Build 52 (historical)
 This historical incremental update included:
@@ -54,7 +54,7 @@ Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented 
 
 - Home Editor bottom actions: Wallpapers, Launcher Settings and Widgets. A dedicated plus glyph adds a page. Page-local arrow/trash glyphs and long-press horizontal drag support reordering/deletion; tapping the centered preview opens icon editing.
 - Full-screen categorized launcher settings cover home, drawer, appearance, gestures and privacy/recovery. Five columns by default, with explicit reset to 6 rows × 5 columns; existing customized grids are retained.
-- Ten original built-in procedural wallpaper designs (mountains, dunes, auroras, planet and folded gradients) render locally up to 1440 × 3168. Browse thumbnails, preview, then explicitly apply to Android home wallpaper. SET_WALLPAPER is used for explicit wallpaper application; INTERNET is used only for optional approved AI requests and opt-in Glance weather. No storage permission, automatic wallpaper change or wallpaper backup request.
+- 28 original built-in wallpapers, 14 for Personal and 14 for Work, or your own photo. The launcher draws them behind Home; the Android home and lock wallpapers are not changed.
 - Drawer closes by swiping down at the top or using Android system navigation, without an in-drawer back button.
 
 - Favorites: long-press an app to add or remove it, tap the star in the drawer to filter, or manage the list in settings. Favorites are bounded to 200 apps, respect hidden-app filtering, and are included in local layout backups.

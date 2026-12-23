@@ -31,7 +31,7 @@ adb=["adb","-s",args.serial]
 def run(*parts):
     return subprocess.check_output(adb+list(parts),text=True,timeout=35)
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
-VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
+VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-collection",
                "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
                "app-menu","glance-weather","folder-compact","folder-expanded","settings-category")
 if args.visual_evidence is not None:
@@ -149,6 +149,11 @@ def touch(*parts):
     run("shell","input",*map(str,parts))
 def tap(label,key="text"):
     touch("tap",*center(wait_for(label,key)))
+def home_rows(top,bottom,rows=6,icon=48,gap=16):
+    """Top of the first line and line height of a page without widgets on top, at the default spacing, in pixels."""
+    density=int(re.findall(r"density: (\d+)",run("shell","wm","density"))[-1])/160
+    height=min((bottom-top)/rows,(icon+20+gap)*density)
+    return bottom-height*rows,height
 def swipe_workspace(direction):
     x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
     x=(x1+x2)//2;y=(y1+y2)//2
@@ -559,6 +564,13 @@ def exercise_work_home():
         capture=[n.get("content-desc") for n in tree()];assert "Default folder GoreeCloud" in capture,"Work home has no GoreeCloud folder"
         tap(fixture,"content-desc");assert resumed_user()==profile,"Work home opened the wrong profile"
         print("PASS Work home setup moves only Work pins and opens Work apps without badges",flush=True)
+        # Each home has its own wallpaper; choosing one leaves the other and Android alone.
+        start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+        x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
+        wait_for("Obsidian Glass · in use");assert not any(n.get("text")=="Blue Hour" for n in tree()),"Work offers a Personal design"
+        tap("Personal");wait_for("Android wallpaper · in use");tap("Blue Hour");tap("Use for Personal");wait_for("Blue Hour · in use")
+        wait_saved(lambda p:p.get("wallpaper")=="Blue Hour" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
+        print("PASS separate Personal and Work wallpapers",flush=True)
         start();wait_for("Page 1 of 2","content-desc")
         for page in (2,1,2):swipe_workspace("left");wait_for(f"Page {page} of 2","content-desc")
         # The Work drawer has Work apps only; an app stays in its home.
@@ -977,7 +989,7 @@ def exercise_interactions():
     for cell in (2,14,20,8):
         source=next(n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<=bottom)
         others={k:v for k,v in home_cells().items() if not k.startswith("com.goreecloud.launcher.qa/")}
-        touch("draganddrop",*center(source),int(left+(right-left)*(cell%5+.5)/5),int(top+(bottom-top)*(cell//5+.5)/6),1500)
+        touch("draganddrop",*center(source),int(left+(right-left)*(cell%5+.5)/5),int(home_rows(top,bottom)[0]+home_rows(top,bottom)[1]*(cell//5+.5)),1500)
         deadline=time.monotonic()+10
         while time.monotonic()<deadline:
             now=home_cells();placed=next(v for k,v in now.items() if k.startswith("com.goreecloud.launcher.qa/"))
@@ -1378,7 +1390,7 @@ def exercise_widgets():
     tap("Close widget options","content-desc");wait_for("Page 1 of 2","content-desc")
     assert widget_ids()==bound,"Moving widget changed host ID"
     left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
-    cell_w=(right-left)/5;cell_h=(bottom-top)/6
+    cell_w=(right-left)/5;cell_h=home_rows(top,bottom)[1]
     # Down, sideways and back up; nothing else on the page may move.
     for rows,columns,label in ((1,0,"down"),(0,1,"right"),(-1,-1,"up and left")):
         span,_=saved_positions()
@@ -1655,27 +1667,25 @@ assert_clean_home()
 print("PASS explicit edit mode; preview, Done and Back return to clean home",flush=True)
 open_editor()
 tap("Wallpapers")
-wait_for("Built-in collection · 20 originals")
-tap("Technology")
-wait_for("Midnight Rack")
-assert not any(n.get("text")=="Blue Hour" for n in tree()),"Wallpaper category leaked other designs"
+wait_for("14 originals")
+wait_for("Your photo");wait_for("Android wallpaper · in use")
+wait_for("Blue Hour")
+assert not any(n.get("text")=="Midnight Rack" for n in tree()),"Personal offers a Work design"
 if args.visual_evidence is not None:
-    wait_for("Midnight Rack","content-desc")
-    capture_visual("wallpaper-technology")
-tap("Midnight Rack")
-wait_for("Apply to home screen")
+    wait_for("Blue Hour","content-desc")
+    capture_visual("wallpaper-collection")
+tap("Blue Hour")
+wait_for("Use on Home")
 if args.visual_evidence is not None:
-    wait_for("Midnight Rack","content-desc")
+    wait_for("Blue Hour","content-desc")
     capture_visual("wallpaper-preview")
 tap("Choose another")
-wait_for("Midnight Rack")
-tap("All")
-wait_for("Blue Hour")
+wait_for("Android wallpaper · in use")
 tap("Back","content-desc")
 wait_for("Home Editor")
 tap("Close Home Editor","content-desc")
 assert_clean_home()
-print("PASS categorized wallpaper catalog and explicit preview without application",flush=True)
+print("PASS separate wallpaper set and explicit preview without application",flush=True)
 
 swipe_workspace("up")
 wait_for("All profiles")

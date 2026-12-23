@@ -333,6 +333,7 @@ class HomeActivity : ComponentActivity() {
         val before=rawPrefs.all;val erased=WorkSpace.erase(before,serial)
         val change=if(gone)erased else WorkSpace.Change(erased.put-WorkSpace.REMOVED+(WorkSpace.ASKED to true),erased.remove-WorkSpace.ASKED+WorkSpace.REMOVED)
         if(!applyWork(change)){toast("Could not remove the Work home");return}
+        java.io.File(filesDir,HomeWallpaper.photoFile(true)).delete()
         WorkSpace.widgetIds(before).forEach{runCatching{widgetHost.deleteAppWidgetId(it)}}
         workSerial=null;activeWork=false;profileRevision++;revision++
         if(gone)workPrompt="removed"
@@ -432,6 +433,21 @@ class HomeActivity : ComponentActivity() {
                 contentResolver.openOutputStream(uri,"w")?.use { it.write(bytes) } ?: error("Cannot open destination")
             } }.onSuccess{toast("Layout backup saved")}.onFailure{toast("Could not save backup")}
         } else if(uri!=null) toast("Export interrupted; please retry")
+    }
+    private var wallpaperPhotoWork=false
+    /** The Android photo picker shares only the chosen photo and needs no storage permission. */
+    private val wallpaperPicker=registerForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
+        if(uri!=null){val work=wallpaperPhotoWork;lifecycleScope.launch{
+            val saved=runCatching{withContext(Dispatchers.IO){WallpaperLoader.savePhoto(this@HomeActivity,uri,work)}}.isSuccess
+            if(saved)useWallpaper(HomeWallpaper.PHOTO,work) else toast("Could not use that photo")
+        }}
+    }
+    private fun useWallpaper(choice:String,work:Boolean){
+        if(work&&!twoHomes())return
+        val version=rawPrefs.getInt(HomeWallpaper.versionKey(work),0)
+        rawPrefs.edit{putString(HomeWallpaper.key(work),choice);if(choice==HomeWallpaper.PHOTO)putInt(HomeWallpaper.versionKey(work),version+1)}
+        if(choice!=HomeWallpaper.PHOTO)java.io.File(filesDir,HomeWallpaper.photoFile(work)).delete()
+        revision++;toast(if(!twoHomes())"Wallpaper changed" else if(work)"Work wallpaper changed" else "Personal wallpaper changed")
     }
     private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
         if(uri!=null) lifecycleScope.launch {
@@ -715,6 +731,10 @@ class HomeActivity : ComponentActivity() {
     private fun primaryHomePage() = HomeDefaults.primaryPage(prefs.all)
     private fun homeMode(page:Int=WorkSpace.PERSONAL_PAGE)=prefs.getString(modeKey(page),null).takeIf{it in UsageRank.modes}?:if(isWorkPage(page))"frequent" else "manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
+    private fun homeGap()=prefs.getInt(HomeLayout.GAP_KEY,HomeLayout.DEFAULT_GAP).coerceIn(HomeLayout.gapRange)
+    private fun homeRowGap()=prefs.getInt(HomeLayout.ROW_GAP_KEY,HomeLayout.DEFAULT_ROW_GAP).coerceIn(HomeLayout.gapRange)
+    private var homeViewport=0f
+    private fun homeIconSize()=prefs.getInt("icon_size",48).coerceIn(40,56)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun orderedFolderMembers(members:List<String>):List<String> =
         FolderPreferences.visible(members,(apps+workIndex.values).associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
@@ -1635,7 +1655,6 @@ class HomeActivity : ComponentActivity() {
             var settingsOpen by remember { mutableStateOf(false) }
             var wallpapersOpen by remember { mutableStateOf(false) }
             var wallpaperChoice by remember { mutableIntStateOf(-1) }
-            var wallpaperApplying by remember { mutableStateOf(false) }
             var overviewStart by remember { mutableIntStateOf(0) }
             var deleteTarget by remember { mutableIntStateOf(-1) }
             var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
@@ -1661,24 +1680,32 @@ class HomeActivity : ComponentActivity() {
             var dragSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
             // The visible page area plus each page's measured row height and scroll turn a finger position into a cell.
             var pageArea by remember { mutableStateOf<Rect?>(null) }
-            val pageRows=remember{mutableStateMapOf<Int,Float>()}
+            val pageRows=remember{mutableStateMapOf<Int,HomeLayout.Rows>()}
             val pageScroll=remember{mutableMapOf<Int,()->Int>()}
             val homeGrids=remember(rev,apps,appsLoading,appsLoadFailed,count,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){(0 until count).map(::homeGrid)}
             val rtlHome=androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl
+            // The columns sit in the middle of the page; both margins belong to the nearest column.
+            fun gridArea(area:Rect,columns:Int):Rect{
+                val density=resources.displayMetrics.density
+                val width=HomeLayout.columnWidth(area.width/density,columns,homeIconSize(),homeGap())*density*columns
+                return Rect(area.center.x-width/2,area.top,area.center.x+width/2,area.bottom)
+            }
             fun gridPoint(point:androidx.compose.ui.geometry.Offset):Pair<Float,Float>?{
-                val area=pageArea?:return null;val p=logicalPage();val rowHeight=pageRows[p]?:return null
+                val page=pageArea?:return null;val p=logicalPage();val rows=pageRows[p]?:return null
                 val grid=homeGrids.getOrNull(p)?:return null
-                if(area.width<=0f||rowHeight<=0f)return null
+                val area=gridArea(page,grid.columns)
+                if(area.width<=0f||rows.height<=0f)return null
                 val x=if(rtlHome)area.right-point.x else point.x-area.left
-                return (point.y-area.top+(pageScroll[p]?.invoke()?:0))/rowHeight to x/(area.width/grid.columns)
+                return rows.at(point.y-area.top+(pageScroll[p]?.invoke()?:0)) to x/(area.width/grid.columns)
             }
             fun cellBounds(p:Int,span:HomeGrid.Span):Rect?{
-                val area=pageArea?:return null;val rowHeight=pageRows[p]?:return null
+                val page=pageArea?:return null;val rows=pageRows[p]?:return null
                 val grid=homeGrids.getOrNull(p)?:return null
+                val area=gridArea(page,grid.columns)
                 val w=area.width/grid.columns
                 val left=if(rtlHome)area.right-(span.col+span.w)*w else area.left+span.col*w
-                val top=area.top+span.row*rowHeight-(pageScroll[p]?.invoke()?:0)
-                return Rect(left,top,left+span.w*w,top+span.h*rowHeight)
+                val top=area.top+rows.top(span.row)-(pageScroll[p]?.invoke()?:0)
+                return Rect(left,top,left+span.w*w,top+rows.height(span.row,span.h))
             }
             val dropBounds=remember{mutableStateMapOf<String,Rect>()}
             val folderGate=remember{FolderDropGate()}
@@ -1744,7 +1771,8 @@ class HomeActivity : ComponentActivity() {
                 val p=logicalPage()
                 if(pageArea?.contains(point)!=true)return null
                 val (row,column)=gridPoint(point)?:return null
-                return "slot:page:$p:"+(homeGrids.getOrNull(p)?:return null).index(kotlin.math.floor(row).toInt(),kotlin.math.floor(column).toInt())
+                val grid=homeGrids.getOrNull(p)?:return null
+                return "slot:page:$p:"+grid.index(kotlin.math.floor(row).toInt(),kotlin.math.floor(column).toInt().coerceIn(0,grid.columns-1))
             }
             /** Cell nearest to the held item's leading top corner. */
             fun blockCorner():Pair<Int,Int>?=gridPoint(dragPoint-dragGrab+(if(rtlHome)androidx.compose.ui.geometry.Offset(dragSize.width,0f) else androidx.compose.ui.geometry.Offset.Zero))
@@ -1863,7 +1891,7 @@ class HomeActivity : ComponentActivity() {
             val hidden=list("hidden")
             LaunchedEffect(homeRequest) { if(homeRequest>0) { requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) } }
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
-                when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(homeTarget(defaultHomePage)) } }
+                when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(homeTarget(defaultHomePage)) } }
             }
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
             val drawerProgress by drawerTransition.animateFloat(transitionSpec={
@@ -1992,12 +2020,13 @@ class HomeActivity : ComponentActivity() {
             val softened=if(folderOpen)FolderPreferences.from(prefs.all).tone in setOf("frosted","glass")
                 else dialog.isNotBlank()&&dialog!="settings"&&dialog!="widgets"||searchOverlay!=null||rankingExit!=null||workPrompt.isNotBlank()||importCandidate!=null
             LaunchedEffect(softened){window.softenBehind(softened,resources.displayMetrics.density)}
+            if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager,if(softened)Modifier.blur(24.dp) else Modifier)
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
                     if(onboarding){
                         SetupWizard(SetupOptions.from(prefs.all),SetupOptions.fresh(prefs.all),isDefaultHome(),onSkip={
                             if(completeSetup(null))onboarding=false
-                        },onFinish={options,browse,chooseDefault->
+                        },applyWallpaper={useWallpaper(WallpaperCollection.designs[it].name,false)},onFinish={options,browse,chooseDefault->
                             if(completeSetup(options)){
                                 onboarding=false
                                 if(browse){wallpaperChoice=-1;wallpapersOpen=true}
@@ -2007,60 +2036,7 @@ class HomeActivity : ComponentActivity() {
                     }else if(tipsOpen){
                         TipsPage{tipsOpen=false}
                     }else if(wallpapersOpen){
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            GlyphButton("Back","back"){if(!wallpaperApplying){if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false}}
-                            Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text("Built-in collection · ${WallpaperCollection.designs.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
-                        }
-                        var wallpaperCategory by remember { mutableStateOf<String?>(null) }
-                        if(wallpaperChoice<0){
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                FilterChip(selected=wallpaperCategory==null,onClick={wallpaperCategory=null},label={Text("All")})
-                                WallpaperCollection.categories.forEach{category->FilterChip(selected=wallpaperCategory==category,onClick={wallpaperCategory=category},label={Text(category)})}
-                            }
-                            val wallpaperIndices=WallpaperCollection.indices(wallpaperCategory)
-                            val wallpaperGridState=rememberLazyGridState()
-                            LaunchedEffect(wallpaperCategory){wallpaperGridState.scrollToItem(0)}
-                            LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),state=wallpaperGridState,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
-                                items(wallpaperIndices.size,key={wallpaperIndices[it]}){position->
-                                    val i=wallpaperIndices[position]
-                                    val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){value=withContext(Dispatchers.Default){WallpaperCollection.render(i,320,704).asImageBitmap()}}
-                                    Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,modifier=Modifier.clickable{wallpaperChoice=i}){
-                                        Column{Box(Modifier.fillMaxWidth().aspectRatio(.60f),contentAlignment=Alignment.Center){preview?.let{Image(it,WallpaperCollection.designs[i].name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
-                                            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                                                Text(WallpaperCollection.designs[i].name,style=MaterialTheme.typography.titleSmall)
-                                                Text(WallpaperCollection.category(i),style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
-                                            }}
-                                    }
-                                }
-                            }
-                        }else{
-                            val chosen=wallpaperChoice
-                            val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,chosen){value=withContext(Dispatchers.Default){WallpaperCollection.render(chosen,540,1188).asImageBitmap()}}
-                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
-                                val ratio=540f/1188f
-                                val previewWidth=minOf(maxWidth,maxHeight*ratio)
-                                if(previewWidth>0.dp){
-                                    Surface(Modifier.width(previewWidth).aspectRatio(ratio),shape=RoundedCornerShape(26.dp),color=scheme.surfaceContainerHigh){
-                                        preview?.let{Image(it,WallpaperCollection.designs[chosen].name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}
-                                    }
-                                }
-                            }
-                            Text(WallpaperCollection.designs[chosen].name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
-                            Button(enabled=!wallpaperApplying,onClick={
-                                wallpaperApplying=true
-                                lifecycleScope.launch{
-                                    val result=runCatching{withContext(Dispatchers.IO){
-                                        val wm=WallpaperManager.getInstance(this@HomeActivity)
-                                        check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
-                                        val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{check(wm.setBitmap(bitmap,null,false,WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
-                                    }}
-                                    wallpaperApplying=false
-                                    if(result.isSuccess){toast("Home wallpaper applied");wallpaperChoice=-1;wallpapersOpen=false}else toast("Could not set home wallpaper")
-                                }
-                            },modifier=Modifier.fillMaxWidth()){Text(if(wallpaperApplying)"Applying…" else "Apply to home screen")}
-                            TextButton(enabled=!wallpaperApplying,onClick={wallpaperChoice=-1},modifier=Modifier.fillMaxWidth()){Text("Choose another")}
-                        }
+                        WallpaperPage(wallpaperChoice,{wallpaperChoice=it}){wallpapersOpen=false}
                     }else if(settingsOpen){
                         fun item(title:String,detail:String,checked:Boolean?=null,action:()->Unit)=SettingEntry(title,detail,checked,action)
                         LauncherSettingsPage(listOf(
@@ -2075,6 +2051,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
+                                item("Home spacing","Up and down ${gapName(homeRowGap())} · side to side ${gapName(homeGap())}"){if(allowLayoutEdit())dialog="homeSpacing"},
                                 item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit())changeHomeGrid(6,5)},
                                 item("Home app selection",(if(twoHomes())pageName(activePage())+" · " else "")+when(homeMode(activePage())){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode(activePage());dialog="homeMode"}},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"})),
@@ -2103,8 +2080,8 @@ class HomeActivity : ComponentActivity() {
                                 item("Search suggestions",if(searchHistoryEnabled())"Frequent and Recent enabled · on-device" else "Frequent and Recent history off",searchHistoryEnabled()){setSearchHistory(!searchHistoryEnabled())},
                                 item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})+localSearchSettings{dialog=it}),
                             SettingGroup("Appearance",listOf(
-                                item("Wallpapers","${WallpaperCollection.designs.size} built-in original designs"){wallpapersOpen=true;wallpaperChoice=-1},
-                                item("Choose own wallpaper","Android wallpaper chooser"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
+                                item("Wallpapers",if(twoHomes())"Personal and Work each have their own" else "Originals and your own photo"){wallpapersOpen=true;wallpaperChoice=-1},
+                                item("Choose own wallpaper","Change the Android wallpaper instead"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
                                 item("Icon size","$iconSize dp"){dialog="size"},
                                 item("Icon labels",if(labels)"Shown" else "Hidden",labels){prefs.edit{putBoolean("labels",!labels)};revision++},
                                 item("Personal app badges",if(personalBadges)"Shown" else "Off · work badges always shown",personalBadges){prefs.edit{putBoolean("search_standard_badges",!personalBadges)};revision++},
@@ -2347,7 +2324,7 @@ class HomeActivity : ComponentActivity() {
                                 else HomePage(HomePageState(index,homeGrids[index],cells,current,iconSize,labels,shape,editing,reducedMotion,workApps,hidden,
                                     dragSource,dragKey,folderReady?.takeIf{it.page==index}?.slot,if(dragSource!=null&&current)landing() else null),rev,swipeModifier,
                                     glance={height,interaction->HomeGlance(height,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale,weather.status,current&&weatherVisible&&!reducedMotion,interaction)},
-                                    measured={rowPixels,scroll->pageRows[index]=rowPixels;pageScroll[index]=scroll},
+                                    measured={lines,scroll->pageRows[index]=lines;pageScroll[index]=scroll},
                                     edit={openEditor()},doubleTap={if(!editing)gesture(double)},drawerLabel="Open app drawer",
                                     openDrawer={finishEditing();drawer=true},
                                     openItem={k,source,route,anchor->selected=k;selectedPage=index;selectedSource=source;menuAnchor=anchor;dialog=route},
@@ -2592,6 +2569,7 @@ class HomeActivity : ComponentActivity() {
                             when(setting){"rows"->changeHomeGrid(n,columns);"columns"->changeHomeGrid(rows,n);else->{prefs.edit{putInt(if(setting=="size")"icon_size" else setting,n)};revision++}}
                             dialog="settings"}})
                 }
+                "homeSpacing" -> HomeSpacingDialog{dialog="settings"}
                 "recommended" -> GlassDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace main-home shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
                     confirmButton={TextButton(onClick={if(list(Workspace.pageKey(primaryHomePage)).any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
                     dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
@@ -3434,7 +3412,7 @@ class HomeActivity : ComponentActivity() {
                 else if(folderLabel)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(start=5.dp,end=5.dp,top=4.dp),
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
-                else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+                else Text(a.label,color=fg,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                     style=LocalTextStyle.current.copy(shadow=if(stableHome)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
             }
@@ -3498,15 +3476,98 @@ class HomeActivity : ComponentActivity() {
 
         }
     }
+    private fun gapName(gap:Int)=if(gap>=HomeLayout.gapRange.last)"full" else "$gap dp"
+    @Composable private fun HomeSpacingDialog(close:()->Unit){
+        observeSettings()
+        @Composable fun Choice(title:String,key:String,default:Int,current:Int,full:String){
+            var gap by remember(current){mutableFloatStateOf(current.toFloat())}
+            fun save(value:Int){prefs.edit{putInt(key,value)};revision++}
+            Column{
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleSmall);Text(if(gap.toInt()>=HomeLayout.gapRange.last)full else "${gap.toInt()} dp",style=MaterialTheme.typography.bodySmall)}
+                    if(gap.toInt()!=default)TextButton(onClick={save(default)}){Text("Default")}
+                }
+                Slider(gap,{gap=it},Modifier.semantics{contentDescription=title},valueRange=HomeLayout.gapRange.first.toFloat()..HomeLayout.gapRange.last.toFloat(),steps=(HomeLayout.gapRange.last-HomeLayout.gapRange.first)/2-1,onValueChangeFinished={save(gap.toInt())})
+            }
+        }
+        GlassDialog(onDismissRequest=close,title={Text("Home spacing")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Choice("Up and down",HomeLayout.ROW_GAP_KEY,HomeLayout.DEFAULT_ROW_GAP,homeRowGap(),"Full height")
+            Choice("Side to side",HomeLayout.GAP_KEY,HomeLayout.DEFAULT_GAP,homeGap(),"Full width")
+            Text("Icons keep their places in the grid.",style=MaterialTheme.typography.bodySmall)
+        }},confirmButton={TextButton(onClick=close){Text("Done")}})
+    }
+    /** Each home has its own set. Choosing one never changes the Android wallpaper. */
+    @Composable private fun WallpaperPage(preview:Int,show:(Int)->Unit,close:()->Unit){
+        observeSettings()
+        val scheme=MaterialTheme.colorScheme;val two=twoHomes()
+        var work by remember{mutableStateOf(isWorkPage(activePage()))}
+        val raw=rawPrefs.all;val current=HomeWallpaper.choice(raw,work);val indices=WallpaperCollection.forProfile(work)
+        Column(Modifier.fillMaxSize()){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                GlyphButton("Back","back"){if(preview>=0)show(-1) else close()}
+                Column(Modifier.weight(1f)){Text("Wallpapers",style=MaterialTheme.typography.headlineSmall);Text((if(two)(if(work)"Work" else "Personal")+" · " else "")+"${indices.size} originals",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
+            }
+            if(preview<0){
+                if(two)Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    for(value in listOf(false,true))FilterChip(selected=work==value,onClick={work=value},label={Text(if(value)"Work" else "Personal")},leadingIcon={Glyph(if(value)"briefcase" else "person",scheme.onSurface,18.dp)})
+                }
+                val grid=rememberLazyGridState()
+                LaunchedEffect(work){grid.scrollToItem(0)}
+                LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),state=grid,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=10.dp)){
+                    item{WallpaperOption("Your photo","photo",current==HomeWallpaper.PHOTO){
+                        wallpaperPhotoWork=work
+                        runCatching{wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure{toast("Photo picker unavailable")}
+                    }}
+                    item{WallpaperOption("Android wallpaper","device",current==HomeWallpaper.ANDROID){useWallpaper(HomeWallpaper.ANDROID,work)}}
+                    items(indices.size,key={indices[it]}){position->
+                        val i=indices[position];val name=WallpaperCollection.designs[i].name
+                        val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){value=withContext(Dispatchers.Default){WallpaperCollection.render(i,320,704).asImageBitmap()}}
+                        Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,border=if(current==name)BorderStroke(3.dp,scheme.primary) else null,modifier=Modifier.clickable{show(i)}){
+                            Column{Box(Modifier.fillMaxWidth().aspectRatio(.72f),contentAlignment=Alignment.Center){image?.let{Image(it,name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
+                                Text(if(current==name)"$name · in use" else name,style=MaterialTheme.typography.titleSmall,modifier=Modifier.padding(12.dp))}
+                        }
+                    }
+                }
+                var dim by remember(work){mutableFloatStateOf(HomeWallpaper.dim(raw,work)*100)}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text("Dimming ${dim.toInt()}%",style=MaterialTheme.typography.labelLarge)
+                    Slider(dim,{dim=it},Modifier.weight(1f).semantics{contentDescription="Wallpaper dimming"},valueRange=0f..HomeWallpaper.dimRange.last.toFloat(),onValueChangeFinished={rawPrefs.edit{putInt(HomeWallpaper.dimKey(work),dim.toInt())};revision++})
+                }
+            }else{
+                val name=WallpaperCollection.designs[preview].name
+                val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,preview){value=withContext(Dispatchers.Default){WallpaperCollection.render(preview,540,1188).asImageBitmap()}}
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical=10.dp),contentAlignment=Alignment.Center){
+                    val ratio=540f/1188f;val width=minOf(maxWidth,maxHeight*ratio)
+                    if(width>0.dp)Surface(Modifier.width(width).aspectRatio(ratio),shape=RoundedCornerShape(26.dp),color=scheme.surfaceContainerHigh){image?.let{Image(it,name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)}}
+                }
+                Text(name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
+                Button(onClick={useWallpaper(name,work);show(-1)},modifier=Modifier.fillMaxWidth()){Text(if(!two)"Use on Home" else if(work)"Use for Work" else "Use for Personal")}
+                TextButton(onClick={show(-1)},modifier=Modifier.fillMaxWidth()){Text("Choose another")}
+            }
+        }
+    }
+    @Composable private fun WallpaperOption(title:String,kind:String,selected:Boolean,action:()->Unit){
+        val scheme=MaterialTheme.colorScheme
+        Surface(shape=RoundedCornerShape(20.dp),color=scheme.surfaceContainerHigh,border=if(selected)BorderStroke(3.dp,scheme.primary) else null,modifier=Modifier.clickable(onClick=action)){
+            Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Glyph(if(kind=="photo")"wallpaper" else "grid",scheme.primary,22.dp)
+                Text(if(selected)"$title · in use" else title,style=MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
     @Composable private fun EditorPreviewGrid(index:Int,grid:HomeGrid.Page,tiles:List<String?>,workApps:Map<String,SearchApp>,modifier:Modifier){
         observeSettings()
         val scheme=MaterialTheme.colorScheme
         // The same grid as Home, so every item keeps its real position and size.
         BoxWithConstraints(modifier){
             val columns=grid.columns
-            val w=maxWidth/columns;val h=maxHeight/grid.totalRows
+            val page=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp-32f
+            val w=maxWidth*(HomeLayout.columnWidth(page,columns,homeIconSize(),homeGap())/page)
+            val viewport=homeViewport.takeIf{it>0f}?:maxHeight.value
+            val lines=HomeLayout.rows(viewport,grid.totalRows,homeIconSize(),LocalDensity.current.fontScale,homeRowGap(),grid.topBlockRows).let{it.scaled(maxHeight.value/(it.height*grid.totalRows+it.slack))}
+            val inset=(maxWidth-w*columns)/2
             @Composable fun Spot(span:HomeGrid.Span,content:@Composable BoxScope.()->Unit)=
-                Box(Modifier.offset(w*span.col,h*span.row).size(w*span.w,h*span.h).padding(2.dp),contentAlignment=Alignment.Center,content=content)
+                Box(Modifier.offset(inset+w*span.col,lines.top(span.row).dp).size(w*span.w,lines.height(span.row,span.h).dp).padding(2.dp),contentAlignment=Alignment.Center,content=content)
             grid.blocks.forEach{(block,span)->Spot(span){
                 if(block in HomeCompanions.folderKeys)PreviewFolder(companionMembers(block))
                 else Row(Modifier.fillMaxSize().background(Color.White.copy(alpha=.16f),RoundedCornerShape(9.dp)).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -3528,7 +3589,7 @@ class HomeActivity : ComponentActivity() {
     private data class HomePageState(val index:Int,val grid:HomeGrid.Page,val cells:List<String?>,val current:Boolean,val iconSize:Int,val labels:Boolean,val shape:String,
         val editing:Boolean,val reducedMotion:Boolean,val workApps:Map<String,SearchApp>,val hidden:List<String>,val dragSource:String?,val dragKey:String,val folderSlot:Int?,val target:HomeGrid.Span?)
     /** One Home page. Every shortcut, folder, default item and widget has its own grid cells. */
-    @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(Float,()->Int)->Unit,
+    @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(HomeLayout.Rows,()->Int)->Unit,
         edit:()->Unit,doubleTap:()->Unit,drawerLabel:String,openDrawer:()->Unit,openItem:(String,String,String,Rect?)->Unit,openBlock:(String,String,Rect?)->Unit,openWidget:(Int,Int)->Unit){
         val (index,grid,cells,current,iconSize,labels,shape)=state
         val editing=state.editing;val workApps=state.workApps;val hidden=state.hidden
@@ -3537,16 +3598,18 @@ class HomeActivity : ComponentActivity() {
         val currentEdit by rememberUpdatedState(edit)
         val currentDouble by rememberUpdatedState(doubleTap)
         val fontScale=LocalDensity.current.fontScale
-        val rowHeight=HomeLayout.cellHeight(maxHeight.value,grid.totalRows,iconSize,fontScale)
-        val cellWidth=maxWidth.value/columns
+        val lines=HomeLayout.rows(maxHeight.value,grid.totalRows,iconSize,fontScale,homeRowGap(),grid.topBlockRows)
+        val rowHeight=lines.height
+        val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())
+        val inset=(maxWidth.value-cellWidth*columns)/2
         val scrolls=rowHeight*grid.totalRows>maxHeight.value+1f
         val workspaceScroll=rememberScrollState()
-        val rowPixels=with(LocalDensity.current){rowHeight.dp.toPx()}
+        val linePixels=lines.scaled(LocalDensity.current.density)
         SideEffect{
-            if(current){measured(rowPixels){if(scrolls)workspaceScroll.value else 0};homeCellWidth=cellWidth;homeCellHeight=rowHeight}
+            if(current){homeViewport=maxHeight.value;measured(linePixels){if(scrolls)workspaceScroll.value else 0};homeCellWidth=cellWidth;homeCellHeight=rowHeight}
         }
         Box(Modifier.fillMaxSize().then(if(scrolls)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
-          Box(Modifier.fillMaxWidth().height((rowHeight*grid.totalRows).dp)){
+          Box(Modifier.fillMaxWidth().height((rowHeight*grid.totalRows+lines.slack).dp)){
             // Blank areas keep the Home gestures; items sit above in their own cells.
             Box(Modifier.fillMaxSize().then(if(scrolls)swipeModifier else Modifier)
                 .semantics{contentDescription="Home workspace";customActions=listOf(
@@ -3554,7 +3617,7 @@ class HomeActivity : ComponentActivity() {
                     CustomAccessibilityAction("Edit home screen"){edit();true})}
                 .pointerInput(Unit){detectTapGestures(onLongPress={currentEdit()},onDoubleTap={currentDouble()})})
             @Composable fun Cell(span:HomeGrid.Span,content:@Composable BoxScope.()->Unit)=
-                Box(Modifier.offset((span.col*cellWidth).dp,(span.row*rowHeight).dp).size((span.w*cellWidth).dp,(span.h*rowHeight).dp),contentAlignment=Alignment.Center,content=content)
+                Box(Modifier.offset((inset+span.col*cellWidth).dp,lines.top(span.row).dp).size((span.w*cellWidth).dp,lines.height(span.row,span.h).dp),contentAlignment=Alignment.Center,content=content)
             if(dragSource!=null&&current){
                 // Show every open position, then exactly where the item will land.
                 val blocked=grid.blocked
@@ -3567,7 +3630,7 @@ class HomeActivity : ComponentActivity() {
                 val held=dragSource=="page:$index"&&dragKey.startsWith(block)
                 Cell(span){
                     val slot=blockSlot(block)
-                    if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),(span.h*rowHeight).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
+                    if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),lines.height(span.row,span.h).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
                     else {
                         var blockAnchor by remember{mutableStateOf<Rect?>(null)}
                         val registration=remember(block,index,current){Any()}
@@ -3622,7 +3685,7 @@ class HomeActivity : ComponentActivity() {
             .semantics{contentDescription="Default folder $name";stateDescription="${members.size} apps"},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             FolderPreview(members)
-            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                 textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
         }
     }
@@ -3637,7 +3700,7 @@ class HomeActivity : ComponentActivity() {
             else if(editing)Modifier.clickable(onClick=click) else Modifier.combinedClickable(onClick=click,onLongClick=long)
         Column(modifier.height(tileHeight).fillMaxWidth().then(interaction).semantics{contentDescription="Folder $name"},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
             FolderPreview(list("members_$id"))
-            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
     @Composable private fun WidgetCatalog(page:Int,close:()->Unit,manage:(WidgetTarget)->Unit,remove:(WidgetTarget)->Unit,add:(AppWidgetProviderInfo)->Unit){
