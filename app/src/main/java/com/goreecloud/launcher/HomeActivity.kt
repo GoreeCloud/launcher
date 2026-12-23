@@ -732,6 +732,8 @@ class HomeActivity : ComponentActivity() {
     private fun homeMode(page:Int=WorkSpace.PERSONAL_PAGE)=prefs.getString(modeKey(page),null).takeIf{it in UsageRank.modes}?:if(isWorkPage(page))"frequent" else "manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeGap()=prefs.getInt(HomeLayout.GAP_KEY,HomeLayout.DEFAULT_GAP).coerceIn(HomeLayout.gapRange)
+    private fun homeRowGap()=prefs.getInt(HomeLayout.ROW_GAP_KEY,HomeLayout.DEFAULT_ROW_GAP).coerceIn(HomeLayout.gapRange)
+    private var homeViewport=0f
     private fun homeIconSize()=prefs.getInt("icon_size",48).coerceIn(40,56)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun orderedFolderMembers(members:List<String>):List<String> =
@@ -1678,7 +1680,7 @@ class HomeActivity : ComponentActivity() {
             var dragSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
             // The visible page area plus each page's measured row height and scroll turn a finger position into a cell.
             var pageArea by remember { mutableStateOf<Rect?>(null) }
-            val pageRows=remember{mutableStateMapOf<Int,Float>()}
+            val pageRows=remember{mutableStateMapOf<Int,HomeLayout.Rows>()}
             val pageScroll=remember{mutableMapOf<Int,()->Int>()}
             val homeGrids=remember(rev,apps,appsLoading,appsLoadFailed,count,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision){(0 until count).map(::homeGrid)}
             val rtlHome=androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -1689,21 +1691,21 @@ class HomeActivity : ComponentActivity() {
                 return Rect(area.center.x-width/2,area.top,area.center.x+width/2,area.bottom)
             }
             fun gridPoint(point:androidx.compose.ui.geometry.Offset):Pair<Float,Float>?{
-                val page=pageArea?:return null;val p=logicalPage();val rowHeight=pageRows[p]?:return null
+                val page=pageArea?:return null;val p=logicalPage();val rows=pageRows[p]?:return null
                 val grid=homeGrids.getOrNull(p)?:return null
                 val area=gridArea(page,grid.columns)
-                if(area.width<=0f||rowHeight<=0f)return null
+                if(area.width<=0f||rows.height<=0f)return null
                 val x=if(rtlHome)area.right-point.x else point.x-area.left
-                return (point.y-area.top+(pageScroll[p]?.invoke()?:0))/rowHeight to x/(area.width/grid.columns)
+                return rows.at(point.y-area.top+(pageScroll[p]?.invoke()?:0)) to x/(area.width/grid.columns)
             }
             fun cellBounds(p:Int,span:HomeGrid.Span):Rect?{
-                val page=pageArea?:return null;val rowHeight=pageRows[p]?:return null
+                val page=pageArea?:return null;val rows=pageRows[p]?:return null
                 val grid=homeGrids.getOrNull(p)?:return null
                 val area=gridArea(page,grid.columns)
                 val w=area.width/grid.columns
                 val left=if(rtlHome)area.right-(span.col+span.w)*w else area.left+span.col*w
-                val top=area.top+span.row*rowHeight-(pageScroll[p]?.invoke()?:0)
-                return Rect(left,top,left+span.w*w,top+span.h*rowHeight)
+                val top=area.top+rows.top(span.row)-(pageScroll[p]?.invoke()?:0)
+                return Rect(left,top,left+span.w*w,top+rows.height(span.row,span.h))
             }
             val dropBounds=remember{mutableStateMapOf<String,Rect>()}
             val folderGate=remember{FolderDropGate()}
@@ -2049,7 +2051,7 @@ class HomeActivity : ComponentActivity() {
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
-                                item("Column spacing","${homeGap()} dp between icons"){if(allowLayoutEdit())dialog="columnGap"},
+                                item("Home spacing","Up and down ${gapName(homeRowGap())} · side to side ${gapName(homeGap())}"){if(allowLayoutEdit())dialog="homeSpacing"},
                                 item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit())changeHomeGrid(6,5)},
                                 item("Home app selection",(if(twoHomes())pageName(activePage())+" · " else "")+when(homeMode(activePage())){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode(activePage());dialog="homeMode"}},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"})),
@@ -2322,7 +2324,7 @@ class HomeActivity : ComponentActivity() {
                                 else HomePage(HomePageState(index,homeGrids[index],cells,current,iconSize,labels,shape,editing,reducedMotion,workApps,hidden,
                                     dragSource,dragKey,folderReady?.takeIf{it.page==index}?.slot,if(dragSource!=null&&current)landing() else null),rev,swipeModifier,
                                     glance={height,interaction->HomeGlance(height,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale,weather.status,current&&weatherVisible&&!reducedMotion,interaction)},
-                                    measured={rowPixels,scroll->pageRows[index]=rowPixels;pageScroll[index]=scroll},
+                                    measured={lines,scroll->pageRows[index]=lines;pageScroll[index]=scroll},
                                     edit={openEditor()},doubleTap={if(!editing)gesture(double)},drawerLabel="Open app drawer",
                                     openDrawer={finishEditing();drawer=true},
                                     openItem={k,source,route,anchor->selected=k;selectedPage=index;selectedSource=source;menuAnchor=anchor;dialog=route},
@@ -2567,7 +2569,7 @@ class HomeActivity : ComponentActivity() {
                             when(setting){"rows"->changeHomeGrid(n,columns);"columns"->changeHomeGrid(rows,n);else->{prefs.edit{putInt(if(setting=="size")"icon_size" else setting,n)};revision++}}
                             dialog="settings"}})
                 }
-                "columnGap" -> ColumnSpacingDialog{dialog="settings"}
+                "homeSpacing" -> HomeSpacingDialog{dialog="settings"}
                 "recommended" -> GlassDialog(onDismissRequest={dialog="settings"},title={Text("Apply recommended layout?")},text={Text("Replace main-home shortcuts and dock with up to ${HomeDefaults.homeCount(columns)} recommended apps for $columns columns. Other pages, widgets and preferences stay unchanged. Export your current layout first if needed.")},
                     confirmButton={TextButton(onClick={if(list(Workspace.pageKey(primaryHomePage)).any{it.startsWith("folder:")})toast("Move folders to another page first") else recommendedLayout(rows,columns);dialog=""}){Text("Apply")}},
                     dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
@@ -3474,15 +3476,25 @@ class HomeActivity : ComponentActivity() {
 
         }
     }
-    @Composable private fun ColumnSpacingDialog(close:()->Unit){
+    private fun gapName(gap:Int)=if(gap>=HomeLayout.gapRange.last)"full" else "$gap dp"
+    @Composable private fun HomeSpacingDialog(close:()->Unit){
         observeSettings()
-        var gap by remember{mutableFloatStateOf(homeGap().toFloat())}
-        fun save(value:Int){prefs.edit{putInt(HomeLayout.GAP_KEY,value)};revision++}
-        GlassDialog(onDismissRequest=close,title={Text("Column spacing")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("${gap.toInt()} dp between icons",style=MaterialTheme.typography.titleMedium)
-            Slider(gap,{gap=it},Modifier.semantics{contentDescription="Column spacing"},valueRange=HomeLayout.gapRange.first.toFloat()..HomeLayout.gapRange.last.toFloat(),steps=(HomeLayout.gapRange.last-HomeLayout.gapRange.first)/2-1,onValueChangeFinished={save(gap.toInt())})
-            Text("Icons stay in their places. The widest setting stops at the edge of the screen.",style=MaterialTheme.typography.bodySmall)
-        }},confirmButton={TextButton(onClick={save(gap.toInt());close()}){Text("Done")}},dismissButton={TextButton(onClick={gap=HomeLayout.DEFAULT_GAP.toFloat();save(HomeLayout.DEFAULT_GAP)}){Text("Use default")}})
+        @Composable fun Choice(title:String,key:String,default:Int,current:Int,full:String){
+            var gap by remember(current){mutableFloatStateOf(current.toFloat())}
+            fun save(value:Int){prefs.edit{putInt(key,value)};revision++}
+            Column{
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleSmall);Text(if(gap.toInt()>=HomeLayout.gapRange.last)full else "${gap.toInt()} dp",style=MaterialTheme.typography.bodySmall)}
+                    if(gap.toInt()!=default)TextButton(onClick={save(default)}){Text("Default")}
+                }
+                Slider(gap,{gap=it},Modifier.semantics{contentDescription=title},valueRange=HomeLayout.gapRange.first.toFloat()..HomeLayout.gapRange.last.toFloat(),steps=(HomeLayout.gapRange.last-HomeLayout.gapRange.first)/2-1,onValueChangeFinished={save(gap.toInt())})
+            }
+        }
+        GlassDialog(onDismissRequest=close,title={Text("Home spacing")},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Choice("Up and down",HomeLayout.ROW_GAP_KEY,HomeLayout.DEFAULT_ROW_GAP,homeRowGap(),"Full height")
+            Choice("Side to side",HomeLayout.GAP_KEY,HomeLayout.DEFAULT_GAP,homeGap(),"Full width")
+            Text("Icons keep their places in the grid.",style=MaterialTheme.typography.bodySmall)
+        }},confirmButton={TextButton(onClick=close){Text("Done")}})
     }
     /** Each home has its own set. Choosing one never changes the Android wallpaper. */
     @Composable private fun WallpaperPage(preview:Int,show:(Int)->Unit,close:()->Unit){
@@ -3550,10 +3562,12 @@ class HomeActivity : ComponentActivity() {
         BoxWithConstraints(modifier){
             val columns=grid.columns
             val page=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp-32f
-            val w=maxWidth*(HomeLayout.columnWidth(page,columns,homeIconSize(),homeGap())/page);val h=maxHeight/grid.totalRows
+            val w=maxWidth*(HomeLayout.columnWidth(page,columns,homeIconSize(),homeGap())/page)
+            val viewport=homeViewport.takeIf{it>0f}?:maxHeight.value
+            val lines=HomeLayout.rows(viewport,grid.totalRows,homeIconSize(),LocalDensity.current.fontScale,homeRowGap(),grid.topBlockRows).let{it.scaled(maxHeight.value/(it.height*grid.totalRows+it.slack))}
             val inset=(maxWidth-w*columns)/2
             @Composable fun Spot(span:HomeGrid.Span,content:@Composable BoxScope.()->Unit)=
-                Box(Modifier.offset(inset+w*span.col,h*span.row).size(w*span.w,h*span.h).padding(2.dp),contentAlignment=Alignment.Center,content=content)
+                Box(Modifier.offset(inset+w*span.col,lines.top(span.row).dp).size(w*span.w,lines.height(span.row,span.h).dp).padding(2.dp),contentAlignment=Alignment.Center,content=content)
             grid.blocks.forEach{(block,span)->Spot(span){
                 if(block in HomeCompanions.folderKeys)PreviewFolder(companionMembers(block))
                 else Row(Modifier.fillMaxSize().background(Color.White.copy(alpha=.16f),RoundedCornerShape(9.dp)).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -3575,7 +3589,7 @@ class HomeActivity : ComponentActivity() {
     private data class HomePageState(val index:Int,val grid:HomeGrid.Page,val cells:List<String?>,val current:Boolean,val iconSize:Int,val labels:Boolean,val shape:String,
         val editing:Boolean,val reducedMotion:Boolean,val workApps:Map<String,SearchApp>,val hidden:List<String>,val dragSource:String?,val dragKey:String,val folderSlot:Int?,val target:HomeGrid.Span?)
     /** One Home page. Every shortcut, folder, default item and widget has its own grid cells. */
-    @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(Float,()->Int)->Unit,
+    @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(HomeLayout.Rows,()->Int)->Unit,
         edit:()->Unit,doubleTap:()->Unit,drawerLabel:String,openDrawer:()->Unit,openItem:(String,String,String,Rect?)->Unit,openBlock:(String,String,Rect?)->Unit,openWidget:(Int,Int)->Unit){
         val (index,grid,cells,current,iconSize,labels,shape)=state
         val editing=state.editing;val workApps=state.workApps;val hidden=state.hidden
@@ -3584,17 +3598,18 @@ class HomeActivity : ComponentActivity() {
         val currentEdit by rememberUpdatedState(edit)
         val currentDouble by rememberUpdatedState(doubleTap)
         val fontScale=LocalDensity.current.fontScale
-        val rowHeight=HomeLayout.cellHeight(maxHeight.value,grid.totalRows,iconSize,fontScale)
+        val lines=HomeLayout.rows(maxHeight.value,grid.totalRows,iconSize,fontScale,homeRowGap(),grid.topBlockRows)
+        val rowHeight=lines.height
         val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())
         val inset=(maxWidth.value-cellWidth*columns)/2
         val scrolls=rowHeight*grid.totalRows>maxHeight.value+1f
         val workspaceScroll=rememberScrollState()
-        val rowPixels=with(LocalDensity.current){rowHeight.dp.toPx()}
+        val linePixels=lines.scaled(LocalDensity.current.density)
         SideEffect{
-            if(current){measured(rowPixels){if(scrolls)workspaceScroll.value else 0};homeCellWidth=cellWidth;homeCellHeight=rowHeight}
+            if(current){homeViewport=maxHeight.value;measured(linePixels){if(scrolls)workspaceScroll.value else 0};homeCellWidth=cellWidth;homeCellHeight=rowHeight}
         }
         Box(Modifier.fillMaxSize().then(if(scrolls)Modifier.verticalScroll(workspaceScroll) else swipeModifier)) {
-          Box(Modifier.fillMaxWidth().height((rowHeight*grid.totalRows).dp)){
+          Box(Modifier.fillMaxWidth().height((rowHeight*grid.totalRows+lines.slack).dp)){
             // Blank areas keep the Home gestures; items sit above in their own cells.
             Box(Modifier.fillMaxSize().then(if(scrolls)swipeModifier else Modifier)
                 .semantics{contentDescription="Home workspace";customActions=listOf(
@@ -3602,7 +3617,7 @@ class HomeActivity : ComponentActivity() {
                     CustomAccessibilityAction("Edit home screen"){edit();true})}
                 .pointerInput(Unit){detectTapGestures(onLongPress={currentEdit()},onDoubleTap={currentDouble()})})
             @Composable fun Cell(span:HomeGrid.Span,content:@Composable BoxScope.()->Unit)=
-                Box(Modifier.offset((inset+span.col*cellWidth).dp,(span.row*rowHeight).dp).size((span.w*cellWidth).dp,(span.h*rowHeight).dp),contentAlignment=Alignment.Center,content=content)
+                Box(Modifier.offset((inset+span.col*cellWidth).dp,lines.top(span.row).dp).size((span.w*cellWidth).dp,lines.height(span.row,span.h).dp),contentAlignment=Alignment.Center,content=content)
             if(dragSource!=null&&current){
                 // Show every open position, then exactly where the item will land.
                 val blocked=grid.blocked
@@ -3615,7 +3630,7 @@ class HomeActivity : ComponentActivity() {
                 val held=dragSource=="page:$index"&&dragKey.startsWith(block)
                 Cell(span){
                     val slot=blockSlot(block)
-                    if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),(span.h*rowHeight).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
+                    if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),lines.height(span.row,span.h).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
                     else {
                         var blockAnchor by remember{mutableStateOf<Rect?>(null)}
                         val registration=remember(block,index,current){Any()}
@@ -3670,7 +3685,7 @@ class HomeActivity : ComponentActivity() {
             .semantics{contentDescription="Default folder $name";stateDescription="${members.size} apps"},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             FolderPreview(members)
-            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=11.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                 textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
         }
     }

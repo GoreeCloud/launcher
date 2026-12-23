@@ -218,11 +218,12 @@ class ManifestTests(unittest.TestCase):
         # The Work picture is Work data: same key prefix as the rest, and the file goes with the home.
         self.assertIn('if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"',wallpaper)
         self.assertIn("File(filesDir,HomeWallpaper.photoFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
-    def test_column_spacing_is_shared_by_drawing_and_dropping(self):
+    def test_home_spacing_is_shared_by_drawing_and_dropping(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())",activity)
         self.assertEqual(activity.count("val area=gridArea(page,grid.columns)"),2)
-        self.assertIn('item("Column spacing"',activity)
+        self.assertIn("rows.at(point.y-area.top+",activity);self.assertIn("area.top+rows.top(span.row)-",activity)
+        self.assertIn('item("Home spacing"',activity)
 
     def test_system_bar_contrast_stays_outside_workspace_geometry(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
@@ -339,7 +340,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Profiles','Settings'])
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
-        self.assertIn('HomeLayout.cellHeight(',activity)
+        self.assertIn('HomeLayout.rows(maxHeight.value,grid.totalRows,iconSize,fontScale,homeRowGap(),grid.topBlockRows)',activity)
         self.assertNotIn('val widgetLimit=',activity)
     def test_folder_material_shared_and_portable(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"

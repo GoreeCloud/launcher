@@ -6,7 +6,7 @@ Reviewed December 22, 2026. Current published stable: v0.20.3 (50). v0.20.25 (72
 | --- | --- |
 | Stable 0.20.3 | Published; retain compatible update/recovery path |
 | Integrated 0.20.18 (65) | Merged on main; signed for migration qualification only, not published; founder device feedback received |
-| Candidate 0.20.25 (72) | A wallpaper for each home, closer columns, separate Personal and Work homes, compact menus and search, frosted glass menus, pop-ups and Universal Search, free Home placement, widgets, folders, weather scenes, search stability, dock, navigation, menu, settings, layout picker and weather corrections from device feedback; exact-revision hosted checks, signing and physical acceptance required |
+| Candidate 0.20.25 (72) | A wallpaper for each home, closer icon lines, separate Personal and Work homes, compact menus and search, frosted glass menus, pop-ups and Universal Search, free Home placement, widgets, folders, weather scenes, search stability, dock, navigation, menu, settings, layout picker and weather corrections from device feedback; exact-revision hosted checks, signing and physical acceptance required |
 | Documentation | Standard set introduced and verified in preceding documentation revision; default-branch readback pending |
 | Protected source | Review and merge through branch protection; exact final source/build verification |
 | Signing and upgrade | Original identity recovery verified separately; permanent authorized signer enrollment and actual signed artifact validation outstanding |

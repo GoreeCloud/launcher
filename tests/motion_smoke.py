@@ -149,11 +149,11 @@ def touch(*parts):
     run("shell","input",*map(str,parts))
 def tap(label,key="text"):
     touch("tap",*center(wait_for(label,key)))
-def home_columns(left,right,columns=5,icon=48,gap=12):
-    """Left edge and width of the centered Home columns at the default spacing, in pixels."""
+def home_rows(top,bottom,rows=6,icon=48,gap=16):
+    """Top of the first line and line height of a page without widgets on top, at the default spacing, in pixels."""
     density=int(re.findall(r"density: (\d+)",run("shell","wm","density"))[-1])/160
-    width=min((right-left)/columns,(icon+gap)*density)
-    return (left+right-width*columns)/2,width
+    height=min((bottom-top)/rows,(icon+20+gap)*density)
+    return bottom-height*rows,height
 def swipe_workspace(direction):
     x1,y1,x2,y2=bounds(wait_for("Home workspace","content-desc"))
     x=(x1+x2)//2;y=(y1+y2)//2
@@ -989,7 +989,7 @@ def exercise_interactions():
     for cell in (2,14,20,8):
         source=next(n for n in tree() if n.get("content-desc")==fixture and bounds(n)[3]<=bottom)
         others={k:v for k,v in home_cells().items() if not k.startswith("com.goreecloud.launcher.qa/")}
-        touch("draganddrop",*center(source),int(home_columns(left,right)[0]+home_columns(left,right)[1]*(cell%5+.5)),int(top+(bottom-top)*(cell//5+.5)/6),1500)
+        touch("draganddrop",*center(source),int(left+(right-left)*(cell%5+.5)/5),int(home_rows(top,bottom)[0]+home_rows(top,bottom)[1]*(cell//5+.5)),1500)
         deadline=time.monotonic()+10
         while time.monotonic()<deadline:
             now=home_cells();placed=next(v for k,v in now.items() if k.startswith("com.goreecloud.launcher.qa/"))
@@ -1390,7 +1390,7 @@ def exercise_widgets():
     tap("Close widget options","content-desc");wait_for("Page 1 of 2","content-desc")
     assert widget_ids()==bound,"Moving widget changed host ID"
     left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
-    cell_w=home_columns(left,right)[1];cell_h=(bottom-top)/6
+    cell_w=(right-left)/5;cell_h=home_rows(top,bottom)[1]
     # Down, sideways and back up; nothing else on the page may move.
     for rows,columns,label in ((1,0,"down"),(0,1,"right"),(-1,-1,"up and left")):
         span,_=saved_positions()
