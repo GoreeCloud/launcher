@@ -114,4 +114,17 @@ class WorkSpaceTest {
         for(value in changes.values)assertEquals(setOf(paused,own),UsageRank.decode(value).keys)
         assertTrue(WorkSpace.forgetGone(raw){true}.isEmpty());assertTrue(WorkSpace.forgetGone(emptyMap<String,Any>()){false}.isEmpty())
     }
+
+    @Test fun personalItemsStayInPlaceWhenAPageHasNoSavedPositions(){
+        val names=listOf(app("a"),work("mail"),app("b"),folder,app("c"),work("chat"),app("d"))
+        fun cells(raw:Map<String,*>)=WorkspaceSlots.arrange(Workspace.decode(raw["home_page_1"] as String),raw["home_slots_1"] as? String?:"",raw["rows"] as Int,raw["columns"] as Int)
+        for(columns in listOf(4,5))for(slots in listOf(null,"","1,2","3,1,0,8,12,5,6")){
+            val raw=personal+mapOf("home_page_1" to names.joinToString("\n"),"home_slots_1" to slots,"rows" to 6,"columns" to columns)
+            val before=cells(raw)
+            for(change in listOf(WorkSpace.create(raw,10,emptyList(),emptyList(),5),WorkSpace.erase(raw+(WorkSpace.SERIAL to 10L),10))){
+                val after=cells(apply(raw,change))
+                assertEquals("$columns $slots",before.map{it?.takeUnless(WorkSpace::isWork)},after)
+            }
+        }
+    }
 }

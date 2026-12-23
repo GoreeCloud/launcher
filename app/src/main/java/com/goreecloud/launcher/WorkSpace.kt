@@ -67,10 +67,7 @@ internal object WorkSpace {
             val tiles=Workspace.decode(raw[Workspace.pageKey(page)] as? String?:"")
             if(tiles.none(::isWork))continue
             moved+=tiles.filter{owns(it,serial)}
-            val kept=tiles.filterNot(::isWork)
-            put[Workspace.pageKey(page)]=kept.joinToString("\n")
-            val slots=WorkspaceSlots.indices(raw[WorkspaceSlots.key(page)] as? String?:"",tiles.size)
-            if(slots!=null)put[WorkspaceSlots.key(page)]=slots.filterIndexed{i,_->!isWork(tiles[i])}.joinToString(",") else remove+=WorkspaceSlots.key(page)
+            put+=without(raw,page,::isWork)
         }
         // Creating again after an interrupted setup must not discard an existing Work home.
         val home=PREFIX+Workspace.pageKey(0)
@@ -81,6 +78,14 @@ internal object WorkSpace {
         return Change(put,remove)
     }
     /** Everything the launcher stored about a Work profile Android no longer has. Personal data is not listed. */
+    /** Takes items off a Personal page and writes down where the others are shown.
+     * A page may have no saved positions, and then its items would close the gap. */
+    private fun without(raw:Map<String,*>,page:Int,drop:(String)->Boolean):Map<String,String>{
+        val tiles=Workspace.decode(raw[Workspace.pageKey(page)] as? String?:"")
+        val cells=WorkspaceSlots.arrange(tiles,raw[WorkspaceSlots.key(page)] as? String?:"",raw["rows"] as? Int?:HomeDefaults.ROWS,raw["columns"] as? Int?:HomeDefaults.COLUMNS)
+        val kept=tiles.filterNot(drop)
+        return mapOf(Workspace.pageKey(page) to kept.joinToString("\n"),WorkspaceSlots.key(page) to kept.joinToString(","){cells.indexOf(it).toString()})
+    }
     /** Launch history of profiles that no longer exist, with or without a Work home. Pins stay for the person to remove. */
     fun forgetGone(raw:Map<String,*>,exists:(Long)->Boolean):Map<String,String> =buildMap{
         for(key in listOf("local_launch_history",SearchDiscovery.HISTORY_KEY)){
@@ -107,9 +112,7 @@ internal object WorkSpace {
         for(page in 0 until Workspace.MAX_PAGES){
             val tiles=Workspace.decode(raw[Workspace.pageKey(page)] as? String?:"")
             if(tiles.none(::mine))continue
-            put[Workspace.pageKey(page)]=tiles.filterNot(::mine).joinToString("\n")
-            val slots=WorkspaceSlots.indices(raw[WorkspaceSlots.key(page)] as? String?:"",tiles.size)
-            if(slots!=null)put[WorkspaceSlots.key(page)]=slots.filterIndexed{i,_->!mine(tiles[i])}.joinToString(",") else remove+=WorkspaceSlots.key(page)
+            put+=without(raw,page,::mine)
         }
         return Change(put,remove)
     }
