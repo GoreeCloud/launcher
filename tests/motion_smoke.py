@@ -1113,13 +1113,19 @@ def exercise_ranking_exit():
         else:raise AssertionError("Ranked Home is empty")
         name=apps[0].get("content-desc");x,y=center(apps[0]);touch("swipe",x,y,x,y,900)
         wait_for("Close app shortcuts","content-desc")
-        menu=bounds(wait_for("App shortcut actions","content-desc"))
-        rows={}
-        for label in ("Lock","App info","Move app","Remove from page"):rows.setdefault(bounds(wait_for(label))[1]//8,[]).append(label)
-        assert len(rows)<=2,"Menu actions are not laid out in compact rows"
-        for label in ("Lock","App info","Move app","Remove from page"):
-            box=bounds(wait_for(label));assert box[3]-box[1]>=44*density,"Menu target too small: "+label
-        assert menu[3]>menu[1]
+        wait_for("App shortcut actions","content-desc");wait_for("Remove from page")
+        nodes=tree()
+        def target(label):
+            # The label is a child of the button; measure the smallest button around it.
+            inner=bounds(next(n for n in nodes if n.get("text")==label))
+            around=[box for box in (bounds(n) for n in nodes if n.get("clickable")=="true")
+                    if box[0]<=inner[0] and box[1]<=inner[1] and box[2]>=inner[2] and box[3]>=inner[3]]
+            assert around,"No menu button around "+label
+            return min(around,key=lambda box:(box[2]-box[0])*(box[3]-box[1]))
+        targets={label:target(label) for label in ("Lock","App info","Move app","Remove from page")}
+        for label,box in targets.items():
+            assert min(box[2]-box[0],box[3]-box[1])>=47*density,f"Menu target too small: {label} {box}"
+        assert targets["Lock"][1]==targets["App info"][1] and targets["Move app"][1]==targets["Remove from page"][1],f"Menu actions are not side by side: {targets}"
         tap("Remove from page");wait_for("Switch to manual?")
         return name
     density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
