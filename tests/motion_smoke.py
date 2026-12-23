@@ -1123,6 +1123,9 @@ def exercise_ranking_exit():
         tap("Remove from page");wait_for("Switch to manual?")
         return name
     density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
+    # Earlier checks can leave the drawer open.
+    if any(n.get("text")=="All profiles" for n in tree()):touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Home app selection");wait_for("Choose home apps");tap("Most used");tap("Save")
     wait_for("Launcher Settings");tap("Back from settings","content-desc");wait_for("All profiles")
