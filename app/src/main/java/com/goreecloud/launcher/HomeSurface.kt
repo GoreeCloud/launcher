@@ -1,0 +1,70 @@
+package com.goreecloud.launcher
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+
+/** Materials for the built-in Home cards. Every one but transparent keeps text readable over any wallpaper. */
+internal object HomeSurface {
+    const val GLANCE_KEY="glance_surface"
+    const val BRIEF_KEY=WorkSpace.BRIEF+"_surface"
+    val glance=linkedMapOf("weather" to "Weather picture","transparent" to "Transparent","frosted" to "Frosted","blur" to "Blur","glass" to "Glass")
+    val brief=linkedMapOf("glass" to "Glass","frosted" to "Frosted","tinted" to "Tinted","blur" to "Blur","solid" to "Solid")
+    fun key(card:String)=if(card==WorkSpace.BRIEF)BRIEF_KEY else GLANCE_KEY
+    fun choices(card:String)=if(card==WorkSpace.BRIEF)brief else glance
+    fun of(raw:Map<String,*>,card:String)=(raw[key(card)] as? String)?.takeIf{it in choices(card)}?:choices(card).keys.first()
+    val dark=Color(0xFF101C26)
+    fun ink(style:String)=if(style=="frosted")Color(0xFF14222C) else Color.White
+    /** The covering colors, top and bottom. The weather picture uses its own scene. */
+    fun cover(style:String):List<Color> =when(style){
+        "transparent"->listOf(Color.Transparent,Color.Transparent)
+        "frosted"->listOf(Color(0xEBF6F9FB),Color(0xE0DFE8ED))
+        "tinted"->listOf(Color(0xE3205260),Color(0xEB15343F))
+        "solid"->listOf(dark,dark)
+        "blur"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.64f))
+        "glass"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.70f))
+        else->listOf(Color(0xD014222C),Color(0xB814222C))
+    }
+    fun edge(style:String):List<Color> =when(style){
+        "transparent","weather"->listOf(Color.Transparent,Color.Transparent)
+        "glass"->listOf(Color.White.copy(alpha=.55f),Color.White.copy(alpha=.12f))
+        "frosted"->listOf(Color.White,Color.White.copy(alpha=.45f))
+        "tinted"->listOf(Color(0xB38EDBE8),Color(0x4068A9B8))
+        else->listOf(Color.White.copy(alpha=.26f),Color.White.copy(alpha=.10f))
+    }
+    /** Text without a surface needs its own contrast. */
+    fun shadow(style:String)=if(style=="transparent")Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1.5f),6f) else null
+}
+
+/** [picture] is a very small copy of the launcher wallpaper. Stretched over the screen it is a live-looking blur without a capture. */
+@Composable internal fun Modifier.homeSurface(style:String,radius:Dp,picture:ImageBitmap?):Modifier{
+    val shape=RoundedCornerShape(radius);val view=LocalView.current
+    var at by remember{mutableStateOf(Offset.Zero)}
+    val sampled=if(style=="blur"&&picture!=null)Modifier.onGloballyPositioned{at=it.positionInWindow()}.clip(shape).drawBehind{
+        val w=view.rootView.width.toFloat();val h=view.rootView.height.toFloat()
+        val scale=maxOf(w/picture.width,h/picture.height);val iw=picture.width*scale;val ih=picture.height*scale
+        drawImage(picture,dstOffset=IntOffset(((w-iw)/2-at.x).toInt(),((h-ih)/2-at.y).toInt()),dstSize=IntSize(iw.toInt(),ih.toInt()),filterQuality=FilterQuality.High)
+    } else Modifier
+    return then(sampled).clip(shape).background(Brush.verticalGradient(HomeSurface.cover(style))).border(1.dp,Brush.verticalGradient(HomeSurface.edge(style)),shape)
+}

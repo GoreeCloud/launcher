@@ -39,6 +39,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -739,7 +740,7 @@ class HomeActivity : ComponentActivity() {
     private fun orderedFolderMembers(members:List<String>):List<String> =
         FolderPreferences.visible(members,(apps+workIndex.values).associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
     private fun companionMembers(folder:String):List<String> =
-        if(folder==WorkSpace.FOLDER)workIndex.keys.filter{HomeCompanions.native(SearchDiscovery.component(it).substringBefore('/'))&&it !in list("hidden")}
+        if(folder==WorkSpace.FOLDER)list("hidden").toSet().let{hidden->workIndex.keys.filter{HomeCompanions.native(SearchDiscovery.component(it).substringBefore('/'))&&it !in hidden}}
         else HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
     private fun setHomeCompanion(key:String,visible:Boolean){
         if(key !in HomeCompanions.titles||!allowLayoutEdit())return
@@ -859,6 +860,7 @@ class HomeActivity : ComponentActivity() {
         return buildList{
             if(HomeCompanions.enabled(all,HomeCompanions.GLANCE)&&HomeCompanions.page(all,HomeCompanions.GLANCE)==page)
                 add(HomeGrid.Block(HomeCompanions.GLANCE,saved(HomeCompanions.GLANCE),columns,1,HomeGrid.Near.TOP))
+            if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))add(HomeGrid.Block(WorkSpace.BRIEF,saved(WorkSpace.BRIEF),columns,2,HomeGrid.Near.TOP))
             for(slot in 0 until WidgetSlots.CAPACITY)if((all[WidgetSlots.idKey(page,slot)] as? Int?:-1)>=0){
                 val bottom=WidgetSlots.bottom(slot,all["widget_bottom_$page"] as? Boolean?:false)
                 add(HomeGrid.Block(widgetBlock(slot),saved(widgetBlock(slot)),columns,HomeGrid.rowsFor(all[WidgetSlots.heightKey(page,slot)] as? Int?:120),
@@ -1589,7 +1591,7 @@ class HomeActivity : ComponentActivity() {
                 .background(Color(0xCC1D3346),RoundedCornerShape(20.dp)).clearAndSetSemantics{},contentAlignment=Alignment.Center){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Glyph("widgets",Color.White,22.dp)
-                    Text(if(dragKey==HomeCompanions.GLANCE)"At a glance" else widgetName(dragKey.substringAfterLast(':').toIntOrNull()?:-1),color=Color.White,style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(HomeCompanions.titles[dragKey]?:widgetName(dragKey.substringAfterLast(':').toIntOrNull()?:-1),color=Color.White,style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
             return
@@ -2046,7 +2048,7 @@ class HomeActivity : ComponentActivity() {
                             SettingGroup("Home screen",listOf(
                                 if(twoHomes())item("Work home",if(workAvailable)"On · its own home, dock and app drawer" else "Paused"){workPrompt="manage"}
                                 else item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
-                                item("Default Home items","GoreeCloud folder and At a glance"){dialog="homeCompanions"},
+                                item("Default Home items",if(twoHomes())"At a glance, Work Brief and GoreeCloud folders" else "GoreeCloud folder and At a glance"){dialog="homeCompanions"},
                                 item("Glance weather",if(weatherEnabled)if(weatherAuthorized)"Automatic · Open-Meteo" else "Allow approximate location" else "Off"){dialog="glanceWeather"},
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
@@ -2323,7 +2325,7 @@ class HomeActivity : ComponentActivity() {
                                 if(isWorkPage(index)&&!workAvailable)Column(Modifier.fillMaxSize().then(swipeModifier).pointerInput(Unit){detectTapGestures(onLongPress={openEditor()})}.semantics{contentDescription="Home workspace"},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){WorkPausedNote(Color.White)}
                                 else HomePage(HomePageState(index,homeGrids[index],cells,current,iconSize,labels,shape,editing,reducedMotion,workApps,hidden,
                                     dragSource,dragKey,folderReady?.takeIf{it.page==index}?.slot,if(dragSource!=null&&current)landing() else null),rev,swipeModifier,
-                                    glance={height,interaction->HomeGlance(height,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale,weather.status,current&&weatherVisible&&!reducedMotion,interaction)},
+                                    glance={height,interaction->val glanceStyle=HomeSurface.of(prefs.all,HomeCompanions.GLANCE);HomeGlance(height,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale,weather.status,current&&weatherVisible&&!reducedMotion,glanceStyle,cardPicture(glanceStyle,isWorkPage(index)),interaction)},
                                     measured={lines,scroll->pageRows[index]=lines;pageScroll[index]=scroll},
                                     edit={openEditor()},doubleTap={if(!editing)gesture(double)},drawerLabel="Open app drawer",
                                     openDrawer={finishEditing();drawer=true},
@@ -2477,10 +2479,11 @@ class HomeActivity : ComponentActivity() {
                         }
                     }){Text(if(layoutLocked)"Unlock" else "Lock")}},dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
                 "folderAppearance","folderWindow","folderSurface","folderChoice","folderColumns","folderRows" -> FolderStyleRoute(dialog,selectedPack,folderHome,folderDirect){route,choice->if(choice!=null)selectedPack=choice;dialog=route}
-                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.filterKeys{it!=WorkSpace.FOLDER||twoHomes()}.map{(key,title)->
+                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.filterKeys{it !in WorkSpace.items||twoHomes()}.map{(key,title)->
                     ((if(key==WorkSpace.FOLDER)"Work folder" else title)+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
                         setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
                     }})
+                "cardStyle" -> CardStyleDialog(companionTarget){dialog=""}
                 "companionOptions" -> Unit // Anchored in-window menu, like apps and user folders.
                 "companionMovePage" -> CompanionMovePageRoute(companionTarget,count,{dialog="companionOptions"}){destination->requestedPage=destination;dialog=""}
                 "glanceWeather" -> GlanceWeatherSettings(prefs.all,weatherGranted,{dialog=""}){enabled,fahrenheit->
@@ -3571,8 +3574,8 @@ class HomeActivity : ComponentActivity() {
             grid.blocks.forEach{(block,span)->Spot(span){
                 if(block in HomeCompanions.folderKeys)PreviewFolder(companionMembers(block))
                 else Row(Modifier.fillMaxSize().background(Color.White.copy(alpha=.16f),RoundedCornerShape(9.dp)).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    Glyph(if(block==HomeCompanions.GLANCE)"cloud" else "widgets",Color.White,14.dp)
-                    Text(if(block==HomeCompanions.GLANCE)"At a glance" else widgetName(widgetId(index,blockSlot(block)?:0)),color=Color.White,fontSize=10.sp,lineHeight=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Glyph(if(block==HomeCompanions.GLANCE)"cloud" else if(block==WorkSpace.BRIEF)"briefcase" else "widgets",Color.White,14.dp)
+                    Text(HomeCompanions.titles[block]?:widgetName(widgetId(index,blockSlot(block)?:0)),color=Color.White,fontSize=10.sp,lineHeight=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }}
             tiles.forEachIndexed{i,tile->if(tile!=null)Spot(HomeGrid.Span(grid.row(i),i%columns)){
@@ -3635,13 +3638,15 @@ class HomeActivity : ComponentActivity() {
                         var blockAnchor by remember{mutableStateOf<Rect?>(null)}
                         val registration=remember(block,index,current){Any()}
                         DisposableEffect(registration){onDispose{dragTargets.remove(registration)}}
-                        val options={openBlock(block,"companionOptions",if(block==HomeCompanions.GLANCE)null else blockAnchor)}
-                        val open={if(block==HomeCompanions.GLANCE)options() else openBlock(block,"companionFolder",blockAnchor)}
+                        val card=block !in HomeCompanions.folderKeys
+                        val options={openBlock(block,"companionOptions",if(card)null else blockAnchor)}
+                        val open={if(card)options() else openBlock(block,"companionFolder",blockAnchor)}
                         val interaction=Modifier.onGloballyPositioned{
                             blockAnchor=it.boundsInWindow()
                             if(current)dragTargets[registration]=DragTarget(block,"page:$index",it.boundsInWindow())
                         }.graphicsLayer{alpha=if(held).15f else 1f}.then(iconHoldModifier(open,options)).semantics{onClick{open();true};onLongClick{options();true}}
                         if(block==HomeCompanions.GLANCE)glance(minOf(rowHeight*span.h,maxOf(94f,52f*fontScale.coerceIn(.8f,3f)+34f)).toInt(),interaction)
+                        else if(block==WorkSpace.BRIEF)WorkBriefRoute(interaction){openBlock(block,"notificationBadges",null)}
                         else CompanionFolderTile(block,companionMembers(block),interaction)
                     }
                 }
@@ -3777,7 +3782,8 @@ class HomeActivity : ComponentActivity() {
         val folder=target in HomeCompanions.folderKeys
         val actions=buildList<Pair<String,()->Unit>>{
             if(folder)add("Open folder" to {open("companionFolder")}) else {
-                add("Weather settings" to {open("glanceWeather")})
+                if(target==HomeCompanions.GLANCE)add("Weather settings" to {open("glanceWeather")}) else add("Notification counts" to {open("notificationBadges")})
+                add("Style" to {open("cardStyle")})
                 if(!locked){
                     val page=HomeCompanions.page(prefs.all,target);val grid=homeGrid(page)
                     if((grid.positions[target]?.w?:0)>3)HomeGrid.resize(grid,target,-1,0)?.let{add("Narrower" to {saveBlock(target,page,page,it)})}
@@ -3788,7 +3794,47 @@ class HomeActivity : ComponentActivity() {
             if(!locked&&count>1&&(folder||target==HomeCompanions.GLANCE))add("Move page" to {open("companionMovePage")})
             if(!locked)add("Remove from Home" to {setHomeCompanion(target,false);open("")})
         }
-        key(target){AppContextMenu(null,anchor,{open("")},actions,iconHoldActive,header=HomeCompanions.titles.getValue(target),folder=true,note=if(folder&&!locked)FOLDER_STYLE_NOTE else null,headerGlyph=if(folder)"folder" else "cloud")}
+        key(target){AppContextMenu(null,anchor,{open("")},actions,iconHoldActive,header=HomeCompanions.titles.getValue(target),folder=true,note=if(folder&&!locked)FOLDER_STYLE_NOTE else null,headerGlyph=if(folder)"folder" else if(target==WorkSpace.BRIEF)"briefcase" else "cloud")}
+    }
+    /** Only the blur surface needs the wallpaper of this home. */
+    @Composable private fun cardPicture(style:String,work:Boolean):androidx.compose.ui.graphics.ImageBitmap?{
+        observeSettings()
+        if(style!="blur")return null
+        val root=androidx.compose.ui.platform.LocalView.current.rootView
+        return loadedWallpaper(this,rawPrefs.all,work,root.width,root.height)?.soft
+    }
+    @Composable private fun WorkBriefRoute(interaction:Modifier,allow:()->Unit){
+        observeSettings()
+        val serial=workSerial?:return
+        val access=badgeEnabled()&&NotificationBadges.connected.value&&NotificationBadges.granted(this)
+        val hidden=list("hidden").toSet();val keys=workIndex.keys.filter{it !in hidden}
+        val style=HomeSurface.of(prefs.all,WorkSpace.BRIEF)
+        val waiting=if(access)WorkBrief.waiting(NotificationBadges.counts.value,serial,keys) else emptyList()
+        val recent=if(waiting.isEmpty())WorkBrief.recent(localUsageRecords(),keys) else emptyList()
+        val shown=if(waiting.isNotEmpty())waiting.take(WorkBrief.SHOWN) else WorkBrief.fill(recent,keys.sortedBy{workIndex[it]?.label?.lowercase(Locale.ROOT)}).map{WorkBrief.Waiting(it,0)}
+        val apps=shown.mapNotNull{item->workIndex[item.key]?.let{app->
+            val icon=remember(app.icon){runCatching{app.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
+            BriefApp(item.key,app.label,icon,item.count)
+        }}
+        WorkBriefCard(access,WorkBrief.headline(access,waiting),apps,waiting.isNotEmpty(),recent.isNotEmpty(),style,cardPicture(style,true),{kind,ink->Glyph(kind,ink,22.dp)},{launchApp(it)},allow,{pauseWork(true)},interaction)
+    }
+    @Composable private fun CardStyleDialog(card:String,close:()->Unit){
+        observeSettings()
+        val current=HomeSurface.of(prefs.all,card);val picture=cardPicture("blur",card==WorkSpace.BRIEF||isWorkPage(HomeCompanions.page(prefs.all,card)))
+        GlassDialog(onDismissRequest=close,title={Text(HomeCompanions.titles.getValue(card)+" style")},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                HomeSurface.choices(card).forEach{(id,label)->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).selectable(selected=id==current,role=androidx.compose.ui.semantics.Role.RadioButton,onClick={prefs.edit{putString(HomeSurface.key(card),id)};revision++}).padding(4.dp).heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        Box(Modifier.size(92.dp,48.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFFB7D3C6),Color(0xFF3C6E86),Color(0xFF2A2F55)))).padding(6.dp)){
+                            Box(Modifier.fillMaxSize().homeSurface(id,9.dp,picture),contentAlignment=Alignment.Center){Text("Aa",color=HomeSurface.ink(id),style=MaterialTheme.typography.labelLarge.copy(shadow=HomeSurface.shadow(id)))}
+                        }
+                        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                        RadioButton(selected=id==current,onClick=null)
+                    }
+                }
+                if(card==HomeCompanions.GLANCE)Text("Weather picture shows the current weather when it is set up.",style=MaterialTheme.typography.bodySmall)
+            }
+        },confirmButton={TextButton(onClick=close){Text("Done")}})
     }
     @Composable private fun CompanionMovePageRoute(target:String,count:Int,back:()->Unit,moved:(Int)->Unit){
         Menu(if(target==HomeCompanions.GLANCE)"Move At a glance" else "Move default folder",back,(0 until count).filter{it!=HomeCompanions.page(prefs.all,target)}.map{destination->

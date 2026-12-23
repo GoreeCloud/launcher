@@ -59,24 +59,48 @@ internal object HomeWallpaper {
     fun contrastDim(luminance:Float)=((luminance-.42f)*.6f).coerceIn(0f,.34f)
 }
 
-internal class LoadedWallpaper(val image:ImageBitmap,val contrastDim:Float)
+internal class LoadedWallpaper(val image:ImageBitmap,val contrastDim:Float,val soft:ImageBitmap)
 
 internal object WallpaperLoader {
     private const val KEPT=2
+    private const val SAVED=4
     private val cache=LinkedHashMap<String,LoadedWallpaper>()
     @Synchronized private fun cached(key:String)=cache[key]
     @Synchronized private fun keep(key:String,value:LoadedWallpaper){
         cache.remove(key);cache[key]=value
         while(cache.size>KEPT)cache.remove(cache.keys.first())
     }
-    fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?{
+    private val drawing=Any()
+    /** Two homes and their cards ask for the same picture at once; only the first one draws it. */
+    fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?=synchronized(drawing){loadOnce(context,choice,work,version,width,height)}
+    /** Reading a saved picture is much faster than drawing it again at every start. */
+    private fun drawn(context:Context,design:Int,width:Int,height:Int):Bitmap{
+        val build=runCatching{context.packageManager.getPackageInfo(context.packageName,0).lastUpdateTime}.getOrDefault(0L)
+        val name="wallpaper-$build-$design-${width}x$height.jpg";val file=File(context.cacheDir,name)
+        if(file.exists())BitmapFactory.decodeFile(file.path)?.takeIf{it.width==width&&it.height==height}?.let{return it}
+        val bitmap=WallpaperCollection.render(design,width,height)
+        runCatching{
+            val part=File(context.cacheDir,"$name.part")
+            part.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,96,it))};check(part.renameTo(file))
+            val saved=context.cacheDir.listFiles{f->f.name.startsWith("wallpaper-")&&f.name.endsWith(".jpg")}.orEmpty().sortedByDescending{it.lastModified()}
+            saved.drop(SAVED).forEach{it.delete()}
+        }
+        return bitmap
+    }
+    private fun loadOnce(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?{
         if(choice==HomeWallpaper.ANDROID||width<=0||height<=0)return null
         val short=minOf(width,height).coerceAtMost(1440);val long=maxOf(width,height).coerceAtMost(3200)
         val key="$work|$choice|$version|$short|$long"
         cached(key)?.let{return it}
         val bitmap=if(choice==HomeWallpaper.PHOTO)BitmapFactory.decodeFile(File(context.filesDir,HomeWallpaper.photoFile(work)).path)
-            else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{WallpaperCollection.render(it,short,long)}
-        return bitmap?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it))).also{loaded->keep(key,loaded)}}
+            else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{drawn(context,it,short,long)}
+        return bitmap?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it)),soften(it).asImageBitmap()).also{loaded->keep(key,loaded)}}
+    }
+    /** Halving keeps every pixel's share, so the small copy is an even blur. */
+    private fun soften(bitmap:Bitmap):Bitmap{
+        var current=bitmap
+        while(minOf(current.width,current.height)>48){val next=current.scale(current.width/2,current.height/2);if(current!==bitmap)current.recycle();current=next}
+        return if(current===bitmap)bitmap.copy(Bitmap.Config.ARGB_8888,false) else current
     }
     private fun luminance(bitmap:Bitmap):Float{
         val small=bitmap.scale(16,16);var sum=0f
@@ -107,7 +131,7 @@ internal object WallpaperLoader {
     }
 }
 
-@Composable private fun loadedWallpaper(context:Context,raw:Map<String,*>,work:Boolean,width:Int,height:Int):LoadedWallpaper?{
+@Composable internal fun loadedWallpaper(context:Context,raw:Map<String,*>,work:Boolean,width:Int,height:Int):LoadedWallpaper?{
     val choice=HomeWallpaper.choice(raw,work);val version=(raw[HomeWallpaper.versionKey(work)] as? Int)?:0
     val loaded by produceState<LoadedWallpaper?>(null,choice,version,width,height){
         value=withContext(Dispatchers.Default){runCatching{WallpaperLoader.load(context,choice,work,version,width,height)}.getOrNull()}

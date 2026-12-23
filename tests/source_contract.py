@@ -218,6 +218,18 @@ class ManifestTests(unittest.TestCase):
         # The Work picture is Work data: same key prefix as the rest, and the file goes with the home.
         self.assertIn('if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"',wallpaper)
         self.assertIn("File(filesDir,HomeWallpaper.photoFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
+    def test_work_brief_counts_notifications_without_reading_them(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();brief=(base/"WorkBrief.kt").read_text();badges=(base/"NotificationBadges.kt").read_text()
+        for source in (brief,badges):
+            for content in ("extras","EXTRA_TEXT","EXTRA_TITLE","tickerText"):self.assertNotIn("notification."+content,source)
+        self.assertIn("val access=badgeEnabled()&&NotificationBadges.connected.value&&NotificationBadges.granted(this)",activity)
+        self.assertIn("if(access)WorkBrief.waiting(NotificationBadges.counts.value,serial,keys) else emptyList()",activity)
+        # The brief exists only on the Work home and its settings are Work data.
+        self.assertIn("if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))",activity)
+        self.assertIn('BRIEF_KEY=WorkSpace.BRIEF+"_surface"',(base/"HomeSurface.kt").read_text())
+        # A picture is prepared for the blur style only.
+        self.assertIn('if(style!="blur")return null',activity)
     def test_home_spacing_is_shared_by_drawing_and_dropping(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())",activity)

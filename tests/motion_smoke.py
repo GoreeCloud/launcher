@@ -571,6 +571,15 @@ def exercise_work_home():
         tap("Personal");wait_for("Android wallpaper · in use");tap("Blue Hour");tap("Use for Personal");wait_for("Blue Hour · in use")
         wait_saved(lambda p:p.get("wallpaper")=="Blue Hour" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
         print("PASS separate Personal and Work wallpapers",flush=True)
+        # Work Brief is on the Work home from the start and offers a Work app; its style is Work data.
+        start();wait_for("Page 1 of 2","content-desc");assert not any(n.get("content-desc")=="Work Brief" for n in tree()),"Work Brief on Personal"
+        swipe_workspace("left");wait_for("Page 2 of 2","content-desc");brief=center(wait_for("Work Brief","content-desc"))
+        assert any(n.get("text")=="Turn on" for n in tree()),"Work Brief does not say that counts are off"
+        x1,y1,x2,y2=bounds(wait_for("Work Brief","content-desc"));touch("tap",x1+(x2-x1)//3,y1+(y2-y1)//8);wait_for("Style");tap("Style")
+        wait_for("Work Brief style");tap("Tinted");tap("Done")
+        wait_saved(lambda p:p.get("work_space_home_work_brief_surface")=="tinted" and "home_work_brief_surface" not in p,"Work Brief style was not saved as Work data")
+        wait_for("Page 2 of 2","content-desc")
+        print("PASS Work Brief on Work only, with its own style",flush=True)
         start();wait_for("Page 1 of 2","content-desc")
         for page in (2,1,2):swipe_workspace("left");wait_for(f"Page {page} of 2","content-desc")
         # The Work drawer has Work apps only; an app stays in its home.
