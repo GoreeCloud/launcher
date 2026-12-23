@@ -104,4 +104,14 @@ class WorkSpaceTest {
         assertTrue(WorkSpace.sameHome(true,true,true));assertTrue(WorkSpace.sameHome(false,null,false));assertTrue(WorkSpace.sameHome(null,false,false))
         for((item,from,to)in listOf(Triple(true,true,false),Triple(false,false,true),Triple(null,true,false),Triple(true,null,false),Triple(false,null,true)))assertFalse(WorkSpace.sameHome(item,from,to))
     }
+
+    @Test fun historyIsForgottenOnlyForProfilesThatNoLongerExist(){
+        val gone="profile:12:p/p.A";val paused="profile:13:p/p.A";val own="p/p.A"
+        val history=UsageRank.encode(listOf(gone,paused,own).associateWith{UsageRank.Record(2,5)})
+        val raw=mapOf("local_launch_history" to history,SearchDiscovery.HISTORY_KEY to history,"home" to "$gone\n$own")
+        val changes=WorkSpace.forgetGone(raw){it==13L}
+        assertEquals(setOf("local_launch_history",SearchDiscovery.HISTORY_KEY),changes.keys)
+        for(value in changes.values)assertEquals(setOf(paused,own),UsageRank.decode(value).keys)
+        assertTrue(WorkSpace.forgetGone(raw){true}.isEmpty());assertTrue(WorkSpace.forgetGone(emptyMap<String,Any>()){false}.isEmpty())
+    }
 }

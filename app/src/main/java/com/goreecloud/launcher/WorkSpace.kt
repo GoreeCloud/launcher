@@ -81,6 +81,14 @@ internal object WorkSpace {
         return Change(put,remove)
     }
     /** Everything the launcher stored about a Work profile Android no longer has. Personal data is not listed. */
+    /** Launch history of profiles that no longer exist, with or without a Work home. Pins stay for the person to remove. */
+    fun forgetGone(raw:Map<String,*>,exists:(Long)->Boolean):Map<String,String> =buildMap{
+        for(key in listOf("local_launch_history",SearchDiscovery.HISTORY_KEY)){
+            val old=UsageRank.decode(raw[key] as? String?:continue)
+            val next=old.filterKeys{SearchDiscovery.serial(it)?.let(exists)!=false}
+            if(next!=old)put(key,UsageRank.encode(next))
+        }
+    }
     fun erase(raw:Map<String,*>,serial:Long):Change{
         val put=linkedMapOf<String,Any>(REMOVED to true);val remove=mutableSetOf(SERIAL,ASKED)
         remove+=raw.keys.filter{it.startsWith(PREFIX)}

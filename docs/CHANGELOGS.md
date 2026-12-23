@@ -6,7 +6,7 @@
 - Items cannot be moved, pinned or dropped into the other home. Universal Search still finds and opens apps from both, and is the only place with Work badges. At a glance can be moved to Work by choice.
 - Setting up Work keeps the main Personal page, its dock and every position. Other Personal pages are saved and hidden, and return if Work is removed. Work apps pinned to Personal pages move to the Work home.
 - The Work home starts with a GoreeCloud folder that lists the GoreeCloud apps installed in Work, and ranks its apps by Most used unless it received earlier pins.
-- Pausing Work keeps both homes and shows a button to turn Work on. When Android confirms that the Work profile is gone, its home, dock, widgets, hidden apps and launch history are erased.
+- Pausing Work keeps both homes and shows a button to turn Work on. When Android confirms that the Work profile is gone, its home, dock, widgets, hidden apps and launch history are erased. Launch history of a removed profile is also forgotten when no Work home was set up.
 - Home Editor has a Profiles button that switches between the homes. Launcher Settings can pause Work or remove only the Work home.
 - With one profile, new Home pages stop at five. Layouts that already have more keep them.
 - Work data is stored under separate keys and is never part of a Personal layout backup.

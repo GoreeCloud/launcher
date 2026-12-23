@@ -341,6 +341,12 @@ class HomeActivity : ComponentActivity() {
         val serial=workSerial?:return false
         return runCatching{getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(serial)==null}.getOrDefault(false)
     }
+    /** An unknown answer counts as existing, so a failed lookup never erases history. */
+    private fun forgetGoneProfiles(){
+        val users=getSystemService(android.os.UserManager::class.java)
+        val changes=WorkSpace.forgetGone(rawPrefs.all){serial->runCatching{users.getUserForSerialNumber(serial)!=null}.getOrDefault(true)}
+        if(changes.isNotEmpty())rawPrefs.edit{changes.forEach{(key,value)->putString(key,value)}}
+    }
     private fun pauseWork(pause:Boolean){
         val user=workUser()
         if(user==null||Build.VERSION.SDK_INT<28||!runCatching{getSystemService(android.os.UserManager::class.java).requestQuietModeEnabled(pause,user)}.getOrDefault(false))
@@ -613,6 +619,7 @@ class HomeActivity : ComponentActivity() {
         val scope=resumeProfileScope()
         if(AppRefreshPolicy.invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope))profileRevision++
         if(workGone())profileRevision++
+        forgetGoneProfiles()
         lastResumeProfileScope=scope
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
@@ -783,7 +790,7 @@ class HomeActivity : ComponentActivity() {
                 fun later(){rawPrefs.edit{putBoolean(WorkSpace.ASKED,true)};close()}
                 GlassDialog(onDismissRequest=::later,title={Text("Set up your Work home?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text("Work gets its own home screen, dock and app drawer. Swipe sideways to switch. Universal Search still finds everything.")
-                    Text("Your main Personal page stays as it is."+if(hidden>0)" Your other $hidden Personal ${if(hidden==1)"page is" else "pages are"} saved and hidden while Work is set up." else "")
+                    Text("Your main Personal page stays as it is."+if(hidden>0)" Your other ${if(hidden==1)"Personal page is" else "$hidden Personal pages are"} saved and hidden while Work is set up." else "")
                     if(candidate?.certain==false)Text("This Android version cannot confirm the profile type. Continue only if it is your Work profile.")
                 }},confirmButton={TextButton(onClick={close();createWorkHome{show(WorkSpace.PAGE)}}){Text("Set up Work home")}},dismissButton={TextButton(onClick=::later){Text("Not now")}})
             }

@@ -597,7 +597,8 @@ def exercise_work_home():
     wait_for("Page 1 of 2","content-desc")
     state=saved()
     assert not any(k.startswith("work_") for k in state),"Work data remained after removal"
-    assert not any("profile:" in v for v in state.values()),"A Work app identity remained after removal"
+    left={k:v for k,v in state.items() if "profile:" in v}
+    assert not left,f"A Work app identity remained after removal: {left}; before setup: { {k:personal.get(k) for k in left} }"
     for key in ("home","home_page_1","page_count","dock","home_mode","hidden"):
         assert state.get(key,"")==personal.get(key,""),"Work removal changed Personal "+key
     print("PASS Work removal erases Work data and restores every Personal page",flush=True)
