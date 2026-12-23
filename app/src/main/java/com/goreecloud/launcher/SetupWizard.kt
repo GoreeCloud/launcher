@@ -36,22 +36,18 @@ private fun modeLabel(mode:String)=when(mode){"frequent"->"Most used";"recent"->
 private fun gestureLabel(action:String)=SetupOptions.gestureLabel(action)
 
 @Composable
-internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Boolean,onSkip:()->Unit,onFinish:(SetupOptions,Boolean,Boolean)->Unit){
+internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Boolean,onSkip:()->Unit,applyWallpaper:(Int)->Unit,onFinish:(SetupOptions,Boolean,Boolean)->Unit){
     var step by rememberSaveable{mutableIntStateOf(0)}
     var options by rememberSaveable(stateSaver=optionsSaver){mutableStateOf(initial)}
     var wallpaperChoice by rememberSaveable{mutableIntStateOf(-1)}
     var wallpaperApplied by rememberSaveable{mutableIntStateOf(-1)}
-    var wallpaperApplying by remember{mutableStateOf(false)}
-    var wallpaperError by remember{mutableStateOf(false)}
-    val wallpaperScope=rememberCoroutineScope()
-    val wallpaperContext=LocalContext.current
     var confirmSkip by rememberSaveable{mutableStateOf(false)}
     val scheme=MaterialTheme.colorScheme
-    BackHandler {if(!wallpaperApplying){if(step>0)step-- else confirmSkip=true}}
+    BackHandler {if(step>0)step-- else confirmSkip=true}
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("Setup Wizard",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-            TextButton(enabled=!wallpaperApplying,onClick={confirmSkip=true}){Text("Skip setup")}
+            TextButton(onClick={confirmSkip=true}){Text("Skip setup")}
         }
         LinearProgressIndicator(progress={(step+1)/steps.size.toFloat()},color=scheme.primary,trackColor=scheme.primaryContainer,modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)))
         Text("STEP ${step+1} OF ${steps.size}",style=MaterialTheme.typography.labelMedium,color=scheme.primary,modifier=Modifier.padding(top=14.dp,bottom=8.dp))
@@ -104,11 +100,11 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
                     4->{
                         StepTitle("Make it your wallpaper","Choose a design and apply it now, or continue without changing your wallpaper.")
                         LazyRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                            itemsIndexed(WallpaperCollection.designs){i,design->
+                            itemsIndexed(WallpaperCollection.personal){_,i->val design=WallpaperCollection.designs[i]
                                 val preview by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){
                                     value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){WallpaperCollection.render(i,160,352).asImageBitmap()}
                                 }
-                                Column(Modifier.width(128.dp).selectable(selected=wallpaperChoice==i,enabled=!wallpaperApplying,role=Role.RadioButton,onClick={wallpaperChoice=i;wallpaperError=false}).padding(3.dp)){
+                                Column(Modifier.width(128.dp).selectable(selected=wallpaperChoice==i,role=Role.RadioButton,onClick={wallpaperChoice=i}).padding(3.dp)){
                                     Box(Modifier.fillMaxWidth().aspectRatio(.62f).clip(RoundedCornerShape(14.dp)).background(scheme.surfaceVariant).border(if(wallpaperChoice==i)3.dp else 0.dp,if(wallpaperChoice==i)scheme.primary else Color.Transparent,RoundedCornerShape(14.dp))){preview?.let{Image(it,design.name,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}}
                                     Text(design.name,style=MaterialTheme.typography.labelSmall,maxLines=2)
                                 }
@@ -151,23 +147,11 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
         if(step==4){
                         if(wallpaperChoice<0){
                             Text("Select a wallpaper to apply it, or continue to keep your current wallpaper.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)
-                        }else OutlinedButton(enabled=!wallpaperApplying,onClick={
+                        }else OutlinedButton(onClick={
                             val chosen=wallpaperChoice
-                            if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton
-                            wallpaperApplying=true;wallpaperError=false
-                            wallpaperScope.launch{
-                                try{
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                                        val wm=android.app.WallpaperManager.getInstance(wallpaperContext)
-                                        check(wm.isWallpaperSupported&&wm.isSetWallpaperAllowed)
-                                        val bitmap=WallpaperCollection.render(chosen,1440,3168)
-                                        try{check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)}finally{bitmap.recycle()}
-                                    }
-                                    wallpaperApplied=chosen
-                                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){wallpaperError=true}finally{wallpaperApplying=false}
-                            }
-                        },modifier=Modifier.fillMaxWidth().semantics{contentDescription="Apply selected wallpaper"}){Text(if(wallpaperApplying)"Applying…" else if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
-                        if(wallpaperError)Text("Could not apply wallpaper. Android may restrict wallpaper changes. Try again or keep your current wallpaper.",color=scheme.error,style=MaterialTheme.typography.bodySmall)
+                            if(chosen !in WallpaperCollection.personal)return@OutlinedButton
+                            applyWallpaper(chosen);wallpaperApplied=chosen
+                        },modifier=Modifier.fillMaxWidth().semantics{contentDescription="Apply selected wallpaper"}){Text(if(wallpaperApplied==wallpaperChoice&&wallpaperChoice>=0)"Applied · apply again" else "Apply to home screen")}
         }
         if(step==steps.lastIndex){
             Column(Modifier.fillMaxWidth().padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -181,8 +165,8 @@ internal fun SetupWizard(initial:SetupOptions,fresh:Boolean,isDefaultLauncher:Bo
             }
         }else{
             Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                if(step>0)OutlinedButton(enabled=!wallpaperApplying,onClick={step--}){Text("Back")}
-                Button(enabled=!wallpaperApplying,onClick={step++},modifier=Modifier.weight(1f)){Text(if(step==0)"Get started" else "Continue")}
+                if(step>0)OutlinedButton(onClick={step--}){Text("Back")}
+                Button(onClick={step++},modifier=Modifier.weight(1f)){Text(if(step==0)"Get started" else "Continue")}
             }
         }
     }

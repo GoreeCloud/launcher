@@ -204,9 +204,25 @@ class ManifestTests(unittest.TestCase):
     def test_onboarding_wallpaper_requires_explicit_selection_and_success(self):
         wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
         self.assertIn("if(wallpaperChoice<0)",wizard)
-        self.assertIn("if(chosen !in WallpaperCollection.designs.indices||wallpaperApplying)return@OutlinedButton",wizard)
-        self.assertIn("check(wm.setBitmap(bitmap,null,false,android.app.WallpaperManager.FLAG_SYSTEM)>0)",wizard)
-        self.assertLess(wizard.index("check(wm.setBitmap"),wizard.index("wallpaperApplied=chosen"))
+        self.assertIn("if(chosen !in WallpaperCollection.personal)return@OutlinedButton",wizard)
+        self.assertLess(wizard.index("applyWallpaper(chosen)"),wizard.index("wallpaperApplied=chosen"))
+    def test_each_home_draws_its_own_wallpaper_and_never_changes_android(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        for source in base.glob("*.kt"):
+            text=source.read_text()
+            for call in ("setBitmap(","setStream(","setResource(","clearWallpaper("):self.assertNotIn(call,text,source.name)
+        activity=(base/"HomeActivity.kt").read_text();wallpaper=(base/"HomeWallpaper.kt").read_text()
+        self.assertIn("if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager",activity)
+        self.assertIn("ActivityResultContracts.PickVisualMedia()",activity)
+        self.assertNotIn("READ_MEDIA_IMAGES",(ROOT/"app/src/main/AndroidManifest.xml").read_text())
+        # The Work picture is Work data: same key prefix as the rest, and the file goes with the home.
+        self.assertIn('if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"',wallpaper)
+        self.assertIn("File(filesDir,HomeWallpaper.photoFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
+    def test_column_spacing_is_shared_by_drawing_and_dropping(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn("val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())",activity)
+        self.assertEqual(activity.count("val area=gridArea(page,grid.columns)"),2)
+        self.assertIn('item("Column spacing"',activity)
 
     def test_system_bar_contrast_stays_outside_workspace_geometry(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
@@ -382,7 +398,7 @@ class ManifestTests(unittest.TestCase):
         layout=(base/"HomeLayout.kt").read_text()
         tile=activity[activity.index("private fun AppTile("):activity.index("private fun FolderTile(")]
         self.assertIn("if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2",tile)
-        self.assertIn("else Text(a.label,color=fg,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,",tile)
+        self.assertIn("else Text(a.label,color=fg,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,",tile)
         self.assertIn("val labelHeight=if(labels)ceil(40*scale).toInt() else 0",layout)
         self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",tile)
         self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)

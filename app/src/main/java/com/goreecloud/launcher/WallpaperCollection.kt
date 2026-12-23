@@ -35,12 +35,24 @@ internal object WallpaperCollection {
         Design("Silicon Core",listOf("#090D29","#6352AA","#FFCEAF","#23254F"),8),
         Design("Jade Silk",listOf("#112F37","#2E9584","#C5F7CE","#184954"),4),
         Design("Rain on Slate",listOf("#101D2D","#4C6A89","#CADCF4","#263A53"),9),
-        Design("Rosewood",listOf("#331D2C","#B06173","#F4BEB0","#532D48"),5)
+        Design("Rosewood",listOf("#331D2C","#B06173","#F4BEB0","#532D48"),5),
+        Design("Moonlit Orchard",listOf("#0B1230","#35488A","#F6E7C1","#16204A"),10),
+        Design("Golden Field",listOf("#2C1B12","#C98A3C","#FFE3A3","#5A3A1E"),11),
+        Design("Paper Lanterns",listOf("#1C0F1E","#A8465A","#FFC98F","#3A1C38"),12),
+        Design("Atrium Light",listOf("#141C26","#5C7389","#F2E3CC","#25313F"),13),
+        Design("City Dusk",listOf("#10162B","#4C5F9A","#FFC8A2","#1C2644"),14),
+        Design("Paper Layers",listOf("#13252E","#3F7F8C","#E4F2EE","#1E3C48"),15),
+        Design("Signal Arcs",listOf("#0C1A24","#1F7A8C","#BFEFE6","#143542"),16),
+        Design("Slate Tiles",listOf("#151A22","#4E5F75","#C9D6E6","#232C39"),17)
     )
+    /** Two sets without overlap: calm scenery for Personal, structure and material for Work. */
+    val personal=listOf(0,1,2,5,6,9,11,12,13,15,18,20,21,22)
+    val work=listOf(10,3,4,7,8,14,16,17,19,23,24,25,26,27)
+    fun forProfile(work:Boolean)=if(work)this.work else personal
     val categories=listOf("Landscapes","Atmosphere","Technology","Sculptural","Graphic")
     fun category(index:Int)=when(designs[index].style){
-        0,1->"Landscapes"
-        2,9->"Atmosphere"
+        0,1,10,11->"Landscapes"
+        2,9,12->"Atmosphere"
         3,8->"Technology"
         4,5,6->"Sculptural"
         else->"Graphic"
@@ -208,6 +220,93 @@ internal object WallpaperCollection {
                     val x=r.nextFloat()*1100f;val y=r.nextFloat()*2200f;val length=22f+r.nextFloat()*160f
                     p.color=withAlpha(colors[2],22+r.nextInt(100));p.strokeWidth=.7f+r.nextFloat()*2f
                     c.drawLine(x,y,x-length*.32f,y+length,p)
+                }
+            }
+            10 -> { // moon and stars above quiet orchard hills
+                p.shader=null;val r=Random(2210)
+                repeat(240){p.color=withAlpha(colors[2],40+r.nextInt(170));c.drawCircle(r.nextFloat()*1000f,r.nextFloat()*1150f,.8f+r.nextFloat()*2.2f,p)}
+                p.shader=RadialGradient(focalX,640f,330f,intArrayOf(withAlpha(colors[2],120),withAlpha(colors[2],0)),null,Shader.TileMode.CLAMP);c.drawCircle(focalX,640f,330f,p)
+                p.shader=null;p.color=colors[2];c.drawCircle(focalX,640f,92f,p)
+                p.color=withAlpha(colors[1],46);c.drawCircle(focalX-28,620f,20f,p);c.drawCircle(focalX+30,666f,14f,p);c.drawCircle(focalX+12,600f,9f,p)
+                for(layer in 0..3){
+                    val y=1230f+layer*215f
+                    fun hill(x:Float)=y+70f*kotlin.math.sin(x/190f+layer*1.7f)+34f*kotlin.math.sin(x/83f+layer)
+                    val path=Path().apply{moveTo(-20f,2300f);for(j in 0..52)lineTo(-20f+j*20f,hill(-20f+j*20f));lineTo(1020f,2300f);close()}
+                    p.shader=gradient(mix(colors[3],colors[0],layer*.27f),mix(colors[3],colors[0],.22f+layer*.26f),y-80,y+420);c.drawPath(path,p)
+                    p.shader=null;p.color=mix(colors[0],Color.BLACK,.12f+layer*.1f)
+                    for(tree in 0..(9-layer)){val x=30f+tree*(1000f/(9-layer))+layer*23f;val size=18f+layer*9f;c.drawRect(x-2-layer*.6f,hill(x)-size*.7f,x+2+layer*.6f,hill(x)+8f,p);c.drawCircle(x,hill(x)-size*1.35f,size,p)}
+                }
+            }
+            11 -> { // furrows running to a low sun
+                val horizon=980f
+                p.shader=RadialGradient(focalX,horizon-40,430f,intArrayOf(withAlpha(colors[2],230),withAlpha(colors[2],70),withAlpha(colors[2],0)),floatArrayOf(0f,.35f,1f),Shader.TileMode.CLAMP);c.drawRect(0f,350f,1000f,horizon,p)
+                p.shader=null;p.color=colors[2];c.drawCircle(focalX,horizon-60,74f,p)
+                p.shader=gradient(mix(colors[1],colors[2],.25f),colors[0],horizon,2200f);c.drawRect(0f,horizon,1000f,2200f,p)
+                for(i in -13..13){
+                    val path=Path().apply{moveTo(focalX+i*9f,horizon);lineTo(focalX+i*9f+5f,horizon);lineTo(focalX+i*230f+120f,2300f);lineTo(focalX+i*230f,2300f);close()}
+                    p.shader=gradient(withAlpha(colors[2],30),withAlpha(if(i%2==0)colors[0] else colors[3],150),horizon,2200f);c.drawPath(path,p)
+                }
+                p.shader=null;p.color=mix(colors[3],colors[0],.45f)
+                val far=Path().apply{moveTo(0f,horizon+6);for(j in 0..50)lineTo(j*20f,horizon-14f-18f*kotlin.math.abs(kotlin.math.sin(j*.9f))-(if(j%7<3)16f else 0f));lineTo(1000f,horizon+6);close()};c.drawPath(far,p)
+            }
+            12 -> { // soft lanterns floating at different depths
+                val r=Random(4412)
+                repeat(46){
+                    val depth=it/46f;val x=r.nextFloat()*1000f;val y=120f+r.nextFloat()*1900f;val radius=18f+depth*depth*92f
+                    p.shader=RadialGradient(x,y,radius*2.1f,intArrayOf(withAlpha(colors[2],(70+depth*70).toInt()),withAlpha(colors[1],36),withAlpha(colors[1],0)),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP);c.drawCircle(x,y,radius*2.1f,p)
+                    p.shader=LinearGradient(x,y-radius,x,y+radius,withAlpha(colors[2],(90+depth*90).toInt()),withAlpha(colors[1],(80+depth*90).toInt()),Shader.TileMode.CLAMP)
+                    c.drawRoundRect(x-radius*.62f,y-radius*.8f,x+radius*.62f,y+radius*.8f,radius*.5f,radius*.5f,p)
+                }
+            }
+            13 -> { // nested arches with daylight at the far end
+                for(i in 0..7){
+                    val t=i/7f;val half=560f-t*400f;val top=300f+t*430f;val bottom=2300f-t*820f
+                    p.shader=LinearGradient(500-half,top,500+half,bottom,mix(colors[0],colors[2],t*.62f),mix(colors[3],colors[1],t),Shader.TileMode.CLAMP)
+                    val arch=Path().apply{moveTo(500-half,bottom);lineTo(500-half,top+half);arcTo(500-half,top,500+half,top+half*2,180f,180f,false);lineTo(500+half,bottom);close()}
+                    c.drawPath(arch,p)
+                    p.shader=null;p.style=Paint.Style.STROKE;p.strokeWidth=2.4f;p.color=withAlpha(colors[2],46+i*12);c.drawPath(arch,p);p.style=Paint.Style.FILL
+                }
+            }
+            14 -> { // three depths of a city with a few lit windows
+                for(layer in 0..2){
+                    val r=Random(6100+layer);var x=-40f;val base=2300f
+                    while(x<1040f){
+                        val width=70f+r.nextFloat()*(60f+layer*30f);val top=1010f+layer*250f+r.nextFloat()*280f
+                        p.shader=gradient(mix(colors[1],colors[0],.12f+layer*.34f),mix(colors[3],colors[0],.2f+layer*.3f),top,top+900f);c.drawRect(x,top,x+width,base,p)
+                        p.shader=null
+                        var wy=top+34f
+                        while(wy<2150f){var wx=x+14f;while(wx<x+width-16f){if(r.nextFloat()<.17f){p.color=withAlpha(colors[2],70+layer*50);c.drawRect(wx,wy,wx+9f,wy+15f,p)};wx+=22f};wy+=38f}
+                        x+=width+3f+r.nextFloat()*10f
+                    }
+                }
+            }
+            15 -> { // cut paper sheets, each with a soft shadow below its edge
+                for(layer in 0..6){
+                    val y=430f+layer*255f;val swing=if(layer%2==0)1f else -1f
+                    fun edge(dy:Float)=Path().apply{moveTo(-60f,y+dy);cubicTo(260f,y-230f*swing+dy,640f,y+250f*swing+dy,1060f,y-90f*swing+dy);lineTo(1060f,2300f);lineTo(-60f,2300f);close()}
+                    p.shader=null
+                    for(s in 1..7){p.color=withAlpha(colors[0],20);c.drawPath(edge(-s*4f),p)}
+                    p.shader=LinearGradient(0f,y-200,1000f,y+500,mix(colors[2],colors[1],(layer*.17f)),mix(colors[1],colors[3],(layer*.17f)),Shader.TileMode.CLAMP);c.drawPath(edge(0f),p)
+                }
+            }
+            16 -> { // concentric arcs from one corner
+                p.style=Paint.Style.STROKE;p.shader=null
+                for(i in 0..19){
+                    val radius=240f+i*98f
+                    p.strokeWidth=if(i%4==0)30f else 10f+i%3*7f
+                    p.color=withAlpha(mix(colors[1],colors[2],(i%5)*.22f),150-i*5);c.drawCircle(980f,2080f,radius,p)
+                }
+                p.style=Paint.Style.FILL;p.color=colors[2];c.drawCircle(980f,2080f,92f,p)
+            }
+            17 -> { // tilted stone tiles catching light from one side
+                val r=Random(7717)
+                c.withSave{
+                    rotate(-14f,500f,1100f)
+                    for(row in -2..16)for(col in -2..8){
+                        val x=col*156f+(if(row%2==0)0f else 78f)-60f;val y=row*156f-90f;val tone=r.nextFloat()
+                        p.shader=LinearGradient(x,y,x+146f,y+146f,mix(colors[1],colors[2],tone*.34f),mix(colors[3],colors[0],.2f+tone*.5f),Shader.TileMode.CLAMP);drawRoundRect(x,y,x+146f,y+146f,18f,18f,p)
+                        p.shader=null;p.color=withAlpha(colors[2],34);drawRoundRect(x+5f,y+4f,x+141f,y+7f,2f,2f,p)
+                    }
                 }
             }
         }

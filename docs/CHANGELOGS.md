@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.25 (72) — wallpapers for each home and closer columns
+
+- Personal and Work each have their own wallpaper, with 14 original designs per profile and none shared. Eight designs are new. The picture fades with the swipe between the homes.
+- The launcher draws the wallpaper itself. It no longer changes the Android home or lock wallpaper. After the update Personal keeps the Android wallpaper until another one is chosen, and Work starts with Obsidian Glass.
+- A photo can be used for each home through the Android photo picker, without storage permission. It is copied into private launcher storage and deleted when another wallpaper is chosen or the Work home is removed.
+- Dimming can be set for each home. Bright pictures are toned down automatically so white labels stay readable.
+- Home columns are closer together and centered. Column spacing in Launcher Settings goes from 4 to 40 dp; 12 dp is the default. Icons keep their places, and layout backups include the setting.
+
 ## Unreleased — 0.20.24 (71) — Personal and Work homes
 
 - With a Work profile, Personal and Work each have one home with its own apps, folders, widgets, dock, app drawer and app ranking. Swiping between them loops. The launcher asks before it sets up the Work home.

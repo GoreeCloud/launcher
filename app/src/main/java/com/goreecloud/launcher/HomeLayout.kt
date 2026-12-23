@@ -4,6 +4,12 @@ import kotlin.math.ceil
 
 /** Grid geometry only; it never changes icon size. */
 internal object HomeLayout {
+    const val GAP_KEY="column_gap"
+    const val DEFAULT_GAP=12
+    val gapRange=4..40
+    /** Columns keep a chosen distance between icons and stay centered. The screen width is the upper limit. */
+    fun columnWidth(viewport:Float,columns:Int,iconSize:Int,gap:Int):Float =
+        minOf((viewport.takeIf{it.isFinite()}?:0f).coerceAtLeast(0f)/columns.coerceAtLeast(1),(maxOf(iconSize.coerceIn(40,56),48)+gap.coerceIn(gapRange)).toFloat())
     /** Use fewer columns only when the requested cell cannot fit the actual icon. */
     fun drawerColumns(width:Int,requested:Int,iconSize:Int):Int =
         minOf(requested.coerceIn(HomeDefaults.columnRange),(width.coerceAtLeast(0)/(iconSize.coerceIn(40,56)+8)).coerceAtLeast(1))
