@@ -20,7 +20,7 @@ class WorkBriefTest {
     }
     @Test fun nothingIsInventedWithoutAccessOrNotifications(){
         assertEquals("Nothing is waiting",WorkBrief.headline(true,emptyList()))
-        assertTrue(WorkBrief.headline(false,emptyList()).startsWith("Turn on"))
+        assertEquals("Notification counts are off",WorkBrief.headline(false,emptyList()))
         assertTrue(WorkBrief.waiting(emptyMap(),10,listOf(work("mail"))).isEmpty())
     }
     @Test fun recentAppsComeFirstAndTheRestFillsUp(){

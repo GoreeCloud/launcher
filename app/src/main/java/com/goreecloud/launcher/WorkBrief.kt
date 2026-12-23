@@ -37,7 +37,7 @@ internal object WorkBrief {
     /** Fills the free places with other Work apps, so the card is useful from the first day. */
     fun fill(recent:List<String>,keys:List<String>)=(recent+keys).distinct().take(SHOWN)
     fun headline(access:Boolean,waiting:List<Waiting>):String{
-        if(!access)return "Turn on notification counts to see what is waiting"
+        if(!access)return "Notification counts are off"
         val total=waiting.sumOf{it.count}
         return if(total==0)"Nothing is waiting" else "$total ${if(total==1)"notification" else "notifications"} in ${waiting.size} ${if(waiting.size==1)"app" else "apps"}"
     }
@@ -55,10 +55,10 @@ internal data class BriefApp(val key:String,val label:String,val icon:ImageBitma
                 Text("Work Brief",color=ink,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1)
                 Text(headline,color=ink.copy(alpha=.92f),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
             }
+            if(!access)TextButton(onClick=allow,contentPadding=PaddingValues(horizontal=10.dp)){Text("Turn on",color=ink,fontWeight=FontWeight.SemiBold)}
             TextButton(onClick=pause,contentPadding=PaddingValues(horizontal=10.dp)){Text("Pause",color=ink)}
         }
-        if(!access)TextButton(onClick=allow,contentPadding=PaddingValues(horizontal=4.dp)){Text("Turn on",color=ink,fontWeight=FontWeight.SemiBold)}
-        else if(apps.isNotEmpty()){
+        if(apps.isNotEmpty()){
             if(!waiting)Text(if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 apps.forEach{app->
