@@ -133,7 +133,9 @@ private const val CONFIGURE = 42
 private const val FOLDER_STYLE_NOTE="Style choices apply to every folder."
 
 class HomeActivity : ComponentActivity() {
-    private val prefs by lazy { getSharedPreferences("local_home", MODE_PRIVATE) }
+    private val rawPrefs by lazy { getSharedPreferences("local_home", MODE_PRIVATE) }
+    /** Personal and Work are pages 0 and 1 of this view while a Work home exists. */
+    private val prefs by lazy { ScopedPreferences(rawPrefs) }
     private data class DragTarget(val key:String,val source:String,val bounds:Rect)
     private data class DragHooks(val accepts:(String)->Boolean,val start:(String,String,androidx.compose.ui.geometry.Offset,Rect)->Unit,
         val move:(androidx.compose.ui.geometry.Offset)->Unit,val end:()->Unit,val cancel:()->Unit,
@@ -274,6 +276,82 @@ class HomeActivity : ComponentActivity() {
     private val widgetHost by lazy { LauncherWidgetHost(this, HOST_ID) }
     private var apps by mutableStateOf<List<InstalledApp>>(emptyList())
     private val appIndex by derivedStateOf { apps.associateBy{it.key} }
+    private var workSerial by mutableStateOf<Long?>(null)
+    private var workAvailable by mutableStateOf(true)
+    /** The home on screen. The dock, drawer and app choices follow it. */
+    private var activeWork by mutableStateOf(false)
+    private var workPrompt by mutableStateOf("")
+    private val workIndex by derivedStateOf { workSerial?.let{serial->relatedCatalog?.entries.orEmpty().filter{WorkSpace.owns(it.entry.key,serial)}.associate{it.entry.key to it.app}}.orEmpty() }
+    private fun twoHomes()=workSerial!=null
+    private fun isWorkPage(page:Int)=twoHomes()&&page==WorkSpace.PAGE
+    private fun activePage()=if(isWorkPage(WorkSpace.PAGE)&&activeWork)WorkSpace.PAGE else WorkSpace.PERSONAL_PAGE
+    private fun dockKey(page:Int=activePage())=if(isWorkPage(page))WorkSpace.DOCK else "dock"
+    private fun modeKey(page:Int)=if(isWorkPage(page))WorkSpace.MODE else "home_mode"
+    /** Apps that may be placed on the home on screen. */
+    private fun homeApps(page:Int=activePage()):List<InstalledApp> =if(isWorkPage(page))workIndex.values.toList() else apps
+    private fun pageTitle(index:Int)=if(twoHomes())(if(index==WorkSpace.PAGE)"Work" else "Personal")
+        else HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null),primaryHomePage())
+    private fun crossesHome(item:String?,from:Int?,to:Int):Boolean{
+        if(!twoHomes()||WorkSpace.sameHome(item?.takeUnless{it.startsWith("folder:")||isBlock(it)}?.let(WorkSpace::isWork),from?.let(::isWorkPage),isWorkPage(to)))return false
+        toast("Personal and Work items stay in their own home");return true
+    }
+    private fun workUser()=workSerial?.let{getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(it)}
+    private data class WorkCandidate(val serial:Long,val certain:Boolean)
+    /** Android 15 and later name the profile type. Earlier versions need the person to confirm it. */
+    private fun workCandidate():WorkCandidate?=runCatching{
+        val launcher=getSystemService(android.content.pm.LauncherApps::class.java);val users=getSystemService(android.os.UserManager::class.java)
+        launcher.profiles.filter{it!=android.os.Process.myUserHandle()&&profileAvailable(launcher,it)}.mapNotNull{user->
+            val serial=users.getSerialNumberForUser(user)
+            when(profileLabel(launcher,user)){
+                SearchDiscovery.WORK->WorkCandidate(serial,true)
+                SearchDiscovery.OTHER->if(Build.VERSION.SDK_INT<35)WorkCandidate(serial,false) else null
+                else->null
+            }
+        }.let{found->found.filter{it.certain}.ifEmpty{found}.singleOrNull()}
+    }.getOrNull()?.takeIf{it.serial>=0}
+    private fun applyWork(change:WorkSpace.Change):Boolean{
+        val editor=rawPrefs.edit();change.remove.forEach{editor.remove(it)}
+        for((key,value)in change.put)when(value){is String->editor.putString(key,value);is Int->editor.putInt(key,value);is Long->editor.putLong(key,value);is Boolean->editor.putBoolean(key,value)}
+        return editor.commit()
+    }
+    private fun createWorkHome(done:()->Unit){
+        if(!allowLayoutEdit())return
+        if(prefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
+        val candidate=workCandidate()?:run{toast("Work profile is not available. Turn it on and try again.");return}
+        lifecycleScope.launch{
+            val found=withContext(Dispatchers.IO){relatedApps()}
+            val available=found.entries.map{it.entry.key}.filter{WorkSpace.owns(it,candidate.serial)}
+            val saved=!twoHomes()&&applyWork(WorkSpace.create(rawPrefs.all,candidate.serial,available,WorkSpace.preferredDock(available),prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS)))
+            if(!saved){toast("Could not set up the Work home");return@launch}
+            workSerial=candidate.serial;workAvailable=true;profileRevision++;revision++;done()
+        }
+    }
+    /** [gone] is true only when Android confirms the profile no longer exists. Pausing Work never comes here. */
+    private fun eraseWorkHome(gone:Boolean){
+        val serial=workSerial?:return
+        if(prefs.getInt("pending_widget",-1)>=0&&prefs.getInt("pending_page",-1)==WorkSpace.PAGE)clearPending(true)
+        val before=rawPrefs.all;val erased=WorkSpace.erase(before,serial)
+        val change=if(gone)erased else WorkSpace.Change(erased.put-WorkSpace.REMOVED+(WorkSpace.ASKED to true),erased.remove-WorkSpace.ASKED+WorkSpace.REMOVED)
+        if(!applyWork(change)){toast("Could not remove the Work home");return}
+        WorkSpace.widgetIds(before).forEach{runCatching{widgetHost.deleteAppWidgetId(it)}}
+        workSerial=null;activeWork=false;profileRevision++;revision++
+        if(gone)workPrompt="removed"
+    }
+    private fun workGone():Boolean{
+        val serial=workSerial?:return false
+        return runCatching{getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(serial)==null}.getOrDefault(false)
+    }
+    /** An unknown answer counts as existing, so a failed lookup never erases history. */
+    private fun forgetGoneProfiles(){
+        val users=getSystemService(android.os.UserManager::class.java)
+        val changes=WorkSpace.forgetGone(rawPrefs.all){serial->runCatching{users.getUserForSerialNumber(serial)!=null}.getOrDefault(true)}
+        if(changes.isNotEmpty())rawPrefs.edit{changes.forEach{(key,value)->putString(key,value)}}
+    }
+    private fun pauseWork(pause:Boolean){
+        val user=workUser()
+        if(user==null||Build.VERSION.SDK_INT<28||!runCatching{getSystemService(android.os.UserManager::class.java).requestQuietModeEnabled(pause,user)}.getOrDefault(false))
+            toast(if(isDefaultHome())"Use Android settings to ${if(pause)"pause" else "turn on"} Work" else "Set GoreeCloud Launcher as your default home first")
+    }
     private val weatherSession=GlanceWeather.Session()
     private val weatherPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(!granted){weatherSession.clear();toast("Allow approximate location to get local weather")}
@@ -368,7 +446,7 @@ class HomeActivity : ComponentActivity() {
             } }.onSuccess{importCandidate=it}.onFailure{toast("Invalid or unreadable layout backup")}
         }
     }
-    private fun widgetsPresent()=(0 until Workspace.MAX_PAGES).any{page->widgetIds(page).any{it>=0}}||prefs.getInt("pending_widget",-1)>=0
+    private fun widgetsPresent()=rawPrefs.all.let{all->(0 until Workspace.MAX_PAGES).any{page->(0 until WidgetSlots.CAPACITY).any{(all[WidgetSlots.idKey(page,it)] as? Int?:-1)>=0}}}||prefs.getInt("pending_widget",-1)>=0
     private fun saveRecovery(bytes:ByteArray){
         val stream=recoveryFile.startWrite()
         try{stream.write(bytes);recoveryFile.finishWrite(stream)}catch(e:Exception){recoveryFile.failWrite(stream);throw e}
@@ -382,8 +460,8 @@ class HomeActivity : ComponentActivity() {
         return LayoutBackup.decode(bytes)
     }
     private fun writeLayout(values:Map<String,Any>):Boolean {
-        val editor=prefs.edit()
-        prefs.all.keys.filter(LayoutBackup::ownedKey).forEach{editor.remove(it)}
+        val editor=rawPrefs.edit()
+        rawPrefs.all.keys.filter(LayoutBackup::ownedKey).forEach{editor.remove(it)}
         for((key,value)in values)when(value){is String->editor.putString(key,value);is Int->editor.putInt(key,value);is Boolean->editor.putBoolean(key,value)}
         return editor.putBoolean("seeded",true).commit()
     }
@@ -391,7 +469,7 @@ class HomeActivity : ComponentActivity() {
         if(!allowLayoutEdit()||recoveryBusy)return
         if(widgetsPresent()){toast("Remove widgets and finish pending binding before restoring");return}
         recoveryBusy=true
-        val snapshot=prefs.all
+        val snapshot=rawPrefs.all
         lifecycleScope.launch{
             try{
                 val previous=withContext(Dispatchers.IO){
@@ -409,7 +487,7 @@ class HomeActivity : ComponentActivity() {
                     }
                 }
                 recoveryAvailable=true
-                if(widgetsPresent()||prefs.all!=snapshot){toast("Layout changed; retry restore");return@launch}
+                if(widgetsPresent()||rawPrefs.all!=snapshot){toast("Layout changed; retry restore");return@launch}
                 val saved=writeLayout(candidate)
                 if(saved){
                     
@@ -425,7 +503,7 @@ class HomeActivity : ComponentActivity() {
     private fun createRecovery(){
         if(recoveryBusy)return
         recoveryBusy=true
-        val snapshot=prefs.all
+        val snapshot=rawPrefs.all
         lifecycleScope.launch{
             try{withContext(Dispatchers.IO){saveRecovery(LayoutBackup.encode(snapshot))};recoveryAvailable=true;toast("Local recovery copy saved")}
             catch(e:CancellationException){throw e}catch(e:Exception){toast("Could not save recovery copy")}
@@ -442,7 +520,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
     private fun exportLayout(){
-        runCatching{LayoutBackup.encode(prefs.all)}.onSuccess{exportBytes=it;exportPicker.launch("GoreeCloud-Launcher-layout.properties")}
+        runCatching{LayoutBackup.encode(rawPrefs.all)}.onSuccess{exportBytes=it;exportPicker.launch("GoreeCloud-Launcher-layout.properties")}
             .onFailure{toast("Layout could not be exported")}
     }
     private var profileRevision by mutableIntStateOf(0)
@@ -526,6 +604,8 @@ class HomeActivity : ComponentActivity() {
         profileCallbackRegistered=runCatching{
             getSystemService(android.content.pm.LauncherApps::class.java).registerCallback(profileCallback,android.os.Handler(android.os.Looper.getMainLooper()))
         }.isSuccess
+        workSerial=WorkSpace.serial(rawPrefs.all)
+        if(rawPrefs.getBoolean(WorkSpace.REMOVED,false))workPrompt="removed"
         recoveryAvailable=recoveryFile.baseFile.exists()
         loadApps()
         setContent { Launcher() }
@@ -538,6 +618,8 @@ class HomeActivity : ComponentActivity() {
         revision++
         val scope=resumeProfileScope()
         if(AppRefreshPolicy.invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope))profileRevision++
+        if(workGone())profileRevision++
+        forgetGoneProfiles()
         lastResumeProfileScope=scope
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
@@ -553,8 +635,14 @@ class HomeActivity : ComponentActivity() {
     private fun reconcileRemovedPackage(packageName:String,serial:Long?){
         // System package-removal callback, independent of the user-facing edit lock.
         // Never infer an uninstall from a failed or incomplete catalog query.
-        val updates=RemovedApps.changes(prefs.all,packageName,serial)
-        if(updates.isNotEmpty())prefs.edit{updates.forEach{(key,value)->putString(key,value)}}
+        val updates=RemovedApps.changes(rawPrefs.all,packageName,serial)
+        if(updates.isNotEmpty())rawPrefs.edit{updates.forEach{(key,value)->putString(key,value)}}
+        if(serial!=null&&serial==workSerial){
+            val workKeys=setOf(Workspace.pageKey(WorkSpace.PAGE),WorkspaceSlots.key(WorkSpace.PAGE))
+            val work=RemovedApps.changes(prefs.all,packageName,serial).filterKeys{it in workKeys}
+            val dock=list(WorkSpace.DOCK);val kept=dock.filterNot{RemovedApps.matches(it,packageName,serial)}
+            prefs.edit{work.forEach{(key,value)->putString(key,value)};if(kept!=dock)putString(WorkSpace.DOCK,kept.joinToString("\n"))}
+        }
         if(serial==null)apps=apps.filterNot{RemovedApps.matches(it.key,packageName,null)}
         revision++
     }
@@ -621,17 +709,18 @@ class HomeActivity : ComponentActivity() {
         loadApps();revision++
     }
     private fun list(key: String): List<String> = if(key=="favorites")DrawerOrganization.favorites(prefs.getString(key,"").orEmpty()) else if (key == "hidden") prefs.getString(key,"").orEmpty().lineSequence().filter { it.isNotBlank() }.distinct().toList()
-        else if(key=="dock")DockLayout.decode(prefs.getString(key,"").orEmpty()) else Workspace.decode(prefs.getString(key,"").orEmpty())
+        else if(key=="dock"||key==WorkSpace.DOCK)DockLayout.decode(prefs.getString(key,"").orEmpty()) else Workspace.decode(prefs.getString(key,"").orEmpty())
     private fun put(key: String, items: List<String>) { if(WorkspaceEditLock.protectedList(key)&&!allowLayoutEdit())return; prefs.edit { putString(key,items.joinToString("\n")) }; revision++ }
     private fun pages() = HomeDefaults.pageCount(prefs.all)
     private fun primaryHomePage() = HomeDefaults.primaryPage(prefs.all)
-    private fun homeMode()=prefs.getString("home_mode","manual").takeIf{it in UsageRank.modes}?:"manual"
+    private fun homeMode(page:Int=WorkSpace.PERSONAL_PAGE)=prefs.getString(modeKey(page),null).takeIf{it in UsageRank.modes}?:if(isWorkPage(page))"frequent" else "manual"
     private fun homeColumns()=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun orderedFolderMembers(members:List<String>):List<String> =
-        FolderPreferences.visible(members,apps.associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
+        FolderPreferences.visible(members,(apps+workIndex.values).associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
     private fun companionMembers(folder:String):List<String> =
-        HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
+        if(folder==WorkSpace.FOLDER)workIndex.keys.filter{HomeCompanions.native(SearchDiscovery.component(it).substringBefore('/'))&&it !in list("hidden")}
+        else HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
     private fun setHomeCompanion(key:String,visible:Boolean){
         if(key !in HomeCompanions.titles||!allowLayoutEdit())return
         val editor=prefs.edit().putBoolean(key,visible)
@@ -643,40 +732,89 @@ class HomeActivity : ComponentActivity() {
             destination !in 0 until pages()||HomeCompanions.page(prefs.all,folder)==destination)return false
         return saveBlock(folder,HomeCompanions.page(prefs.all,folder),destination,null)
     }
-    private fun rankedHome(columns:Int,pinned:Set<String>):List<String>{
-        val excluded=(list("dock")+list("hidden")).toSet()
-        val profileEntries=currentRelated()?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}
-        val visible=SearchDiscovery.visible(profileEntries.map{it.entry},list("hidden").toSet()).map{it.key}
-        val eligible=apps.map{it.key}+visible
-        return UsageRank.recommendations(eligible,excluded+pinned,localUsageRecords(),homeMode(),HomeDefaults.homeCount(columns))
+    private fun rankedHome(columns:Int,pinned:Set<String>,page:Int):List<String>{
+        val excluded=(list(dockKey(page))+list("hidden")).toSet()
+        val eligible=when{
+            isWorkPage(page)->workIndex.keys.toList()
+            twoHomes()->apps.map{it.key}
+            else->{
+                val profileEntries=currentRelated()?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}
+                apps.map{it.key}+SearchDiscovery.visible(profileEntries.map{it.entry},list("hidden").toSet()).map{it.key}
+            }
+        }
+        return UsageRank.recommendations(eligible,excluded+pinned,localUsageRecords(),homeMode(page),HomeDefaults.homeCount(columns))
     }
+    private fun rankingReady(page:Int)=if(isWorkPage(page))workAvailable&&relatedCatalog!=null else AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null)
+    /** Saving a ranked page needs the current catalog; a stale one may miss apps and would be kept for good. */
+    private fun rankingSavable(page:Int)=if(isWorkPage(page))workAvailable&&currentRelated()!=null else AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)
     private fun displayedTiles(page:Int,columns:Int):List<String> {
         val manual=list(Workspace.pageKey(page))
-        if(page!=primaryHomePage()||homeMode()=="manual")return manual
+        if(!autoPage(page))return manual
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
-        val visibleProfiles=SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
+        val visibleProfiles=if(twoHomes())emptySet() else SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
         val pinned=manual.filter{it.startsWith("folder:")||(ProfileHomePins.valid(it)&&it in visibleProfiles)}
-        if(!AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned
-        return (rankedHome(columns,pinned.toSet())+pinned).take(Workspace.MAX_TILES)
+        if(!rankingReady(page))return pinned
+        return (rankedHome(columns,pinned.toSet(),page)+pinned).take(Workspace.MAX_TILES)
     }
     private fun pageTiles(page:Int)=displayedTiles(page,homeColumns())
-    private fun autoPage(page:Int)=page==primaryHomePage()&&homeMode()!="manual"
+    private fun autoPage(page:Int)=(isWorkPage(page)||page==primaryHomePage())&&homeMode(page)!="manual"
     /** Changing a ranked page turns ranking off, so the person agrees first and the same change then runs. */
     private var rankingExit by mutableStateOf<(()->Unit)?>(null)
     private var rankingExitAgreed=false
     private fun allowAutomaticPageEdit(vararg pages:Int?,retry:()->Unit):Boolean{
         if(pages.none{it!=null&&autoPage(it)})return true
-        if(AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)){
+        if(pages.filterNotNull().filter(::autoPage).all{rankingSavable(it)}){
             if(!rankingExitAgreed)rankingExit=retry
             return rankingExitAgreed
         }
         toast("Home recommendations are loading. Try again or choose Manual in Launcher Settings.")
         return false
     }
+    @Composable private fun WorkPausedNote(ink:Color){
+        Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Glyph("briefcase",ink,32.dp)
+            Text("Work is paused",color=ink,style=MaterialTheme.typography.titleMedium)
+            Text("Your Work home is kept. Turn Work on to use its apps.",color=ink,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
+            Button(onClick={pauseWork(false)}){Text("Turn on Work")}
+        }
+    }
+    /** Setup, management and removal of the Work home. [show] opens a home by its page. */
+    @Composable private fun WorkProfileDialog(show:(Int)->Unit){
+        observeSettings()
+        fun close(){workPrompt=""}
+        when(workPrompt){
+            "setup"->{
+                val candidate=remember{workCandidate()}
+                val hidden=WorkSpace.hiddenPages(rawPrefs.all)
+                fun later(){rawPrefs.edit{putBoolean(WorkSpace.ASKED,true)};close()}
+                GlassDialog(onDismissRequest=::later,title={Text("Set up your Work home?")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text("Work gets its own home screen, dock and app drawer. Swipe sideways to switch. Universal Search still finds everything.")
+                    Text("Your main Personal page stays as it is."+if(hidden>0)" Your other ${if(hidden==1)"Personal page is" else "$hidden Personal pages are"} saved and hidden while Work is set up." else "")
+                    if(candidate?.certain==false)Text("This Android version cannot confirm the profile type. Continue only if it is your Work profile.")
+                }},confirmButton={TextButton(onClick={close();createWorkHome{show(WorkSpace.PAGE)}}){Text("Set up Work home")}},dismissButton={TextButton(onClick=::later){Text("Not now")}})
+            }
+            "single"->GlassDialog(onDismissRequest=::close,title={Text("One profile")},text={
+                Text("Android shows no Work profile that is turned on. When you add or turn on one, you can set up its home here. You can use up to ${Workspace.PAGE_LIMIT} Personal pages until then.")
+            },confirmButton={TextButton(onClick=::close){Text("Close")}})
+            "manage"->Menu("Work home",::close,listOf(
+                (if(workAvailable)"Pause Work" else "Turn on Work") to {close();pauseWork(workAvailable)},
+                "Remove Work home" to {workPrompt="turnOff"}))
+            "turnOff"->GlassDialog(onDismissRequest=::close,title={Text("Remove the Work home?")},text={
+                Text("The Work home, its dock, folders and widgets are erased from this launcher. Your Work profile and its apps are not changed. Your other Personal pages return.")
+            },confirmButton={TextButton(onClick={if(allowLayoutEdit()){close();eraseWorkHome(false);show(WorkSpace.PERSONAL_PAGE)}}){Text("Remove",color=glassScheme().error)}},dismissButton={TextButton(onClick=::close){Text("Cancel")}})
+            "removed"->{
+                fun done(){rawPrefs.edit{remove(WorkSpace.REMOVED)};close()}
+                val pages=pages()
+                GlassDialog(onDismissRequest=::done,title={Text("Work profile removed")},text={
+                    Text("Android removed your Work profile, so its home, dock, widgets and app history were erased from this launcher. "+if(pages>1)"Your $pages Personal pages are back." else "Your Personal page is unchanged.")
+                },confirmButton={TextButton(onClick=::done){Text("OK")}})
+            }
+        }
+    }
     @Composable private fun RankingExitPrompt(){
         val change=rankingExit?:return
-        val mode=if(homeMode()=="recent")"Recently used" else "Most used"
+        val mode=if(homeMode(activePage())=="recent")"Recently used" else "Most used"
         GlassDialog(onDismissRequest={rankingExit=null},title={Text("Switch to manual?")},text={
             Text("This page is ranked by $mode. Changing it turns ranking off and keeps the apps you see now. You can turn ranking back on in Launcher Settings under Home app selection.")
         },confirmButton={TextButton(onClick={
@@ -717,7 +855,7 @@ class HomeActivity : ComponentActivity() {
     /** Pins whose app is missing keep their place but are not drawn. */
     private fun unseenTiles(page:Int):Set<String> =
         if(!hasPersonalCatalog||AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))emptySet()
-        else pageTiles(page).filter{!it.startsWith("folder:")&&!ProfileHomePins.valid(it)&&app(it)==null}.toSet()
+        else pageTiles(page).filter{!it.startsWith("folder:")&&(!ProfileHomePins.valid(it)||(isWorkPage(page)&&workAvailable&&currentRelated()!=null))&&app(it)==null}.toSet()
     private fun placeBlock(key:String,from:Int,to:Int,row:Int,column:Int):Boolean{
         if(!allowLayoutEdit()||from !in 0 until pages()||to !in 0 until pages())return false
         val current=homeGrid(from).blocks[key]?:return false
@@ -728,6 +866,8 @@ class HomeActivity : ComponentActivity() {
     }
     private fun saveBlock(key:String,from:Int,to:Int,span:HomeGrid.Span?):Boolean{
         if(!allowLayoutEdit())return false
+        // Only At a glance may be moved to Work, and only by an explicit choice.
+        if(from!=to&&twoHomes()&&key!=HomeCompanions.GLANCE){toast("Personal and Work items stay in their own home");return false}
         val slot=blockSlot(key)
         if(slot!=null&&prefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return false}
         val editor=prefs.edit();keepBlocks(editor,from);if(from!=to)keepBlocks(editor,to)
@@ -771,7 +911,7 @@ class HomeActivity : ComponentActivity() {
             if(positions!=null)editor.putString(WorkspaceSlots.key(page),positions.joinToString(",")) else editor.remove(WorkspaceSlots.key(page))
         }
         if(autoPage(page)){
-            editor.putString("home_mode","manual")
+            editor.putString(modeKey(page),"manual")
         }
     }
     private fun editPage(page:Int,tiles:List<String>){
@@ -780,11 +920,13 @@ class HomeActivity : ComponentActivity() {
         val editor=prefs.edit();finishManualEdit(editor,page,tiles);editor.apply();revision++
     }
     private fun togglePage(page:Int,item:String){
+        if(crossesHome(item,null,page))return
         val old=pageTiles(page);val next=Workspace.toggle(old,item,homeCapacity())
         if(next==old)toast("Page is full; add another home screen") else editPage(page,next)
     }
     private fun changePageOrder(order:List<Int>,preservePrimary:Boolean=false):Boolean {
         if(!allowLayoutEdit())return false
+        if(twoHomes()){toast("Personal and Work each have one home");return false}
         if(prefs.getInt("pending_widget",-1)>=0){toast("Finish or cancel the pending widget first");return false}
         val primary=primaryHomePage()
         val automatic=!preservePrimary&&autoPage(primary)&&order.indexOf(primary)!=primary
@@ -864,7 +1006,7 @@ class HomeActivity : ComponentActivity() {
         return true
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
-    private fun app(key: String) = appIndex[key]
+    private fun app(key: String) = appIndex[key]?:workIndex[key]
     /** Icons the measured dock width can hold; only narrow displays lower it. */
     private var dockWidthFit=DockLayout.MAX_APPS
     private fun dockRoom()=DockLayout.room(prefs.getInt("dock_pages",1),minOf(DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS)),dockWidthFit))
@@ -874,7 +1016,7 @@ class HomeActivity : ComponentActivity() {
         return false
     }
     private fun dockShown():List<String> =
-        DockLayout.shown(list("dock"),hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)){app(it)!=null}
+        DockLayout.shown(list(dockKey()),if(activePage()==WorkSpace.PAGE)workAvailable&&currentRelated()!=null else hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)){app(it)!=null}
     private fun packageOf(key:String)=ComponentName.unflattenFromString(SearchDiscovery.component(key))?.packageName
     private fun profileLabel(launcher:android.content.pm.LauncherApps,user:android.os.UserHandle):String? {
         val current=user==android.os.Process.myUserHandle()
@@ -913,7 +1055,8 @@ class HomeActivity : ComponentActivity() {
         val available=mutableSetOf<String>()
         val entries=runCatching{launcher.profiles}.getOrDefault(emptyList()).filter{it!=current}.flatMap{user->
             runCatching{
-                val kind=profileLabel(launcher,user)?:return@runCatching emptyList<SearchApp>()
+                val confirmed=workSerial!=null&&users.getSerialNumberForUser(user)==workSerial
+                val kind=if(confirmed)SearchDiscovery.WORK else profileLabel(launcher,user)?:return@runCatching emptyList<SearchApp>()
                 profiles+=kind
                 if(!profileAvailable(launcher,user))return@runCatching emptyList<SearchApp>()
                 val serial=users.getSerialNumberForUser(user)
@@ -1027,6 +1170,11 @@ class HomeActivity : ComponentActivity() {
         if(!saved)toast("Could not save local launch history")
     }
     private fun appInfo(key: String) {
+        if(WorkSpace.isWork(key)){
+            val component=ComponentName.unflattenFromString(SearchDiscovery.component(key));val user=SearchDiscovery.serial(key)?.let{getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(it)}
+            if(component==null||user==null||runCatching{getSystemService(android.content.pm.LauncherApps::class.java).startAppDetailsActivity(component,user,null,null)}.isFailure)toast("App settings unavailable")
+            return
+        }
         val name=ComponentName.unflattenFromString(key)?.packageName ?: return
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",name,null))) }
             .onFailure { toast("App settings unavailable") }
@@ -1139,7 +1287,7 @@ class HomeActivity : ComponentActivity() {
     }
     private fun movePage(source:Int,target:Int,item:String):Boolean {
         if(!allowLayoutEdit()||!allowAutomaticPageEdit(source,target){movePage(source,target,item)})return false
-        if(source==target||target !in 0 until pages())return false
+        if(source==target||target !in 0 until pages()||crossesHome(item,source,target))return false
         val before=pageTiles(source);val targetTiles=pageTiles(target)
         if(item !in targetTiles&&targetTiles.size>=homeCapacity()){toast("Target page is full");return false}
         val after=Workspace.transfer(before,targetTiles,item)
@@ -1186,14 +1334,16 @@ class HomeActivity : ComponentActivity() {
         if(!allowLayoutEdit())return
         if(page !in 0 until pages()||prefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
         val slot=WidgetSlots.freeSlot(widgetIds(page))?:run{toast("This page cannot hold another widget");return}
+        if(twoHomes()&&provider.profile!=(if(isWorkPage(page))workUser() else android.os.Process.myUserHandle())){toast("Personal and Work items stay in their own home");return}
         if(widgetSpan(page,provider)==null){toast("No free space on this page");return}
         val id=runCatching { widgetHost.allocateAppWidgetId() }.getOrElse { toast("Widget host unavailable"); return }
         prefs.edit { putInt("pending_widget",id).putInt("pending_page",page).putInt("pending_slot",slot) }
         try {
-            if (manager.bindAppWidgetIdIfAllowed(id,provider.provider)) configureWidget()
+            if (manager.bindAppWidgetIdIfAllowed(id,provider.profile,provider.provider,null)) configureWidget()
             else startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider),BIND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider.provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE,provider.profile),BIND)
         } catch (_: Exception) { clearPending(true); toast("Widget binding unavailable") }
     }
     private fun configureWidget() {
@@ -1238,21 +1388,22 @@ class HomeActivity : ComponentActivity() {
         if(isFolder){
             if(from==null||to==null||from !in 0 until pages()||key !in pageCells(from)||!prefs.contains("members_$key"))return false
         }else if(app(key)==null)return false
-        if(source=="dock"&&key !in list("dock"))return false
+        if(source=="dock"&&key !in list(dockKey()))return false
         if(from!=null&&(from !in 0 until pages()||key !in pageCells(from)))return false
         val memberPage=memberFolder?.let{folder->(0 until pages()).singleOrNull{folder in pageCells(it)}}
         if(memberFolder!=null&&(!memberFolder.startsWith("folder:")||key !in list("members_$memberFolder")||memberPage==null))return false
         val remainingMembers=memberFolder?.let{list("members_$it")-key}
         val dissolve=remainingMembers?.isEmpty()==true
         if(source!="drawer"&&source!="dock"&&from==null&&memberFolder==null)return false
+        if(crossesHome(key,from?:memberPage?:if(source=="dock")activePage() else null,to?:activePage()))return false
         if(!allowAutomaticPageEdit(from,to,if(dissolve)memberPage else null){placeShortcut(key,source,destination,position)})return false
         if(destination!="dock"&&to==null)return false
         if(from!=null&&from !in 0 until pages()||to!=null&&to !in 0 until pages())return false
         val editor=prefs.edit()
         if(destination=="dock"){
             if(!dockAccepts(key))return false
-            val next=DockLayout.placeShown(list("dock"),dockShown(),key,position)?:run{toast("Dock is full");return false}
-            editor.putString("dock",next.joinToString("\n"))
+            val next=DockLayout.placeShown(list(dockKey()),dockShown(),key,position)?:run{toast("Dock is full");return false}
+            editor.putString(dockKey(),next.joinToString("\n"))
         }else{
             val original=pageCells(to!!)
             val before=if(dissolve&&memberPage==to)WorkspaceSlots.remove(original,memberFolder!!) else original
@@ -1263,7 +1414,7 @@ class HomeActivity : ComponentActivity() {
             finishManualEdit(editor,to,next.filterNotNull(),next)
         }
         if(source!=destination){
-            if(source=="dock")editor.putString("dock",(list("dock")-key).joinToString("\n"))
+            if(source=="dock")editor.putString(dockKey(),(list(dockKey())-key).joinToString("\n"))
             if(memberFolder!=null&&remainingMembers!=null){
                 if(dissolve){
                     editor.remove("members_$memberFolder").remove("name_$memberFolder")
@@ -1298,7 +1449,7 @@ class HomeActivity : ComponentActivity() {
             !prefs.contains("members_$sourceId")||!prefs.contains("members_${target.key}"))return false
         val sourcePage=(0 until pages()).singleOrNull{sourceId in pageCells(it)}?:return false
         val targetPage=(0 until pages()).singleOrNull{target.key in pageCells(it)}?:return false
-        if(targetPage!=target.page)return false
+        if(targetPage!=target.page||crossesHome(key,sourcePage,targetPage))return false
         val plan=FolderMemberTransfer.plan(key,sourceId,target.key,list("members_$sourceId"),list("members_${target.key}"))?:return false
         if(plan.source.isEmpty()&&!allowAutomaticPageEdit(sourcePage){transferFolderMember(key,sourceId,target)})return false
         val editor=prefs.edit().putString("members_${target.key}",plan.destination.joinToString("\n"))
@@ -1451,15 +1602,24 @@ class HomeActivity : ComponentActivity() {
                 if(!pager.isScrollInProgress&&LoopingHomePages.needsRecenter(count,pager.currentPage))
                     pager.scrollToPage(LoopingHomePages.center(count,logicalPage()))
             }
-            val needsRelated=drawer||homeMode()!="manual"||(0 until count).any{index->list(Workspace.pageKey(index)).any(ProfileHomePins::valid)}
+            val needsRelated=twoHomes()||drawer||homeMode()!="manual"||(0 until count).any{index->list(Workspace.pageKey(index)).any(ProfileHomePins::valid)}
             LaunchedEffect(profileRevision,needsRelated){
                 val generation=profileRevision
+                if(workGone()){eraseWorkHome(true);return@LaunchedEffect}
+                val available=workUser()?.let{user->runCatching{profileAvailable(getSystemService(android.content.pm.LauncherApps::class.java),user)}.getOrDefault(false)}?:true
                 val snapshot=if(needsRelated)withContext(Dispatchers.IO){relatedApps()} else null
-                if(generation==profileRevision){relatedCatalog=snapshot;relatedCatalogRevision=generation}
+                if(generation==profileRevision){workAvailable=available;relatedCatalog=snapshot;relatedCatalogRevision=generation}
+                // Android announces a removal before it finishes, so the profile can still resolve above.
+                if(twoHomes()&&!available)repeat(WorkSpace.REMOVAL_CHECKS){
+                    kotlinx.coroutines.delay(WorkSpace.REMOVAL_CHECK_MS)
+                    if(workGone()){eraseWorkHome(true);return@LaunchedEffect}
+                }
             }
             val related=currentRelated()
             val workApps=related?.entries.orEmpty().filter{ProfileHomePins.eligible(it.entry.profile,Build.VERSION.SDK_INT)}.associateBy{it.entry.key}
-            fun pageName(index:Int)=HomePageSettings.title(index,prefs.getString(HomePageSettings.nameKey(index),null),primaryHomePage)
+            fun pageName(index:Int)=pageTitle(index)
+            // Pages an item may move to. Personal and Work never share items.
+            val shareCount=if(twoHomes())1 else count
             var requestedPage by remember { mutableStateOf<Int?>(null) }
             // Retain the Apps Only page while settings or the editor replaces its composition.
             LaunchedEffect(count,requestedPage) {
@@ -1550,7 +1710,8 @@ class HomeActivity : ComponentActivity() {
                 if(!allowAutomaticPageEdit(from,t.page){commitFolderDrop(proposal,source)})return false
                 if(source!="drawer"&&source!="dock"&&from==null)return false
                 if(from!=null&&(from !in 0 until pages()||key !in pageCells(from)))return false
-                if(source=="dock"&&key !in list("dock"))return false
+                if(source=="dock"&&key !in list(dockKey()))return false
+                if(crossesHome(key,from?:if(source=="dock")activePage() else null,t.page))return false
                 val existing=t.kind==FolderDropGate.Kind.FOLDER
                 if(!existing&&app(t.key)==null)return false
                 val members=if(existing)list("members_${t.key}") else listOf(t.key)
@@ -1561,7 +1722,7 @@ class HomeActivity : ComponentActivity() {
                 val editor=prefs.edit().putString("members_$id",(members+key).joinToString("\n"))
                 if(!existing)editor.putString("name_$id","Folder")
                 finishManualEdit(editor,t.page,next.filterNotNull(),next)
-                if(source=="dock")editor.putString("dock",(list("dock")-key).joinToString("\n"))
+                if(source=="dock")editor.putString(dockKey(),(list(dockKey())-key).joinToString("\n"))
                 if(from!=null&&from!=t.page){
                     val remaining=WorkspaceSlots.remove(pageCells(from),key)
                     finishManualEdit(editor,from,remaining.filterNotNull(),remaining)
@@ -1652,6 +1813,7 @@ class HomeActivity : ComponentActivity() {
             var pickerQuery by remember { mutableStateOf("") }
             var menuAnchor by remember { mutableStateOf<Rect?>(null) }
             val page=logicalPage()
+            if(activeWork!=isWorkPage(page))activeWork=isWorkPage(page)
             val rows=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
             val columns=prefs.getInt("columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             val drawerRows=prefs.getInt("drawer_rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)
@@ -1667,6 +1829,7 @@ class HomeActivity : ComponentActivity() {
             fun finishEditing(){editing=false}
             fun openEditor(){if(allowLayoutEdit()){overviewStart=page;overview=true;editing=false}}
             var focusSearch by remember { mutableStateOf(false) }
+            LaunchedEffect(activeWork){drawerCategory=null;favoritesOnly=false;drawerProfile=null}
             fun closeDrawer(){drawer=false;query="";temporarySearch=false;drawerCategory=null;drawerProfile=null;favoritesOnly=false;focusSearch=false}
             val iconSize=prefs.getInt("icon_size",48).coerceIn(40,56)
             val dockIconOverride=prefs.getInt("dock_icon_size",0)
@@ -1774,7 +1937,7 @@ class HomeActivity : ComponentActivity() {
             // The dock turns its own pages; holding an icon there must not turn Home behind it.
             val overDock=dragSource!=null&&!drawer&&prefs.getBoolean("show_dock",true)&&
                 dropBounds["surface:dock"]?.let{dragPoint.y>=it.top&&dragPoint.y<=it.bottom}==true
-            val dragEdge=if(dragSource!=null&&!drawer&&!overDock&&rootWidth>edgeMargin*2)
+            val dragEdge=if(!twoHomes()&&dragSource!=null&&!drawer&&!overDock&&rootWidth>edgeMargin*2)
                 Workspace.edgePage(logicalPage(),count,if(rtl)rootWidth-dragPoint.x else dragPoint.x,rootWidth,edgeMargin) else null
             LaunchedEffect(dragSource,dragEdge){
                 if(dragSource!=null&&dragEdge!=null){
@@ -1801,31 +1964,33 @@ class HomeActivity : ComponentActivity() {
             fun appMenuOptions():List<Pair<String,()->Unit>>{
                 val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                 val options=mutableListOf<Pair<String,()->Unit>>()
+                val workItem=twoHomes()&&WorkSpace.isWork(k)
                 if(app(k)!=null){
-                    options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
+                    // An app lock covers the package in every profile, so it is offered on Personal only.
+                    if(!workItem)options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
                     if(!layoutLocked)options+="Move app" to {dialog="moveShortcut"}
                 }
                 if(!layoutLocked){
                 options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")) to {togglePage(p,k);dialog=""}
                 val dockItems=dockShown();val di=dockItems.indexOf(k)
-                fun saveDock(next:List<String>){put("dock",DockLayout.merge(list("dock"),dockItems,next))}
-                options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {if(k in list("dock")||dockAccepts(k))toggle("dock",k,DockLayout.MAX_APPS);dialog=""}
+                fun saveDock(next:List<String>){put(dockKey(),DockLayout.merge(list(dockKey()),dockItems,next))}
+                options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {if(k in list(dockKey())||dockAccepts(k))toggle(dockKey(),k,DockLayout.MAX_APPS);dialog=""}
                 if(di>0)options+="Move dock icon left" to {saveDock(Workspace.move(dockItems,di,di-1));dialog=""}
                 if(di>=0&&di<minOf(dockItems.size,dockRoom())-1)options+="Move dock icon right" to {saveDock(Workspace.move(dockItems,di,di+1));dialog=""}
                 if(i>0)options+="Move earlier" to {editPage(p,Workspace.move(tiles,i,i-1));dialog=""}
                 if(i>=0&&i<tiles.lastIndex)options+="Move later" to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
-                if(i>=0&&count>1)options+="Move to another page" to {dialog="movePage"}
+                if(i>=0&&shareCount>1)options+="Move to another page" to {dialog="movePage"}
                 }
-                options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
+                if(!workItem)options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
                 if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
-                if(app(k)!=null)options+="Personalize app" to {dialog="personalize"}
+                if(app(k)!=null&&!workItem)options+="Personalize app" to {dialog="personalize"}
                 options+="App info" to {dialog="";appInfo(k)}
                 return options
             }
             val folderOpen=dialog=="folder"||dialog=="companionFolder"
             // Every menu, pop-up and Universal Search is glass; an open folder follows its chosen surface.
             val softened=if(folderOpen)FolderPreferences.from(prefs.all).tone in setOf("frosted","glass")
-                else dialog.isNotBlank()&&dialog!="settings"&&dialog!="widgets"||searchOverlay!=null||rankingExit!=null||importCandidate!=null
+                else dialog.isNotBlank()&&dialog!="settings"&&dialog!="widgets"||searchOverlay!=null||rankingExit!=null||workPrompt.isNotBlank()||importCandidate!=null
             LaunchedEffect(softened){window.softenBehind(softened,resources.displayMetrics.density)}
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
                 Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
@@ -1903,19 +2068,20 @@ class HomeActivity : ComponentActivity() {
                                 item("Setup Wizard","Review recommendations and configure your launcher"){if(allowLayoutEdit())onboarding=true},
                                 item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
                             SettingGroup("Home screen",listOf(
-                                item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
+                                if(twoHomes())item("Work home",if(workAvailable)"On · its own home, dock and app drawer" else "Paused"){workPrompt="manage"}
+                                else item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
                                 item("Default Home items","GoreeCloud folder and At a glance"){dialog="homeCompanions"},
                                 item("Glance weather",if(weatherEnabled)if(weatherAuthorized)"Automatic · Open-Meteo" else "Allow approximate location" else "Off"){dialog="glanceWeather"},
                                 item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
                                 item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
                                 item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
                                 item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit())changeHomeGrid(6,5)},
-                                item("Home app selection",when(homeMode()){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode();dialog="homeMode"}},
+                                item("Home app selection",(if(twoHomes())pageName(activePage())+" · " else "")+when(homeMode(activePage())){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}){if(allowLayoutEdit()){draftMode=homeMode(activePage());dialog="homeMode"}},
                                 item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"})),
                             SettingGroup("Dock",listOf(
                                 item("Dock",if(showDock)"Visible" else "Hidden",showDock){if(allowLayoutEdit()){prefs.edit{putBoolean("show_dock",!showDock)};revision++}},
                                 item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){if(allowLayoutEdit())dialog="dockSlots"},
-                                item("Manage dock apps","${list("dock").size} pinned · add, remove and reorder"){if(allowLayoutEdit())dialog="manageDock"},
+                                item("Manage dock apps",(if(twoHomes())pageName(activePage())+" · " else "")+"${list(dockKey()).size} pinned · add, remove and reorder"){if(allowLayoutEdit())dialog="manageDock"},
                                 item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
                                 item("Dock icon size",if(dockIconOverride in DockLayout.iconSizes)"$dockPreferredIconSize dp · fits available width" else "Follow home · $dockPreferredIconSize dp"){if(allowLayoutEdit())dialog="dockIconSize"},
                                 item("Dock icon labels",if(dockLabels)"Shown" else "Hidden",dockLabels){if(allowLayoutEdit()){prefs.edit{putBoolean("dock_labels",!dockLabels)};revision++}},
@@ -1969,7 +2135,7 @@ class HomeActivity : ComponentActivity() {
                             IconButton(onClick={overview=false},modifier=Modifier.semantics{contentDescription="Back"}){Glyph("back",Color.White)}
                             Text("Home Editor",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f),color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
                             IconButton(onClick={requestedPage=current;overview=false;editing=true},modifier=Modifier.semantics{contentDescription="Edit shortcuts"}){Glyph("edit",Color.White)}
-                            IconButton(enabled=count<Workspace.MAX_PAGES,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.semantics{contentDescription="Add page"}){Glyph("plus",Color.White.copy(alpha=if(count<Workspace.MAX_PAGES)1f else .35f))}
+                            if(!twoHomes())IconButton(enabled=count<Workspace.PAGE_LIMIT,onClick={prefs.edit{putInt("page_count",count+1)};revision++;destination=count},modifier=Modifier.semantics{contentDescription="Add page"}){Glyph("plus",Color.White.copy(alpha=if(count<Workspace.PAGE_LIMIT)1f else .35f))}
                             IconButton(onClick={requestedPage=current;overview=false},modifier=Modifier.semantics{contentDescription="Close Home Editor"}){Glyph("close",Color.White)}
                         }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
@@ -1987,15 +2153,15 @@ class HomeActivity : ComponentActivity() {
                                             detectDragGesturesAfterLongPress(onDragStart={dx=0f},onDrag={change,delta->change.consume();dx+=delta.x},onDragEnd={
                                                 val direction=if(dx>70.dp.toPx())1 else if(dx< -70.dp.toPx())-1 else 0
                                                 val target=index+if(rtl)-direction else direction
-                                                if(direction!=0&&target in 0 until count&&changePageOrder(PageOrder.move(count,index,target)))destination=target
+                                                if(direction!=0&&!twoHomes()&&target in 0 until count&&changePageOrder(PageOrder.move(count,index,target)))destination=target
                                             })
                                         }
                                     }.clickable{if(active){requestedPage=index;overview=false}else scope.launch{editorPager.animateScrollToPage(editorTarget(index))}}
                                     .semantics{contentDescription="Home preview ${index+1}";this.selected=active;customActions= listOfNotNull(
-                                        if(index>0)CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
-                                        if(index<count-1)CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
+                                        if(index>0&&!twoHomes())CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
+                                        if(index<count-1&&!twoHomes())CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).88f else .72f),shape=RoundedCornerShape(26.dp)){
-                                    EditorPreviewPage(pageName(index),index==defaultHomePage,active,count,index,homeGrids[index],previewTiles,workApps,showDock,dockStyle,dockSlots){deleteTarget=index;dialog="deletePage"}
+                                    EditorPreviewPage(pageName(index),!twoHomes()&&index==defaultHomePage,active,count,index,homeGrids[index],previewTiles,workApps,showDock,dockStyle,dockSlots){deleteTarget=index;dialog="deletePage"}
                                 }
                             }
                         }
@@ -2015,6 +2181,7 @@ class HomeActivity : ComponentActivity() {
                             val actions=listOf<Triple<String,String,()->Unit>>(
                                 Triple("Wallpapers","wallpaper"){wallpaperChoice=-1;wallpapersOpen=true},
                                 Triple("Widgets","widgets"){selectedPage=current;dialog="widgets"},
+                                Triple("Profiles","profiles"){if(twoHomes())destination=1-current else workPrompt=if(workCandidate()!=null)"setup" else "single"},
                                 Triple("Settings","settings"){dialog="settings"}
                             )
                             Column {
@@ -2066,7 +2233,7 @@ class HomeActivity : ComponentActivity() {
                         if(snapshot!=null&&drawerProfile==SearchDiscovery.OTHER&&drawerProfile !in profiles)LaunchedEffect(profiles){drawerProfile=null;drawerCategory=null}
                         Column(Modifier.fillMaxWidth().then(dismissSwipe)){
                             val actions:@Composable ()->Unit={
-                            IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
+                            if(!activeWork)IconButton(onClick={favoritesOnly=!favoritesOnly;drawerCategory=null;drawerProfile=null},modifier=Modifier.semantics{contentDescription=if(favoritesOnly)"Show all apps" else "Favorites filter"}){Glyph("star",if(favoritesOnly)scheme.primary else scheme.onSurface)}
                             GlyphButton("Sort","sort"){dialog="sort"}
                             GlyphButton("Categorize","category"){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++}
                             GlyphButton("Search apps","search"){
@@ -2097,6 +2264,8 @@ class HomeActivity : ComponentActivity() {
                         val personal=apps.filter { it.key !in hidden && (!favoritesOnly||it.key in favorites) }
                         val relatedVisible=profileEntries.filter{it.entry.key in visibleProfileKeys&&(drawerProfile==null||it.entry.profile==drawerProfile)}
                         val visibleApps=when{
+                            activeWork->workIndex.values.filter{it.key !in hidden}
+                            twoHomes()->personal
                             favoritesOnly||drawerProfile==SearchDiscovery.STANDARD->personal
                             drawerProfile==null->(personal+relatedVisible.map{it.app}).sortedBy{it.label.lowercase(Locale.ROOT)}
                             else->relatedVisible.map{it.app}
@@ -2107,7 +2276,7 @@ class HomeActivity : ComponentActivity() {
                             FilterChip(selected=drawerCategory==null,onClick={drawerCategory=null},label={Text("All")})
                             categories.forEach{category->FilterChip(selected=drawerCategory==category,onClick={drawerCategory=category},label={Text(category)})}
                         }
-                        if(!favoritesOnly){
+                        if(!favoritesOnly&&!twoHomes()){
                             FlowRow(Modifier.fillMaxWidth().then(dismissSwipe).padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
                                 verticalArrangement=Arrangement.spacedBy(0.dp)){
                                 FilterChip(selected=drawerProfile==null,onClick={drawerProfile=null;drawerCategory=null},label={Text("All profiles")})
@@ -2127,7 +2296,8 @@ class HomeActivity : ComponentActivity() {
                             keys.mapNotNull{foundByKey[it]}
                         }
                         LaunchedEffect(showSearch,searchQuery,drawerProfile,drawerCategory,favoritesOnly){if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)}
-                        if(drawerProfile!=SearchDiscovery.STANDARD&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(activeWork&&!workAvailable)WorkPausedNote(scheme.onSurface)
+                        else if(drawerProfile!=SearchDiscovery.STANDARD&&snapshot==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(drawerProfile==SearchDiscovery.WORK&&SearchDiscovery.WORK !in profiles)
                             Text(if(Build.VERSION.SDK_INT<35&&SearchDiscovery.OTHER in profiles)"This Android version does not identify related profile types. Open Other profiles to find accessible work or related-profile apps." else "No Android-visible work profile. If your device has one, use Android settings to enable it and make sure this launcher is permitted to access it.",Modifier.padding(16.dp))
                         else if(drawerProfile!=null&&drawerProfile!=SearchDiscovery.STANDARD&&drawerProfile !in snapshot?.available.orEmpty())
@@ -2143,7 +2313,7 @@ class HomeActivity : ComponentActivity() {
                             LazyVerticalGrid(GridCells.Fixed(effectiveColumns),Modifier.fillMaxSize().then(dismissSwipe),state=drawerState) {
                                 items(matches,key={it.key}) { a ->
                                     var anchor by remember(a.key){mutableStateOf<Rect?>(null)}
-                                    val relatedProfile=profileEntries.firstOrNull{it.entry.key==a.key}?.entry?.profile
+                                    val relatedProfile=if(twoHomes())null else profileEntries.firstOrNull{it.entry.key==a.key}?.entry?.profile
                                     if(relatedProfile!=null)AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{if(ProfileHomePins.eligible(relatedProfile,Build.VERSION.SDK_INT)){selected=a.key;selectedPage=page;selectedSource="workDrawer";dialog="workHome"}},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,profile=relatedProfile)
                                     else AppTile(a,iconSize,labels,scheme.onSurface,{launchApp(a.key)},{selected=a.key;selectedPage=page;selectedSource="drawer";menuAnchor=anchor;dialog="app"},modifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()},iconShape=shape,tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true,
                                         dragOrigin="drawer")
@@ -2173,7 +2343,8 @@ class HomeActivity : ComponentActivity() {
                                 alpha=LauncherPresentation.pageAlpha(offset,reducedMotion||editing)
                             }) {
                                 val current=virtualIndex==pager.currentPage
-                                HomePage(HomePageState(index,homeGrids[index],cells,current,iconSize,labels,shape,editing,reducedMotion,workApps,hidden,
+                                if(isWorkPage(index)&&!workAvailable)Column(Modifier.fillMaxSize().then(swipeModifier).pointerInput(Unit){detectTapGestures(onLongPress={openEditor()})}.semantics{contentDescription="Home workspace"},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){WorkPausedNote(Color.White)}
+                                else HomePage(HomePageState(index,homeGrids[index],cells,current,iconSize,labels,shape,editing,reducedMotion,workApps,hidden,
                                     dragSource,dragKey,folderReady?.takeIf{it.page==index}?.slot,if(dragSource!=null&&current)landing() else null),rev,swipeModifier,
                                     glance={height,interaction->HomeGlance(height,weatherEnabled,weatherAuthorized,weatherFahrenheit,weather.reading,weather.stale,weather.status,current&&weatherVisible&&!reducedMotion,interaction)},
                                     measured={rowPixels,scroll->pageRows[index]=rowPixels;pageScroll[index]=scroll},
@@ -2249,11 +2420,11 @@ class HomeActivity : ComponentActivity() {
                     key(selected,selectedSource){AppContextMenu(app(selected),menuAnchor,{dialog=""},appMenuOptions(),iconHoldActive,
                         note=if(autoPage(selectedPage)&&!layoutLocked)"Changing this page switches it to Manual." else null)}
                 }else if(dialog=="folderMenu"){
-                    FolderContextMenu(selected,menuAnchor,iconHoldActive,layoutLocked,count){openFolderRoute(it)}
+                    FolderContextMenu(selected,menuAnchor,iconHoldActive,layoutLocked,shareCount){openFolderRoute(it)}
                 }else if(dialog=="companionOptions"){
-                    CompanionOptionsRoute(companionTarget,menuAnchor,layoutLocked,count){openFolderRoute(it)}
+                    CompanionOptionsRoute(companionTarget,menuAnchor,layoutLocked,if(companionTarget==HomeCompanions.GLANCE)count else 1.takeIf{twoHomes()}?:count){openFolderRoute(it)}
                 }else if(dialog=="folder"){
-                    UserFolderPanel(selected,selectedPage,iconSize,shape,menuAnchor,layoutLocked,count){openFolderRoute(it)}
+                    UserFolderPanel(selected,selectedPage,iconSize,shape,menuAnchor,layoutLocked,shareCount){openFolderRoute(it)}
                 }
                 if((iconHoldActive&&!layoutLocked)||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
@@ -2279,6 +2450,11 @@ class HomeActivity : ComponentActivity() {
                 if(!opaqueOverlay&&!overview&&backdrop<.72f)WallpaperNavigationFade()
             }
             RankingExitPrompt()
+            LaunchedEffect(profileRevision,onboarding,hasPersonalCatalog){
+                // Ask once. The answer and the Profiles button stay available afterwards.
+                if(!onboarding&&hasPersonalCatalog&&!twoHomes()&&workPrompt.isBlank()&&!rawPrefs.getBoolean(WorkSpace.ASKED,false)&&rawPrefs.getBoolean("seeded",false)&&withContext(Dispatchers.IO){workCandidate()}!=null)workPrompt="setup"
+            }
+            WorkProfileDialog{overview=false;settingsOpen=false;closeDrawer();requestedPage=it}
             pinRequest?.let{request->
                 key(request){PinDialog(request)}
             }
@@ -2324,8 +2500,8 @@ class HomeActivity : ComponentActivity() {
                         }
                     }){Text(if(layoutLocked)"Unlock" else "Lock")}},dismissButton={TextButton(onClick={dialog="settings"}){Text("Cancel")}})
                 "folderAppearance","folderWindow","folderSurface","folderChoice","folderColumns","folderRows" -> FolderStyleRoute(dialog,selectedPack,folderHome,folderDirect){route,choice->if(choice!=null)selectedPack=choice;dialog=route}
-                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.map{(key,title)->
-                    (title+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
+                "homeCompanions" -> Menu("Default Home items",{dialog="settings"},HomeCompanions.titles.filterKeys{it!=WorkSpace.FOLDER||twoHomes()}.map{(key,title)->
+                    ((if(key==WorkSpace.FOLDER)"Work folder" else title)+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
                         setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
                     }})
                 "companionOptions" -> Unit // Anchored in-window menu, like apps and user folders.
@@ -2333,7 +2509,7 @@ class HomeActivity : ComponentActivity() {
                 "glanceWeather" -> GlanceWeatherSettings(prefs.all,weatherGranted,{dialog=""}){enabled,fahrenheit->
                     if(saveWeather(enabled,fahrenheit))dialog=""
                 }
-                "companionFolder" -> CompanionFolderRoute(companionTarget,iconSize,shape,menuAnchor,layoutLocked,count){openFolderRoute(it)}
+                "companionFolder" -> CompanionFolderRoute(companionTarget,iconSize,shape,menuAnchor,layoutLocked,shareCount){openFolderRoute(it)}
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},buildList<Pair<String,()->Unit>>{
                     PageOrder.withNeighbors(count,defaultHomePage)?.let{order->
                         add("Add empty neighboring pages" to {
@@ -2368,13 +2544,13 @@ class HomeActivity : ComponentActivity() {
                     }},confirmButton={TextButton(enabled=HomePageSettings.validOptional(name.trim()),onClick={saveName(name.trim())}){Text("Save")}},dismissButton={TextButton(onClick={dialog="pageOptions"}){Text("Cancel")}})
                 }
                 "manageDock" -> {
-                    val before=remember{list("dock")}
-                    DockManagement(before,dockRoom(),{app(it)!=null},apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
+                    val before=remember{list(dockKey())}
+                    DockManagement(before,dockRoom(),{app(it)!=null},homeApps().filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
                         label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,glassColors.onSurface)},
                         close={dialog="settings"},save={draft->
-                            val available=apps.map{it.key}.filterNot{it in hidden}.toSet()
-                            if(list("dock")!=before||draft.any{it !in before&&it !in available})toast("Dock or app list changed. Reopen dock manager.")
-                            else {put("dock",draft);dialog="settings"}
+                            val available=homeApps().map{it.key}.filterNot{it in hidden}.toSet()
+                            if(list(dockKey())!=before||draft.any{it !in before&&it !in available})toast("Dock or app list changed. Reopen dock manager.")
+                            else {put(dockKey(),draft);dialog="settings"}
                         })
                 }
                 "dockStyle" -> DockAppearancePicker(dockStyle,Color(getColor(R.color.gc_dark_surface)),{dialog="settings"}){value->
@@ -2389,7 +2565,7 @@ class HomeActivity : ComponentActivity() {
                 "dockPages" -> Menu("Dock pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
                     ((if(n==1)"Off" else "$n pages")+if(n==prefs.getInt("dock_pages",1).coerceIn(1,DockLayout.MAX_PAGES))" (selected)" else "") to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
                 "moveShortcut" -> Menu("Move app",{dialog="app"},
-                    (0 until count).map{p->"Home page ${p+1}" to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
+                    (0 until count).filter{!twoHomes()||it==activePage()}.map{p->(if(twoHomes())"${pageName(p)} home" else "Home page ${p+1}") to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))
                 "searchServer" -> SearchServerEditor(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).orEmpty(),{dialog=""}){raw->
                     val next=WebSearchEngine.origin(raw)
@@ -2407,7 +2583,7 @@ class HomeActivity : ComponentActivity() {
                     (label+if(value==searchMode)" (selected)" else "") to {prefs.edit{putString("search_mode",value)};revision++;dialog="settings"}})
                 "deletePage" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Delete home screen?")},text={Text("Remove page ${deleteTarget+1} and its shortcuts and folders. Installed apps remain available. Widgets must be removed first.")},
                     confirmButton={TextButton(onClick={if(deleteTarget in 0 until pages()&&deletePage(deleteTarget)){overviewStart=deleteTarget.coerceAtMost(pages()-1);overview=false;requestedPage=overviewStart};dialog=""}){Text("Delete")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
-                "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString("home_mode",mode);putBoolean("home_onboarding_done",true)};revision++;dialog="settings"})
+                "homeMode" -> HomeModeDialog(draftMode,{draftMode=it},{dialog="settings"},{mode->prefs.edit{putString(modeKey(activePage()),mode);putBoolean("home_onboarding_done",true)};revision++;dialog="settings"})
                 "rows","columns","drawer_rows","drawer_columns","size" -> {
                     val setting=dialog
                     val values=when(setting){"rows","drawer_rows"->HomeDefaults.rowRange.toList();"columns","drawer_columns"->HomeDefaults.columnRange.toList();else->listOf(40,48,56)}
@@ -2566,7 +2742,7 @@ class HomeActivity : ComponentActivity() {
                 "widgets" -> WidgetCatalog(selectedPage,{dialog=""},{target->widgetTarget=target;dialog="widgetOptions"},{target->
                     widgetTarget=target;widgetReturn="widgets";dialog="removeWidget"
                 },{info->dialog="";finishEditing();overview=false;requestedPage=selectedPage;beginWidget(selectedPage,info)})
-                "widgetOptions" -> WidgetOptionsRoute(widgetTarget,count>1,{dialog="";widgetTarget=null},
+                "widgetOptions" -> WidgetOptionsRoute(widgetTarget,shareCount>1,{dialog="";widgetTarget=null},
                     {dialog="widgetMovePage"},{widgetReturn="widgetOptions";dialog="removeWidget"})
                 "widgetMovePage" -> WidgetPageMenu(widgetTarget,primaryHomePage,{dialog="widgetOptions"},
                     {dialog="";widgetTarget=null;requestedPage=it},{dialog="";widgetTarget=null})
@@ -3303,7 +3479,8 @@ class HomeActivity : ComponentActivity() {
                     Text(name,color=Color.White,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                     if(isDefault)Text("Default home",color=Color.White.copy(alpha=.86f),style=MaterialTheme.typography.labelSmall)
                 }
-                if(active){
+                if(twoHomes())Glyph(if(isWorkPage(index))"briefcase" else "person",Color.White,20.dp)
+                else if(active){
                     val canDelete=count>1&&widgetIds(index).all{it<0}
                     IconButton(enabled=canDelete,onClick=delete,
                         modifier=Modifier.semantics{contentDescription="Delete page"}){Glyph("trash",Color.White.copy(alpha=if(canDelete)1f else .35f))}
@@ -3344,7 +3521,7 @@ class HomeActivity : ComponentActivity() {
                 if(tile.startsWith("folder:"))PreviewFolder(list("members_$tile"))
                 else if(bitmap!=null)Image(bitmap,null,Modifier.sizeIn(maxWidth=34.dp,maxHeight=34.dp).fillMaxSize(),contentScale=ContentScale.Fit)
                 else Box(Modifier.size(24.dp).background(Color.White.copy(alpha=.24f),RoundedCornerShape(6.dp)))
-                if(relatedTile!=null)Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph(if(relatedTile.entry.profile==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onPrimary,10.dp)}
+                if(relatedTile!=null&&!twoHomes())Surface(Modifier.align(Alignment.BottomEnd),shape=CircleShape,color=scheme.primary){Glyph(if(relatedTile.entry.profile==SearchDiscovery.WORK)"briefcase" else "profiles",scheme.onPrimary,10.dp)}
             }}
         }
     }
@@ -3415,14 +3592,14 @@ class HomeActivity : ComponentActivity() {
                         val menu={openItem(k,"page:$index",if(k.startsWith("folder:"))"folder" else "app",anchor)}
                         val tileModifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="page:$index"&&dragKey==k).15f else 1f}
                         if(k.startsWith("folder:"))FolderTile(k,tileModifier,menu,{openItem(k,"page:$index","folderMenu",anchor)},editing,rev,tileHeight,dragOrigin="page:$index")
-                        else if(ProfileHomePins.valid(k)){
+                        else if(ProfileHomePins.valid(k)&&!isWorkPage(index)){
                             val editWork={openItem(k,"workHome","workHome",anchor)}
                             val availableWork=workApps[k]?.takeIf{SearchDiscovery.visible(listOf(it.entry),hidden.toSet()).isNotEmpty()}
                             if(availableWork!=null)AppTile(availableWork.app,iconSize,labels,Color.White,if(editing)editWork else {{launchApp(k)}},editWork,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,profile=availableWork.entry.profile)
                             else Text(ProfileHomePins.unavailableLabel(Build.VERSION.SDK_INT),color=Color.White,modifier=tileModifier.clickable(onClick=editWork),fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }
                         else app(k)?.let{a->AppTile(a,iconSize,labels,Color.White,if(editing)menu else {{launchApp(k)}},menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,dragOrigin="page:$index")}
-                            ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)||(isWorkPage(index)&&currentRelated()==null))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }}
@@ -3465,7 +3642,7 @@ class HomeActivity : ComponentActivity() {
     }
     @Composable private fun WidgetCatalog(page:Int,close:()->Unit,manage:(WidgetTarget)->Unit,remove:(WidgetTarget)->Unit,add:(AppWidgetProviderInfo)->Unit){
         observeSettings()
-        val providers=remember { runCatching { manager.installedProviders.sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
+        val providers=remember(page) { runCatching { (if(isWorkPage(page))workUser()?.let(manager::getInstalledProvidersForProfile).orEmpty() else manager.installedProviders).sortedBy { it.loadLabel(packageManager).lowercase(Locale.ROOT) } }.getOrDefault(emptyList()) }
         val slots=widgetIds(page)
         val free=WidgetSlots.freeSlot(slots)
         val actions=slots.flatMapIndexed{slot,id->if(id<0)emptyList() else {
@@ -3552,8 +3729,8 @@ class HomeActivity : ComponentActivity() {
     }
     @Composable private fun CompanionMovePageRoute(target:String,count:Int,back:()->Unit,moved:(Int)->Unit){
         Menu(if(target==HomeCompanions.GLANCE)"Move At a glance" else "Move default folder",back,(0 until count).filter{it!=HomeCompanions.page(prefs.all,target)}.map{destination->
-            val name=HomePageSettings.title(destination,prefs.getString(HomePageSettings.nameKey(destination),null),primaryHomePage())
-            "Page ${destination+1} · $name" to {
+            val name=pageTitle(destination)
+            (if(twoHomes())name else "Page ${destination+1} · $name") to {
                 if(moveCompanionFolder(target,destination))moved(destination)
                 else toast("Could not move this item")
             }
@@ -3578,7 +3755,7 @@ class HomeActivity : ComponentActivity() {
             val targets=folderTransferTargets(id,member)
             Menu("Move to folder",{transferMember=null},targets.map{target->
                 val name=prefs.getString("name_${target.key}","Folder").orEmpty()
-                val pageName=HomePageSettings.title(target.page,prefs.getString(HomePageSettings.nameKey(target.page),null),primaryHomePage())
+                val pageName=pageTitle(target.page)
                 "$name · $pageName · Position ${target.slot+1}" to {
                     if(transferFolderMember(member,id,target)){transferMember=null;open("")}
                     else toast("Could not move to folder")
@@ -3591,7 +3768,7 @@ class HomeActivity : ComponentActivity() {
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
-        val names=apps.associate{it.key to it.label}
+        val names=(apps+workIndex.values).associate{it.key to it.label}
         var query by remember(name){mutableStateOf("")}
         val filtered=if(settings.search)FolderPreferences.filtered(visible,names,query) else visible
         val expanded=settings.window=="expanded"
@@ -3722,7 +3899,7 @@ class HomeActivity : ComponentActivity() {
             OutlinedTextField(name,{name=it.take(40)},label={Text("Folder name")},singleLine=true)
             OutlinedTextField(filter,{filter=it},label={Text("Find apps")},singleLine=true)
             LazyColumn(Modifier.heightIn(max=300.dp)){
-                val choices=apps.filter{it.label.contains(filter,true)}
+                val choices=homeApps().filter{it.label.contains(filter,true)}
                 items(choices.size){i->val a=choices[i];Row(Modifier.fillMaxWidth().clickable{members=Workspace.toggle(members,a.key,40)},verticalAlignment=Alignment.CenterVertically){Checkbox(a.key in members,{members=Workspace.toggle(members,a.key,40)});Text(a.label)}}
             }
         }},confirmButton={TextButton(enabled=Personalization.validText(name.trim(),40)&&members.isNotEmpty(),onClick={save(name.trim(),members)}){Text("Save")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})

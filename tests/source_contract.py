@@ -235,6 +235,19 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("null->scheme.surfaceContainerHigh",widgets)
         self.assertNotIn("context.getColor(",widgets)
         self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
+    def test_two_homes_keep_their_data_apart(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher";activity=(base/"HomeActivity.kt").read_text()
+        self.assertIn("private val prefs by lazy { ScopedPreferences(rawPrefs) }",activity)
+        # Every way of moving an item checks its home, and pausing never erases.
+        for name in ("togglePage","movePage","placeShortcut","transferFolderMember"):
+            start=activity.index("private fun "+name+"(");self.assertIn("crossesHome(",activity[start:start+3600].split("\n    }\n")[0],name)
+        self.assertIn("if(crossesHome(key,from?:if(source==\"dock\")activePage() else null,t.page))return false",activity)
+        self.assertIn("if(workGone()){eraseWorkHome(true);return@LaunchedEffect}",activity)
+        self.assertEqual(activity.count("eraseWorkHome(true)"),2);self.assertEqual(activity.count("if(workGone()){eraseWorkHome(true);return@LaunchedEffect}"),2);self.assertEqual(activity.count("eraseWorkHome(false)"),1)
+        self.assertIn("getUserForSerialNumber(serial)==null}.getOrDefault(false)",activity)
+        backup=(base/"LayoutBackup.kt").read_text()
+        for word in ("WorkSpace","work_profile","titles.keys"):self.assertNotIn(word,backup)
+        for call in ("LayoutBackup.encode(prefs.all)","RemovedApps.changes(prefs.all,packageName,null)"):self.assertNotIn(call,activity.replace("rawPrefs","raw_"))
     def test_visual_evidence_lists_match(self):
         motion=(ROOT/"tests/motion_smoke.py").read_text()
         workflow=(ROOT/".github/workflows/motion-smoke.yml").read_text()
@@ -307,7 +320,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)',activity)
         self.assertIn('contentDescription="Edit shortcuts"',activity)
         footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('actions.chunked(actionColumns)')]
-        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Settings'])
+        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Profiles','Settings'])
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.cellHeight(',activity)
@@ -356,7 +369,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("cancel.action=android.view.MotionEvent.ACTION_CANCEL",activity)
         self.assertIn("WidgetSlots.transferSlot",activity)
         self.assertIn("keepBlocks(editor,page)",activity)
-        self.assertIn("WidgetOptionsRoute(widgetTarget,count>1",activity)
+        self.assertIn("WidgetOptionsRoute(widgetTarget,shareCount>1",activity)
         self.assertIn("target.matches(widgetId(target.page,target.slot))",activity)
         self.assertIn('Text("Remove widget?")',activity)
         self.assertIn("height(IntrinsicSize.Min)",activity)
@@ -583,7 +596,7 @@ class ManifestTests(unittest.TestCase):
         self.assertLess(launch.index("startMainActivity"),launch.index("recordSuccessfulLaunch(key)"))
         self.assertIn('editor.putString("local_launch_history",UsageRank.encode(UsageRank.next(localUsageRecords(),key,now)))',launch)
         self.assertNotIn('!key.startsWith("profile:")',launch)
-        self.assertIn("UsageRank.recommendations(eligible,excluded+pinned,localUsageRecords(),homeMode(),HomeDefaults.homeCount(columns))",activity)
+        self.assertIn("UsageRank.recommendations(eligible,excluded+pinned,localUsageRecords(),homeMode(page),HomeDefaults.homeCount(columns))",activity)
         rank=(ROOT/"app/src/main/java/com/goreecloud/launcher/UsageRank.kt").read_text()
         self.assertIn("rank(eligible.filterNot{it in excluded},records,mode).take",rank)
         self.assertIn("drawerSort,localUsageRecords()",activity)
@@ -598,8 +611,9 @@ class ManifestTests(unittest.TestCase):
     def test_automatic_home_does_not_flash_manual_or_invalidate_stable_profiles(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         display=activity[activity.index("private fun displayedTiles"):activity.index("private fun pageTiles")]
-        self.assertIn('if(page!=primaryHomePage()||homeMode()=="manual")return manual',display)
-        self.assertIn("automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null))return pinned",display)
+        self.assertIn('if(!autoPage(page))return manual',display)
+        self.assertIn("if(!rankingReady(page))return pinned",display)
+        self.assertIn("workAvailable&&relatedCatalog!=null else AppRefreshPolicy.automaticHomeReady(hasPersonalCatalog,relatedCatalog!=null)",activity)
         self.assertNotIn("pendingCatalog(appsLoading,appsLoadFailed))return manual",display)
         resume=activity[activity.index("override fun onResume()"):activity.index("override fun onDestroy()")]
         self.assertIn("invalidateRelatedOnResume(profileCallbackRegistered,lastResumeProfileScope,scope)",resume)
@@ -608,6 +622,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(user==android.os.Process.myUserHandle())loadApps() else profileRevision++",activity)
         self.assertIn("ensureActive();apps=loaded;hasPersonalCatalog=true",activity)
         self.assertIn("automaticHomeReady(hasPersonalCatalog,currentRelated()!=null)",activity)
+        self.assertIn("if(isWorkPage(page))workAvailable&&currentRelated()!=null else",activity)
+        self.assertIn("filter(::autoPage).all{rankingSavable(it)}",activity)
         for guard in ("allowAutomaticPageEdit(page)","allowAutomaticPageEdit(primary)","allowAutomaticPageEdit(source,target)","allowAutomaticPageEdit(from,t.page)","allowAutomaticPageEdit(from,to,if(dissolve)memberPage else null)"):
             self.assertIn(guard,activity)
 

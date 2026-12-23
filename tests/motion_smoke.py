@@ -286,6 +286,8 @@ def exercise_profiles(required=False):
             run("shell","am","start-user","-w",str(profile))
             run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
             run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+            # The new profile is noticed once. Declining keeps one Personal layout with optional Work pins.
+            wait_for("Set up your Work home?",timeout=45);tap("Not now")
             wait_for("Page 1 of 2","content-desc")
             swipe_workspace("up")
             wait_for("All profiles")
@@ -509,6 +511,97 @@ def exercise_profiles(required=False):
     else:
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
+
+def exercise_work_home():
+    """Two homes on a disposable managed profile: setup, separation, pause and removal."""
+    legacy=int(run("shell","getprop","ro.build.version.sdk").strip())<35
+    fixture="AAA Launcher QA";component="com.goreecloud.launcher.qa/"
+    def saved():
+        root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+        return {n.get("name"):n.text or n.get("value") or "" for n in root}
+    def wait_saved(check,message):
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            if check(saved()):return
+            time.sleep(.4)
+        raise AssertionError(message+" "+str({k:v for k,v in saved().items() if k.startswith(("work_","home","dock"))}))
+    def start():run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    def hold(label):
+        x,y=center(wait_for(label,"content-desc",timeout=35));touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc")
+    def resumed_user():
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            found=re.search(r"(?:topResumedActivity|mResumedActivity).*u(\d+)\s+com\.goreecloud\.launcher\.qa/",run("shell","dumpsys","activity","activities"))
+            if found:return int(found.group(1))
+            time.sleep(.5)
+        raise AssertionError("Fixture did not open")
+    start();wait_for("Page 1 of 2","content-desc")
+    personal=saved()
+    created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work Home")
+    profile=int(re.search(r"(?:user id|user)\s+(\d+)",created).group(1));assert profile>0
+    try:
+        run("shell","am","start-user","-w",str(profile))
+        run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
+        start();wait_for("Page 1 of 2","content-desc")
+        # A Work pin that already exists on a Personal page must move, and nothing else may change.
+        swipe_workspace("up");wait_for("All profiles");tap("Other profiles" if legacy else "Work")
+        x,y=center(wait_for(fixture+(", Other profile profile" if legacy else ", Work profile"),"content-desc",timeout=35))
+        touch("swipe",x,y,x,y,900);tap("Pin to Home 2");wait_for("Page 2 of 2","content-desc")
+        wait_saved(lambda p:"profile:" in p.get("home_page_1",""),"Work pin was not saved")
+        x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor")
+        tap("Profiles");wait_for("Set up your Work home?");tap("Set up Work home")
+        wait_for("Page 2 of 2","content-desc",timeout=40);wait_for(fixture,"content-desc",timeout=35)
+        wait_saved(lambda p:p.get("work_profile_serial") and "profile:" in p.get("work_space_home",""),"Work home was not created")
+        state=saved()
+        for key in ("home","home_page_1","page_count","dock","home_mode"):
+            assert state.get(key,"")==personal.get(key,""),"Work setup changed Personal "+key
+        assert not any(", Work profile" in (n.get("content-desc") or "") or ", Other profile" in (n.get("content-desc") or "") for n in tree()),"Work badge on the Work home"
+        capture=[n.get("content-desc") for n in tree()];assert "Default folder GoreeCloud" in capture,"Work home has no GoreeCloud folder"
+        tap(fixture,"content-desc");assert resumed_user()==profile,"Work home opened the wrong profile"
+        print("PASS Work home setup moves only Work pins and opens Work apps without badges",flush=True)
+        start();wait_for("Page 1 of 2","content-desc")
+        for page in (2,1,2):swipe_workspace("left");wait_for(f"Page {page} of 2","content-desc")
+        # The Work drawer has Work apps only; an app stays in its home.
+        swipe_workspace("up");wait_for("Sort","content-desc")
+        assert not any(n.get("text")=="All profiles" for n in tree()),"Drawer still mixes profiles"
+        hold(fixture)
+        labels={n.get("text") for n in tree()};assert not labels&{"Lock","Unlock","Add to favorites","Personalize app"},"Shared actions offered for a Work app"
+        tap("Move app");wait_for("Work home")
+        assert not any(n.get("text") in ("Personal home","Home page 1","Home page 2") for n in tree()),"Work app can be moved to Personal"
+        tap("Dock");wait_saved(lambda p:"profile:" in p.get("work_space_dock",""),"Work dock was not saved")
+        assert saved().get("dock","")==personal.get("dock",""),"Work dock changed the Personal dock"
+        wait_for("Page 2 of 2","content-desc");swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
+        swipe_workspace("up");wait_for("Sort","content-desc")
+        tap(fixture,"content-desc");assert resumed_user()==0,"Personal drawer opened a Work app"
+        # Universal Search is the one place where both profiles meet.
+        start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+        swipe_workspace("down");enter_fresh_search_query("AAA")
+        wait_for(fixture+", Standard profile","content-desc");wait_for(fixture+", Work profile","content-desc",timeout=35)
+        tap("Close Universal Search","content-desc");wait_for("Page 2 of 2","content-desc")
+        print("PASS separate docks and drawers, no cross-profile move, looping homes and shared search",flush=True)
+        before=saved()
+        run("shell","am","stop-user","-w","-f",str(profile));run("shell","am","force-stop",PKG);start()
+        wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc");wait_for("Work is paused",timeout=35)
+        assert not any(n.get("content-desc")==fixture for n in tree()),"Paused Work app is still shown"
+        assert {k:v for k,v in saved().items() if k.startswith("work_")}=={k:v for k,v in before.items() if k.startswith("work_")},"Pausing changed the Work home"
+        run("shell","am","start-user","-w",str(profile));run("shell","am","force-stop",PKG);start()
+        wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc");wait_for(fixture,"content-desc",timeout=45)
+        print("PASS paused Work keeps two homes and returns unchanged",flush=True)
+    finally:
+        run("shell","pm","remove-user",str(profile))
+    start()
+    try:wait_for("Work profile removed",timeout=45)
+    except AssertionError:
+        print("Work keys left:",sorted(k for k in saved() if k.startswith("work_")),"| users:",run("shell","pm","list","users"),flush=True);raise
+    tap("OK")
+    wait_for("Page 1 of 2","content-desc")
+    state=saved()
+    assert not any(k.startswith("work_") for k in state),"Work data remained after removal"
+    left={k:v for k,v in state.items() if "profile:" in v}
+    assert not left,f"A Work app identity remained after removal: {left}; before setup: { {k:personal.get(k) for k in left} }"
+    for key in ("home","home_page_1","page_count","dock","home_mode","hidden"):
+        assert state.get(key,"")==personal.get(key,""),"Work removal changed Personal "+key
+    print("PASS Work removal erases Work data and restores every Personal page",flush=True)
 
 def exercise_local_file_search():
     # The global guard above requires a disposable emulator. Never use real files.
@@ -1362,6 +1455,7 @@ if args.focused=="profiles":
     tap("Finish setup without changing default")
     exercise_centered_defaults()
     exercise_profiles(required=True)
+    exercise_work_home()
     print("PASS focused work-profile acceptance",flush=True)
     raise SystemExit(0)
 tap("Review recommended settings")
@@ -1521,7 +1615,7 @@ def open_editor():
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
     plus=bounds(wait_for("Add page","content-desc"))
-    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Settings")]
+    footer=[bounds(wait_for(label)) for label in ("Wallpapers","Widgets","Profiles","Settings")]
     assert all(a[0]<b[0] for a,b in zip(footer,footer[1:])),"Editor footer order is incorrect"
     assert plus[3]<min(b[1] for b in footer),"Add page not above editor footer"
     dots=bounds(wait_for("Home Editor page indicators","content-desc"))

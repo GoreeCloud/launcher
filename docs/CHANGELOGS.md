@@ -1,5 +1,17 @@
 # Changelogs
 
+## Unreleased — 0.20.24 (71) — Personal and Work homes
+
+- With a Work profile, Personal and Work each have one home with its own apps, folders, widgets, dock, app drawer and app ranking. Swiping between them loops. The launcher asks before it sets up the Work home.
+- Items cannot be moved, pinned or dropped into the other home. Universal Search still finds and opens apps from both, and is the only place with Work badges. At a glance can be moved to Work by choice.
+- Setting up Work keeps the main Personal page, its dock and every position. Other Personal pages are saved and hidden, and return if Work is removed. Work apps pinned to Personal pages move to the Work home.
+- The Work home starts with a GoreeCloud folder that lists the GoreeCloud apps installed in Work, and ranks its apps by Most used unless it received earlier pins.
+- Pausing Work keeps both homes and shows a button to turn Work on. When Android confirms that the Work profile is gone, its home, dock, widgets, hidden apps and launch history are erased. Launch history of a removed profile is also forgotten when no Work home was set up.
+- Home Editor has a Profiles button that switches between the homes. Launcher Settings can pause Work or remove only the Work home.
+- With one profile, new Home pages stop at five. Layouts that already have more keep them.
+- Work data is stored under separate keys and is never part of a Personal layout backup.
+- Android 14 and earlier cannot name the profile type, so the setup asks for confirmation there. App locks, favorites and personalization remain Personal only.
+
 ## Unreleased — 0.20.23 (70) — compact menus and search
 
 - App, folder, widget and default item menus show their actions as a grid of labeled icons that fills the panel. Less frequent actions open from the menu header. Touch targets stay at least 48dp, and screen readers get the full action name. Large text uses fewer columns.
