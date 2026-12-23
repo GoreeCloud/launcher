@@ -33,7 +33,7 @@ def run(*parts):
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-technology",
                "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
-               "search-only","glance-weather","folder-compact","folder-expanded","settings-category")
+               "app-menu","glance-weather","folder-compact","folder-expanded","settings-category")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -1801,6 +1801,7 @@ header=bounds(wait_for("Close app shortcuts","content-desc"))
 if args.shortcut_evidence is not None:
     args.shortcut_evidence.mkdir(mode=0o700)
 shortcut_evidence("released")
+capture_visual("app-menu")
 assert all(abs(a-b)<=3 for a,b in zip(before_header,header)),f"Home menu jumped on release {before_header} -> {header}"
 actions=wait_for("App shortcut actions","content-desc")
 x1,y1,x2,y2=bounds(actions)

@@ -235,6 +235,13 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("null->scheme.surfaceContainerHigh",widgets)
         self.assertNotIn("context.getColor(",widgets)
         self.assertIn("produceState<WidgetPreview?>(null, info, lightPreviewColor, darkPreviewColor)",widgets)
+    def test_visual_evidence_lists_match(self):
+        motion=(ROOT/"tests/motion_smoke.py").read_text()
+        workflow=(ROOT/".github/workflows/motion-smoke.yml").read_text()
+        states=re.findall(r'"([a-z-]+)"',re.search(r'VISUAL_STATES=\(([^)]*)\)',motion)[1])
+        self.assertEqual(sorted(states),sorted(re.search(r'for name in ([a-z -]+); do test -s',workflow)[1].split()))
+        self.assertIn("-type f | wc -l)\" = "+str(len(states)),workflow)
+        self.assertEqual(sorted(set(states)),sorted(set(re.findall(r'capture_visual\("([a-z-]+)"\)',motion))))
     def test_physical_feedback_search_home_and_folder_controls(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         # One Home layout. Universal Search opens only from the Home swipe-down gesture.
