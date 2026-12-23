@@ -177,12 +177,13 @@ find("Page 2 of 2","content-desc")
 before=bounds(find(FIXTURE,"content-desc"))
 def grid_position():
     # Each version draws a shortcut in one full cell. Compare the cell, because Build 68
-    # spreads rows over the page instead of stacking them at a fixed height.
+    # spreads rows over the page instead of stacking them at a fixed height. Build 72 centers
+    # the columns, so the column is counted from the middle of the page, which both share.
     x1,y1,x2,y2=bounds(find(FIXTURE,"content-desc"))
-    left=bounds(find("Home workspace","content-desc"))[0]
+    left,_,right,_=bounds(find("Home workspace","content-desc"))
     page_bottom=bounds(find("Page 2 of 2","content-desc"))[1]
     assert y2<=page_bottom+2,"Shortcut extends past the page"
-    return ((x1+x2)/2-left)//(x2-x1),(page_bottom-(y1+y2)/2)//(y2-y1)
+    return round(((x1+x2)-(left+right))/2/(x2-x1)+2),(page_bottom-(y1+y2)/2)//(y2-y1)
 before_cell=grid_position()
 workspace("right")
 find("Page 1 of 2","content-desc")
