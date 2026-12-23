@@ -4,7 +4,7 @@ import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
 
-/** Explicit operator-selected SearXNG HTTPS origin. No default or fallback. */
+/** The person's own GoreeCloud Search server, or Startpage until one is connected. Opens only when tapped. */
 internal object WebSearchEngine {
     const val ORIGIN_KEY = "search_web_origin"
     const val ENABLED_KEY = "search_web_origin_enabled"
@@ -23,9 +23,11 @@ internal object WebSearchEngine {
         require(uri.rawAuthority.equals(host + if (uri.port == -1) "" else ":" + uri.port, ignoreCase = true))
         "https://" + host + if (uri.port == -1 || uri.port == 443) "" else ":" + uri.port
     }.getOrNull()
+    const val FALLBACK = "https://www.startpage.com/sp/search?query="
+    fun label(server: String?) = if (origin(server) == null) "Startpage" else "GoreeCloud Search"
     fun url(server: String?, query: String): String {
-        val selected = requireNotNull(origin(server)) { "Configure your HTTPS SearXNG server first" }
         require(query.isNotBlank())
-        return selected + "/search?q=" + URLEncoder.encode(query.take(UniversalSearch.MAX_QUERY), "UTF-8")
+        val base = origin(server)?.let { "$it/search?q=" } ?: FALLBACK
+        return base + URLEncoder.encode(query.take(UniversalSearch.MAX_QUERY), "UTF-8")
     }
 }

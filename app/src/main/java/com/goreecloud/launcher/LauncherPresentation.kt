@@ -15,7 +15,7 @@ internal object LauncherPresentation {
     const val PREVIEW_RATIO=1.65f
     fun editorActionColumns(available:Float,fontScale:Float):Int {
         val scale=(fontScale.takeIf{it.isFinite()}?:1f).coerceIn(1f,3f)
-        return if(available>=320f*scale)4 else 2
+        return if(available>=240f*scale)3 else 2
     }
 
     fun distance(offset:Float):Float=if(offset.isFinite())abs(offset).coerceIn(0f,1f) else 0f
@@ -46,6 +46,14 @@ internal object LauncherPresentation {
         return x to y
     }
     enum class MenuTier{QUICK,MAIN,MORE}
+    /** Whole rows where possible, and fewer columns when large text needs the room. */
+    fun menuColumns(count:Int,fontScale:Float):Int {
+        val scale=fontScale.takeIf{it.isFinite()}?:1f
+        val fit=if(scale>1.6f)2 else if(scale>1.2f)3 else 4
+        val even=when{count in 5..6||count==9||count<=3->3;else->4}
+        return minOf(fit,even)
+    }
+    fun menuWidthDp(columns:Int,available:Float)=minOf(if(columns>=4)280f else if(columns==3)236f else 220f,(available.takeIf{it.isFinite()}?:0f).minus(16f).coerceAtLeast(0f))
     /** Frequent actions stay in the icon row; ordering alternatives to dragging stay reachable under More. */
     fun menuTier(label:String,folder:Boolean)=when{
         label=="Lock"||label=="Unlock"||label.contains("favorites")||label.startsWith("Personalize")||label=="App info"->MenuTier.QUICK
@@ -53,6 +61,30 @@ internal object LauncherPresentation {
         folder&&(label.startsWith("Folder icon")||label.startsWith("Sort")||label.startsWith("Window")||label.endsWith("folder search"))->MenuTier.MORE
         label.startsWith("Move earlier")||label.startsWith("Move later")||label.startsWith("Move dock icon")||(!folder&&label=="Move to another page")->MenuTier.MORE
         else->MenuTier.MAIN
+    }
+    /** One or two words under an icon. */
+    fun shortLabel(label:String):String=when{
+        label=="Move to another page"||label=="Move page"->"Other page"
+        label.startsWith("Move dock icon ")->"Dock "+label.removePrefix("Move dock icon ")
+        label=="Move earlier"->"Earlier"
+        label=="Move later"->"Later"
+        label=="Move app"->"Move"
+        label.startsWith("Remove ")&&!label.contains("favorites")->"Remove"
+        label=="Pin to dock"->"To dock"
+        label.startsWith("Pin to page ")->"To page "+label.removePrefix("Pin to page ")
+        label.startsWith("Hide from")->"Hide"
+        label.startsWith("Columns · ")->label.removePrefix("Columns · ")+" columns"
+        label.startsWith("Rows · ")->label.removePrefix("Rows · ")+" rows"
+        label.startsWith("Folder icon")->"Icon"
+        label.startsWith("Sort")->"Sort"
+        label.startsWith("Window")->"Window"
+        label=="Hide app names"->"Hide names"
+        label=="Show app names"->"Show names"
+        label=="Hide folder search"->"Hide search"
+        label=="Show folder search"->"Show search"
+        label=="Open folder"->"Open"
+        label=="Weather settings"->"Weather"
+        else->quickLabel(label)
     }
     fun quickLabel(label:String)=when{
         label.startsWith("Add to favorites")->"Favorite"
@@ -79,6 +111,8 @@ internal object LauncherPresentation {
         label.startsWith("Weather")->"cloud"
         label.startsWith("Remove")->"minus"
         label.startsWith("Pin")->"pin"
+        label=="Move earlier"||label=="Move dock icon left"->"back"
+        label=="Move later"||label=="Move dock icon right"->"forward"
         label.startsWith("Move")->"move"
         label.startsWith("Hide")->"eye-off"
         label.startsWith("Personalize")||label.startsWith("Edit")->"edit"

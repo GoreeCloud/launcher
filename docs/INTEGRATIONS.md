@@ -5,7 +5,7 @@ Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0
 ## Platform and providers
 
 - Android Home role, PackageManager/LauncherApps, UserManager, WallpaperManager, native widgets, document picker and notification listener. Respect Android permissions and lifecycle; no new private-space access. Contacts require explicit Android consent; native shortcuts require launcher host access.
-- SearXNG is the sole browser provider until stable GoreeCloud Search is accepted. Explicit user action forwards the query; no silent fallback.
+- Web search opens GoreeCloud Search when a server is connected, otherwise Startpage. The query is forwarded only by an explicit tap.
 - Optional OpenRouter AI: configured in separate Universal Search Settings/credential editor, device-local encrypted storage when requested, explicit consent for questions and web-assisted actions. No provider credentials in backups; no live paid requests in synthetic CI. Actual provider qualification remains separate.
 
 ## Mandatory integrated platform systems
@@ -22,4 +22,4 @@ GitHub is source/CI/release authority, OpenCloud is governing documentation and 
 
 
 ## Current owner directive — December 7, 2026
-SearXNG is the sole conventional web-search provider type until qualified stable GoreeCloud Search replaces it. Founder decision, December 21, 2026: users must enter their own HTTPS SearXNG server. No server is preset or suggested, and web search stays off until a server is saved and web search is separately enabled. Earlier Brave-only and fixed-instance guidance is superseded. No alternate search engine, arbitrary URL template or automatic fallback. OpenRouter is the sole alternative AI knowledge and explicitly confirmed AI-web tool until stable GoreeCloud AI permanently replaces it. Knowledge-only requests require data-collection-denied/ZDR routing and required parameters; no weaker retry. Web-tool processing has separate terms. Free routing is optional; availability and costs vary. Returned model/provider/token/cost metadata displayed only when supplied. No automatic transmission of local catalog, contacts, files or history. No new credential access or live AI calls. Local and connected-provider search remain unaffected. Historical migration identifiers are not selectable providers.
+Founder decision, December 22, 2026: web searches use GoreeCloud Search through a server the user connects, and Startpage until one is connected. The action is on by default, can be turned off, and opens the browser with the query only when tapped. No server is preset or suggested. This supersedes the December 21 user-entered SearXNG decision. GoreeCloud Search has no public server yet, so a connected address must answer `/search?q=` over HTTPS.

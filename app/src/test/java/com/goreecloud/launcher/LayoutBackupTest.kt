@@ -117,4 +117,11 @@ class LayoutBackupTest {
         assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(values+(HomePageSettings.PRIMARY_KEY to 2))}
         assertFalse(LayoutBackup.decode(LayoutBackup.encode(values)).containsKey(HomePageSettings.PRIMARY_KEY))
     }
+    @Test fun retiredLayoutModeIsCheckedThenIgnored(){
+        val bytes=LayoutBackup.encode(mapOf("home" to "","dock" to "","hidden" to "","page_count" to 1))
+        val older=(bytes.toString(Charsets.ISO_8859_1)+"launcher_layout_mode=apps_only\n").toByteArray(Charsets.ISO_8859_1)
+        assertFalse(LayoutBackup.decode(older).containsKey("launcher_layout_mode"))
+        val invalid=(bytes.toString(Charsets.ISO_8859_1)+"launcher_layout_mode=other\n").toByteArray(Charsets.ISO_8859_1)
+        assertThrows(IllegalArgumentException::class.java){LayoutBackup.decode(invalid)}
+    }
 }

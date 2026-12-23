@@ -8,7 +8,7 @@
 - https://www.androidauthority.com/nova-launcher-885296/ — contextual search actions and existing capabilities.
 
 ## Native baseline
-Launcher already implements visible app ranking, typo tolerance, Frequent/Recent/New-Updated suggestions, opt-in contacts access, Android native shortcuts, explicit local-file search, arithmetic, device actions, optional owner-configured HTTPS SearXNG and consent-controlled OpenRouter. Existing behavior remains separate from drawer-only app search.
+Launcher already implements visible app ranking, typo tolerance, Frequent/Recent/New-Updated suggestions, opt-in contacts access, Android native shortcuts, explicit local-file search, arithmetic, device actions, web search through a connected GoreeCloud Search server or Startpage and consent-controlled OpenRouter. Existing behavior remains separate from drawer-only app search.
 
 ## Implemented in Build 60
 - Offline bounded decimal conversion with explicit source and target units: length, mass, time, volume, temperature and byte storage. Examples: 1 km to m; 32 F to C; 1 GiB to MiB. Use US gallon/cup explicitly; distinguish decimal and binary byte units. Unknown dimensions, ambiguous bit notation, invalid quantities and currency conversions return no instant result. Precision DECIMAL64; rounded when required.
