@@ -3670,7 +3670,7 @@ class HomeActivity : ComponentActivity() {
             .semantics{contentDescription="Default folder $name";stateDescription="${members.size} apps"},
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             FolderPreview(members)
-            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+            if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=11.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                 textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
         }
     }
