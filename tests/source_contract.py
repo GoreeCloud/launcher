@@ -1,4 +1,5 @@
 import re
+import hashlib
 import ast
 import shlex
 import pathlib
@@ -620,6 +621,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
         self.assertNotIn('Text("0.20.3 · Release candidate"',activity)
         self.assertIn('LauncherMark(56.dp)',activity)
+    def test_app_icon_is_the_approved_one(self):
+        listed=re.findall(r"(?m)^([0-9a-f]{64})  (\S+)$",(ROOT/"docs/brand/launcher-source.txt").read_text())
+        self.assertEqual(len(listed),5)
+        for digest,path in listed:self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(),digest,path)
     def test_empty_dock_offers_apps(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn('if(dragSource==null&&list(dockKey()).isEmpty()&&homeApps().isNotEmpty())Row(',activity)
