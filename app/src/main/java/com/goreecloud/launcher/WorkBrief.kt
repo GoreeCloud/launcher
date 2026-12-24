@@ -44,7 +44,7 @@ internal object WorkBrief {
 }
 internal data class BriefApp(val key:String,val label:String,val icon:ImageBitmap?,val count:Int)
 
-@Composable internal fun WorkBriefCard(access:Boolean,headline:String,apps:List<BriefApp>,waiting:Boolean,known:Boolean,style:String,picture:ImageBitmap?,glyph:@Composable (String,Color)->Unit,
+@Composable internal fun WorkBriefCard(access:Boolean,headline:String,apps:List<BriefApp>,waiting:Boolean,known:Boolean,meeting:String?,openMeeting:(()->Unit)?,style:String,picture:ImageBitmap?,glyph:@Composable (String,Color)->Unit,
     launch:(String)->Unit,allow:()->Unit,pause:()->Unit,interaction:Modifier){
     val ink=HomeSurface.ink(style)
     Column(Modifier.fillMaxSize().padding(4.dp).homeSurface(style,22.dp,picture).then(interaction)
@@ -58,8 +58,12 @@ internal data class BriefApp(val key:String,val label:String,val icon:ImageBitma
             if(!access)TextButton(onClick=allow,contentPadding=PaddingValues(horizontal=10.dp)){Text("Turn on",color=ink,fontWeight=FontWeight.SemiBold)}
             TextButton(onClick=pause,contentPadding=PaddingValues(horizontal=10.dp)){Text("Pause",color=ink)}
         }
+        if(meeting!=null&&openMeeting!=null)Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClick=openMeeting).semantics(mergeDescendants=true){contentDescription="Next meeting: $meeting"},
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            glyph("clock",ink);Text(meeting,color=ink,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
         if(apps.isNotEmpty()){
-            if(!waiting)Text(if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
+            if(openMeeting==null&&(meeting!=null||!waiting))Text(meeting?:if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 apps.forEach{app->
                     Row(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha=.10f)).clickable(role=Role.Button,onClick={launch(app.key)})

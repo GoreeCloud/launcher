@@ -11,7 +11,8 @@ from pathlib import Path
 PACKAGE = "com.goreecloud.launcher"
 DEVELOPMENT_CERT = "1182a19bd68de4fc95cd513a509391026c8e64173f00a38028190fae2f3b68d9"
 ALLOWED_PERMISSIONS = {
-    "android.permission.SET_WALLPAPER",
+    # Owner-authorized December 23, 2026: opt-in next meeting of the Work calendar, read only.
+    "android.permission.READ_CALENDAR",
     "android.permission.INTERNET",
     "android.permission.READ_CONTACTS",
     # Owner-authorized, foreground-only approximate weather location.

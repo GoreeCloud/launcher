@@ -50,7 +50,7 @@ internal object WorkSpace {
         val page=HomeDefaults.primaryPage(raw)
         val out=linkedMapOf<String,Any?>()
         for((key,value)in raw)if(key !in ownedPageKeys&&key !in placements&&key !in virtual&&items.none{key.startsWith(PREFIX+it)}&&!key.startsWith(PREFIX+"home_default_"))out[key]=value
-        for(key in PageOrder.keys(PERSONAL_PAGE)+PageOrder.keys(PAGE)+placements+items+items.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY)
+        for(key in PageOrder.keys(PERSONAL_PAGE)+PageOrder.keys(PAGE)+placements+items+items.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY+WorkMeeting.ENABLED)
             physical(key,page)?.let{stored->if(raw.containsKey(stored))out[key]=raw[stored]}
         out.putAll(virtual)
         return out

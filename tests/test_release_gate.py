@@ -14,7 +14,7 @@ def signed(cert):
 
 class PermissionPolicyTests(unittest.TestCase):
     def test_approved_foreground_coarse_only(self):
-        permissions={"android.permission.SET_WALLPAPER","android.permission.INTERNET",
+        permissions={"android.permission.READ_CALENDAR","android.permission.INTERNET",
                      "android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"}
         gate.verify_permissions(permissions)
         gate.verify_permissions(permissions|{gate.PACKAGE+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"})
@@ -25,7 +25,7 @@ class PermissionPolicyTests(unittest.TestCase):
 
     def test_unapproved_permissions_rejected(self):
         for extra in ("ACCESS_FINE_LOCATION","ACCESS_BACKGROUND_LOCATION","FOREGROUND_SERVICE_LOCATION",
-                      "RECORD_AUDIO","READ_SMS","MANAGE_EXTERNAL_STORAGE"):
+                      "SET_WALLPAPER","WRITE_CALENDAR","RECORD_AUDIO","READ_SMS","MANAGE_EXTERNAL_STORAGE"):
             with self.subTest(permission=extra),self.assertRaisesRegex(SystemExit,"Unexpected permission"):
                 gate.verify_permissions(gate.ALLOWED_PERMISSIONS|{"android.permission."+extra})
 
