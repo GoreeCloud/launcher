@@ -1998,7 +1998,7 @@ class HomeActivity : ComponentActivity() {
                 fun shown(title:String,key:String,detail:String)=HomeCompanions.enabled(prefs.all,key).let{on->item(title,if(on)detail else "Hidden",on){setHomeCompanion(key,!on)}}
                 fun defaultItems()=item("Default Home items","GoreeCloud folder and GoreeCloud Glance"){dialog="homeCompanions"}
                 fun weatherItem()=item("Glance weather",if(weatherEnabled)if(weatherAuthorized)"Automatic · Open-Meteo" else "Allow approximate location" else "Off"){dialog="glanceWeather"}
-                fun modeName(page:Int)=when(homeMode(page)){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}
+                fun modeName(page:Int)=when(homeMode(page)){"frequent"->"Most used";"recent"->"Most recent";else->"Manual"}
                 /** [work] is null while there is one home; otherwise the choice belongs to that home only. */
                 fun ranking(work:Boolean?)=item("Home app selection",modeName(if(work==true)WorkSpace.PAGE else if(work==false)WorkSpace.PERSONAL_PAGE else activePage())){if(allowLayoutEdit()){scopeWork=work;draftMode=homeMode(activePage());dialog="homeMode"}}
                 fun dockItem(work:Boolean?)=item("Manage dock apps","${list(dockKey(if(work==true)WorkSpace.PAGE else WorkSpace.PERSONAL_PAGE)).size} pinned"){if(allowLayoutEdit()){scopeWork=work;dialog="manageDock"}}

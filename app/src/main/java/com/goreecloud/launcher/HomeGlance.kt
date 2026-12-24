@@ -101,7 +101,7 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
                 if(scene!=null)WeatherIcon(scene,Modifier.size(38.dp)) else glyph("cloud",ink)
                 Column(Modifier.weight(1f)){
                     if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
-                    Line(condition,MaterialTheme.typography.labelLarge,if(temperature!=null)soft else ink)
+                    Text(condition,style=MaterialTheme.typography.labelLarge.onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
                     shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
                 }
             }
@@ -111,6 +111,8 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
         val gauges=GlanceExtras.gauges(facts).take(2)
         Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
             gauges.forEach{gauge->Ring(gauge,ink,HomeSurface.accent(gauge.kind,style),shadow){glyph(if(gauge.kind=="drop")"drop" else "battery",it)}}
+            // One ring alone says what it measures.
+            if(gauges.size==1)Line(if(gauges[0].kind=="drop")"Rain" else if(facts.any{it.text.endsWith("charging")})"Charging" else "Battery",MaterialTheme.typography.labelLarge)
         }
     }
     Box(Modifier.fillMaxWidth().padding(4.dp).height((height-8).coerceAtLeast(48).dp).then(interaction)

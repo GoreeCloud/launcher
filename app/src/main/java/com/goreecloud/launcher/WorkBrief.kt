@@ -52,14 +52,14 @@ internal data class BriefApp(val key:String,val label:String,val icon:ImageBitma
     val ink=HomeSurface.ink(style);val soft=ink.copy(alpha=.92f);val accent=HomeSurface.accent("waiting",style)
     Row(Modifier.fillMaxSize().padding(4.dp).then(interaction).semantics{contentDescription="Work Brief";stateDescription=headline},horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
         Column(Modifier.weight(1.32f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(TILE_GAP)){
-            WidgetTile(style,picture,Modifier.fillMaxWidth().weight(1.5f)){
-                Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),verticalArrangement=Arrangement.SpaceBetween){
+            WidgetTile(style,picture,Modifier.fillMaxWidth().weight(1.6f)){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=10.dp),verticalArrangement=Arrangement.SpaceBetween){
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                         glyph("briefcase",if(access)accent else ink);Text("Work Brief",color=soft,style=MaterialTheme.typography.titleSmall,maxLines=1,modifier=Modifier.weight(1f))
-                        if(!access)Text("Turn on",color=ink,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,maxLines=1,
-                            modifier=Modifier.clip(CircleShape).background(ink.copy(alpha=.16f)).clickable(role=Role.Button,onClick=allow).padding(horizontal=12.dp,vertical=6.dp))
                     }
-                    Text(headline,color=ink,style=MaterialTheme.typography.titleLarge.copy(fontSize=19.sp,lineHeight=23.sp,letterSpacing=(-.2).sp),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(!access)Text("Turn on counts",color=ink,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold,maxLines=1,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier=Modifier.fillMaxWidth().clip(CircleShape).background(ink.copy(alpha=.16f)).clickable(role=Role.Button,onClickLabel="Turn on notification counts",onClick=allow).padding(horizontal=12.dp,vertical=9.dp))
+                    else Text(headline,color=ink,style=MaterialTheme.typography.titleLarge.copy(fontSize=19.sp,lineHeight=23.sp,letterSpacing=(-.2).sp),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
             }
             // The next meeting, or the reason there is none to show; without meetings, the way to stop for the day.

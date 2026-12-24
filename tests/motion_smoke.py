@@ -605,7 +605,7 @@ def exercise_work_home():
         # Work Brief is on the Work home from the start and offers a Work app; its style is Work data.
         start();wait_for("Page 1 of 2","content-desc");assert not any(n.get("content-desc")=="Work Brief" for n in tree()),"Work Brief on Personal"
         swipe_workspace("left");wait_for("Page 2 of 2","content-desc");brief=center(wait_for("Work Brief","content-desc"))
-        assert any(n.get("text")=="Turn on" for n in tree()),"Work Brief does not say that counts are off"
+        assert any(n.get("text")=="Turn on counts" for n in tree()),"Work Brief does not say that counts are off"
         x1,y1,x2,y2=bounds(wait_for("Work Brief","content-desc"));touch("tap",x1+(x2-x1)//3,y1+(y2-y1)//8);wait_for("Style");tap("Style")
         wait_for("Work Brief style");tap("Tinted");tap("Done")
         wait_saved(lambda p:p.get("work_space_home_work_brief_surface")=="tinted" and "home_work_brief_surface" not in p,"Work Brief style was not saved as Work data")
