@@ -97,11 +97,11 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
         val scenic=scene!=null&&style=="weather"
         Box(modifier.then(if(scenic)Modifier.clip(RoundedCornerShape(TILE_RADIUS)) else Modifier.homeSurface(style,TILE_RADIUS,picture))){
             if(scenic)WeatherBackdrop(scene!!,animate,Modifier.matchParentSize())
-            Row(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                if(scene!=null)WeatherIcon(scene,Modifier.size(38.dp)) else glyph("cloud",ink)
+            Row(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(scene!=null)WeatherIcon(scene,Modifier.size(36.dp)) else glyph("cloud",ink)
                 Column(Modifier.weight(1f)){
                     if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
-                    Text(condition,style=MaterialTheme.typography.labelLarge.onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
+                    Text(condition,style=(if(temperature!=null)MaterialTheme.typography.labelMedium.copy(letterSpacing=0.sp) else MaterialTheme.typography.labelLarge).onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
                     shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
                 }
             }
