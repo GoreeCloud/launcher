@@ -330,7 +330,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('folderSource?.takeIf{editable&&!live},folderLabel=true',folder)
         self.assertIn('FolderPreferences.tileHeight(size,settings.labels,expanded,LocalDensity.current.fontScale)',folder)
         self.assertIn('else if(folderLabel)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,',activity)
-        self.assertIn('padding(start=5.dp,end=5.dp,top=4.dp)',activity)
+        # Five columns: the name uses the full width, so a word such as GoreeCloud is not broken.
+        self.assertIn('padding(start=1.dp,end=1.dp,top=4.dp),letterSpacing=0.sp',activity)
         self.assertIn('BackHandler(onBack=close)',folder)
         self.assertIn('UserFolderPanel(selected,selectedPage',activity)
         self.assertIn('deferMenu=dragOrigin.startsWith("member:")',activity)
