@@ -2074,7 +2074,8 @@ class HomeActivity : ComponentActivity() {
             }
             val backdrop=if(opaqueOverlay)1f else drawerProgress.coerceIn(0f,1f)
             val backdropColor=scheme.background
-            val darkStatusIcons=LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)
+            // Setup is always light text over a darkened wallpaper.
+            val darkStatusIcons=LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)&&!onboarding
             SideEffect {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars = darkStatusIcons
                 // Navigation follows the surface that actually continues behind it.
@@ -3766,7 +3767,7 @@ class HomeActivity : ComponentActivity() {
                             blockAnchor=it.boundsInWindow()
                             if(current)dragTargets[registration]=DragTarget(block,"page:$index",it.boundsInWindow())
                         }.graphicsLayer{alpha=if(held).15f else 1f}.then(iconHoldModifier(open,options)).semantics{onClick{open();true};onLongClick{options();true}}
-                        if(block==HomeCompanions.GLANCE)glance(minOf(rowHeight*span.h,maxOf(94f,52f*fontScale.coerceIn(.8f,3f)+34f)).toInt(),interaction)
+                        if(block==HomeCompanions.GLANCE)glance(minOf(rowHeight*span.h,if(span.h>1)112f*fontScale.coerceIn(1f,2f)+56f else maxOf(94f,52f*fontScale.coerceIn(.8f,3f)+34f)).toInt(),interaction)
                         else if(block==WorkSpace.BRIEF)WorkBriefRoute(interaction){openBlock(block,"notificationBadges",null)}
                         else CompanionFolderTile(block,companionMembers(block),interaction)
                     }

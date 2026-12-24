@@ -280,11 +280,10 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
     var up by rememberSaveable{mutableStateOf(false)}
     var down by rememberSaveable{mutableStateOf(false)}
     var hold by rememberSaveable{mutableStateOf(false)}
-    val scheme=MaterialTheme.colorScheme
-    Surface(shape=RoundedCornerShape(22.dp),color=scheme.primary.copy(alpha=.12f)){
-        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Gesture practice",style=MaterialTheme.typography.titleMedium)
-            Box(Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(16.dp)).background(scheme.surface)
+    val ink=LocalContentColor.current
+    run{
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Box(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(28.dp)).background(ink.copy(alpha=.08f)).border(1.dp,ink.copy(alpha=.28f),RoundedCornerShape(28.dp))
                 .semantics{contentDescription="Practice gestures"}
                 .pointerInput(Unit){detectTapGestures(onLongPress={hold=true})}
                 .pointerInput(Unit){var dy=0f;detectVerticalDragGestures(onDragStart={dy=0f},onVerticalDrag={change,amount->change.consume();dy+=amount},onDragEnd={if(dy< -40.dp.toPx())up=true;if(dy>40.dp.toPx())down=true})},contentAlignment=Alignment.Center){
@@ -292,7 +291,7 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
             }
             // Buttons provide an equivalent accessible learning path; they do not navigate the launcher.
             listOf(Triple("Swipe up",up,{up=true}),Triple("Swipe down",down,{down=true}),Triple("Long press",hold,{hold=true})).forEach{(label,done,action)->
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(done)"✓  $label" else label,Modifier.weight(1f));TextButton(onClick=action){Text(if(done)"Done" else "Mark learned")}}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(done)"✓  $label" else label,Modifier.weight(1f));TextButton(onClick=action,colors=ButtonDefaults.textButtonColors(contentColor=ink)){Text(if(done)"Done" else "Mark learned")}}
             }
         }
     }
