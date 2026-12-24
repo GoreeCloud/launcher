@@ -301,10 +301,11 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){GesturePractice();LauncherTips()}
     }
 }
-/** The approved app icon, from the same files as the installed icon. */
+/** The approved app icon, from the same files as the installed icon. Like Android, it shows the middle 72 of the 108 units. */
 @Composable internal fun LauncherMark(size:Dp){
-    Box(Modifier.size(size).clip(RoundedCornerShape(size*2/7))){
-        Image(painterResource(R.drawable.launcher_background),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        Image(painterResource(R.drawable.launcher_foreground),"GoreeCloud Launcher",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+    Box(Modifier.size(size).clip(RoundedCornerShape(size*2/7)),contentAlignment=Alignment.Center){
+        val whole=Modifier.requiredSize(size*1.5f)
+        Image(painterResource(R.drawable.launcher_background),null,whole)
+        Image(painterResource(R.drawable.launcher_foreground),"GoreeCloud Launcher",whole)
     }
 }

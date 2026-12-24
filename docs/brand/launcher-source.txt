@@ -1,9 +1,9 @@
-Official: home with Personal and Work windows, approved by the founder on December 24, 2026. Files (brand-assets PR #88):
+Official: a home that opens onto a sunset with three apps on the water, approved by the founder on December 24, 2026 in standard, dark, light and one color. Exact copies from GoreeCloud/brand-assets products/launcher:
 
-e77c66972583053a39e278a629cc3167c3daf46df23914940b64ffb8b6df5760  app/src/main/res/drawable/launcher_foreground.xml
-5c3ea604e4133e3b89304c2e65f6f9ff807cdf04e67a542011cdad52ea0fa0c4  app/src/main/res/drawable/launcher_background.xml
-a12d378abe02a26abe1c9c28dbba7e99d0e1b8b745969d0fa13bc874e86a073e  app/src/main/res/drawable/launcher_monochrome.xml
+5ce2d567a587453b92dd977ae31dc60eb24cbe647146e869dd96a031d7a6b36f  app/src/main/res/drawable/launcher_foreground.xml
+4c7a264643c9869fb8d1cce4e3d252eeb563c290bf1532faa1994c35d8132e4d  app/src/main/res/drawable/launcher_background.xml
+7ccd614710e461096ade4f1008ef3204c2a0f8c1f5ad61028c5825fbeea3bd2f  app/src/main/res/drawable/launcher_monochrome.xml
 4bd3180dc789abd1b331fe2a11a828570e5bc5e6aa7dfc5f61c5e483fe705fa5  app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-b329617543dbdf15e29f9d4cb44104f5defd0524e20907d7c74a1dae5a780cc9  docs/brand/launcher.svg
+72697d8ad25945355d318469e5b28e9bc7dba99cf70dd53b7eb34073286b5874  docs/brand/launcher.svg
 
-Superseded identity: Focus Grid, GoreeCloud/brand-assets 986f3ac75ee6061a23c1ac3993a60607b2893afd, PR #50, approved December 2, 2026.
+Superseded: a home with Personal and Work windows (brand-assets PR #88, December 24, 2026, never released) and Focus Grid (brand-assets PR #50, 986f3ac75ee6061a23c1ac3993a60607b2893afd, approved December 2, 2026).

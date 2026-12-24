@@ -24,10 +24,10 @@ December 14, 2026: protected GC UI main 05a0ea1ceecf16668709de369d06835cc2371e33
 
 December 17, 2026: isolated source refresh from protected GC UI main 2733f0eaa16f0c43b745a9042550d68c1ab07ef6. Complete 21-file upstream Android source module, including seven added runtime Kotlin files and eight added test files, imported without modification; canonical token and MIT license bytes unchanged. Both source locks and the strict independent file allowlist refreshed. The theme now uses expanded semantic roles, upstream expressive typography and reduced-motion policy. Launcher retains its existing Lagoon selection, explicit light/dark choice and wallpaper-color opt-out; custom accent controls are not exposed by this change. No dependency, permission, package identity, version or signing change intended. Consumer build, visual/interaction/upgrade acceptance and other MIPS remain separate gates. The prior integrated Build 64 revision remains the rollback baseline; no Stable or Anchor designation.
 
-## Wallpapers and app icon, 0.20.28
+## Wallpapers and app icon, 0.20.28 and 0.20.29
 
 The 20 wallpapers in `app/src/main/assets/wallpapers` are original renders made for this project by the program in `tools/wallpapers` (scenes computed from formulas, no photo, stock picture or generated image as input). They were reduced for noise and saved as WebP.
 
-The app icon in `launcher_foreground.xml`, `launcher_background.xml` and `launcher_monochrome.xml` is original vector art made for this project. The founder approved it as the official Launcher icon on December 24, 2026. It replaces Focus Grid.
+The app icon in `launcher_foreground.xml`, `launcher_background.xml` and `launcher_monochrome.xml` is original vector art made for this project: a home that opens onto a sunset with three apps on the water. The founder approved it as the official Launcher icon on December 24, 2026, in four versions kept in brand-assets `products/launcher`, where a program draws every file from one set of shapes. It replaces the home with Personal and Work windows of 0.20.28 and, before it, Focus Grid.
 
 `ic_goreecloud_ai.xml` is the official one-color GoreeCloud AI mark from brand-assets `products/ai/monochrome.svg` (SHA-256 `88afcc206ffbc4217a246622cb2908d4221def7da2e3c7edc6ddb8e5198ca01d`), with its shapes unchanged and the color set by the launcher.
