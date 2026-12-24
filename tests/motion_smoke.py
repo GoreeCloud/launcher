@@ -1620,16 +1620,16 @@ return_to_search("1 km to m")
 wait_for("1000 m")
 clear_universal_search()
 # A launcher setting is found by name; its switch works in the results and settings open readable, not behind a blur.
-touch("text","Icon%slabels")
-wait_search_input(expected="Icon labels")
+touch("text","icon%slab")
+wait_search_input(expected="icon lab")
 wait_for("Launcher · Appearance");labels_before=prefs_now().get("labels","true");tap("Icon labels")
 deadline=time.monotonic()+10
 while prefs_now().get("labels","true")==labels_before and time.monotonic()<deadline:time.sleep(.3)
 assert prefs_now().get("labels","true")!=labels_before,"Switch in search results did not work"
 tap("Icon labels")
 clear_universal_search()
-touch("text","Icon%sshape")
-wait_search_input(expected="Icon shape")
+touch("text","icon%ssha")
+wait_search_input(expected="icon sha")
 tap("Icon shape");wait_for("Launcher Settings");wait_for("1 matching setting")
 assert not any(n.get("content-desc")=="Universal Search query" for n in tree()),"Search stayed open over settings"
 tap("Clear settings search","content-desc")
