@@ -35,7 +35,7 @@ class LauncherWidgetsTest {
         val saved=WidgetWeather.Saved(1.0,2,true,4.0,-2.5,1_000L);val raw=WidgetWeather.encode(saved)
         assertEquals(saved,WidgetWeather.decode(raw));assertEquals(6,raw.split('|').size);assertEquals("H 39° L 28°",saved.range(true));assertEquals(WeatherScene.PARTLY,saved.scene())
         assertEquals(saved.copy(high=null,low=null),WidgetWeather.decode(WidgetWeather.encode(saved.copy(high=null,low=null))))
-        for(bad in listOf(null,"","1|2|3","900.0|2|true|||5","1.0|77|true|||5","1.0|2|maybe|||5","1.0|2|true|||0"))assertNull(WidgetWeather.decode(bad))
+        for(bad in listOf(null,"","1|2|3","900.0|2|true|||5","1.0|78|true|||5","1.0|2|maybe|||5","1.0|2|true|||0"))assertNull(WidgetWeather.decode(bad))
     }
     @Test fun favoritesKeepTheirOrderAndLeaveOutWhatMustNotShow(){
         val raw="b/.B\na/.A\nprofile:10:w/.W\nsecret/.S\ngone/.G\nb/.B"
@@ -64,7 +64,7 @@ class LauncherWidgetsTest {
             for(c in listOf(p.skyTop,p.skyLow,p.waterTop,p.waterLow))assertTrue("$m $covered $night "+c.toString(16),1.05/(light(c)+.05)>=4.5)}
     }
     @Test fun onlyRelevantSettingsRedrawTheWidgets(){
-        for(key in listOf("favorites","hidden","icon_pack","app_label:a/.A","app_icon:a/.A",GlanceWeather.ENABLED))assertTrue(key,LauncherWidgets.shows(key))
-        for(key in listOf(null,"home","dock","wallpaper","local_launch_history"))assertFalse(LauncherWidgets.shows(key))
+        for(key in listOf("favorites","hidden","icon_pack","app_label:a/.A","app_icon:a/.A",GlanceWeather.ENABLED))assertTrue(key,WidgetFacts.shows(key))
+        for(key in listOf(null,"home","dock","wallpaper","local_launch_history"))assertFalse(WidgetFacts.shows(key))
     }
 }

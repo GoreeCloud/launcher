@@ -679,7 +679,7 @@ class HomeActivity : ComponentActivity() {
     /** Keeps our Android widgets in step with favorites, hidden apps, icons, names, app PINs and weather settings. */
     private val widgetPrefs=android.content.SharedPreferences.OnSharedPreferenceChangeListener{changed,key->
         // A null key means that everything was cleared.
-        if(key==null||key.startsWith("pin:")||LauncherWidgets.shows(key))LauncherWidgets.refresh(this)
+        if(key==null||key.startsWith("pin:")||WidgetFacts.shows(key))LauncherWidgets.refresh(this)
         if(key in GlanceWeather.keys&&!GlanceWeather.authorized(rawPrefs.all,WeatherLocation.granted(this)))WidgetWeather.forget(this)
     }
     private fun reconcileRemovedPackage(packageName:String,serial:Long?){

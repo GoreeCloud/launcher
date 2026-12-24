@@ -32,6 +32,8 @@ import java.util.concurrent.Executors
 
 /** What the Android widgets say. Nothing here reads the phone, so every rule can be tested. */
 internal object WidgetFacts{
+    /** Preferences that change what a widget shows. Weather settings also decide whether a saved reading may stay. */
+    fun shows(key:String?)=key!=null&&(key=="favorites"||key=="hidden"||key=="icon_pack"||key=="icon_shape"||key.startsWith("app_icon:")||key.startsWith("app_label:")||key in GlanceWeather.keys)
     const val OLD_MS=3_600_000L
     const val KEEP_MS=43_200_000L
     /** In the small and slim forms an alarm replaces the weather only when it is near. */
@@ -115,8 +117,6 @@ internal object LauncherWidgets{
         providers.forEach{provider->runCatching{manager.getAppWidgetIds(ComponentName(context,provider)).forEach{draw(context,manager,provider,it)}}}
     }
     fun work(done:BroadcastReceiver.PendingResult?,body:()->Unit)=worker.execute{try{runCatching(body)}finally{done?.finish()}}
-    /** Preferences that change what a widget shows. Weather settings also decide whether a saved reading may stay. */
-    fun shows(key:String?)=key!=null&&(key=="favorites"||key=="hidden"||key=="icon_pack"||key=="icon_shape"||key.startsWith("app_icon:")||key.startsWith("app_label:")||key in GlanceWeather.keys)
 
     fun draw(context:Context,manager:AppWidgetManager,provider:Class<*>,id:Int){
         val options=manager.getAppWidgetOptions(id)
