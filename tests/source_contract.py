@@ -189,10 +189,11 @@ class ManifestTests(unittest.TestCase):
     def test_onboarding_explicit_default_launcher_action(self):
         wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
-        self.assertIn('Button(onClick={onFinish(options,false,true)}',wizard)
-        self.assertIn('Text("Set as default launcher")',wizard)
+        self.assertIn('Button(onClick={finish(!state.isDefaultLauncher)}',wizard)
+        self.assertIn('"Set as default launcher"',wizard)
+        self.assertIn('if(extras.chooseDefault)defaultHome()',activity)
         self.assertIn('Finish setup without changing default',wizard)
-        self.assertIn('if(!isDefaultLauncher)',wizard)
+        self.assertIn('if(!state.isDefaultLauncher)TextButton(onClick={finish(false)})',wizard)
         self.assertIn('roles.createRequestRoleIntent(RoleManager.ROLE_HOME)',activity)
         self.assertIn('Settings.ACTION_HOME_SETTINGS',activity)
         self.assertIn('homeRoleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))',activity)
@@ -201,11 +202,17 @@ class ManifestTests(unittest.TestCase):
         default_method=activity[activity.index("private fun defaultHome()"):activity.index("private fun toggle(")]
         self.assertLess(default_method.index("Settings.ACTION_HOME_SETTINGS"),default_method.index("homeRoleRequest.launch"))
         self.assertIn('if(completeSetup(options))',activity)
-    def test_onboarding_wallpaper_requires_explicit_selection_and_success(self):
-        wizard=(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text()
-        self.assertIn("if(wallpaperChoice<0)",wizard)
-        self.assertIn("if(chosen !in WallpaperCollection.personal)return@OutlinedButton",wizard)
-        self.assertLess(wizard.index("applyWallpaper(chosen)"),wizard.index("wallpaperApplied=chosen"))
+    def test_setup_applies_nothing_before_it_is_finished(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        wizard=(base/"SetupWizard.kt").read_text();activity=(base/"HomeActivity.kt").read_text()
+        head=wizard[:wizard.index("internal fun LauncherTips")]
+        for call in ("edit{","SharedPreferences","useWallpaper","startActivity","InfoCard(\"","Surface("):self.assertNotIn(call,head)
+        finish=activity[activity.index("SetupWizard(SetupOptions.from"):activity.index("// The same menu composition survives")]
+        self.assertLess(finish.index("if(completeSetup(options))"),finish.index("extras.personalWallpaper?.let{useWallpaper(it,false,quiet=true)}"))
+        # A Work home, weather and notification counts need their own switch in setup.
+        for consent in ("else if(extras.workHome)createWorkHome","if(extras.weather)saveWeather(true,","if(extras.counts&&setBadgeStyle("):self.assertIn(consent,finish)
+        self.assertIn("workHome=state.workFound&&state.workCertain&&!state.workReady",wizard)
+        self.assertIn("val weather:Boolean=false",wizard);self.assertIn("val counts:Boolean=false",wizard)
     def test_each_home_draws_its_own_wallpaper_and_never_changes_android(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         for source in base.glob("*.kt"):
@@ -229,7 +236,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))",activity)
         self.assertIn('BRIEF_KEY=WorkSpace.BRIEF+"_surface"',(base/"HomeSurface.kt").read_text())
         # A picture is prepared for the blur style only.
-        self.assertIn('if(style!="blur")return null',activity)
+        self.assertIn('if(style !in HomeSurface.sampled)return null',activity)
     def test_work_meeting_is_opt_in_read_only_and_never_kept(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();meeting=(base/"WorkMeeting.kt").read_text()
@@ -241,7 +248,7 @@ class ManifestTests(unittest.TestCase):
         for call in (".insert(",".update(",".delete(","putString","Log.","HttpURLConnection","DESCRIPTION","ATTENDEE","ORGANIZER"):self.assertNotIn(call,meeting)
         # Android refuses when this launcher is missing in Work or the organization blocks it. The card says which, also while notifications wait.
         self.assertIn("is UnsupportedOperationException->Answer(null,BLOCKED)",meeting);self.assertIn("!copyInWork->Answer(null,NEEDS_COPY)",meeting)
-        self.assertIn("if(openMeeting==null&&(meeting!=null||!waiting))Text(",(base/"WorkBrief.kt").read_text())
+        self.assertIn("if(openMeeting==null)Text(meeting?:",(base/"WorkBrief.kt").read_text())
         # An empty answer may still hide a meeting of another calendar.
         self.assertNotIn("No meetings",meeting+activity)
         for source in base.glob("*.kt"):
@@ -364,8 +371,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('overview=false}else scope.launch',activity)
         self.assertIn('LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)',activity)
         self.assertIn('contentDescription="Edit shortcuts"',activity)
-        footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('actions.chunked(actionColumns)')]
-        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Profiles','Settings'])
+        footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('.chunked(actionColumns)')]
+        self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Settings','GoreeCloud AI'])
+        # GoreeCloud AI is added in front, from Work first, and only where it is installed.
+        self.assertIn('(listOfNotNull(ai?.let{Triple("GoreeCloud AI","ai"){overview=false;launchApp(it.key)}})+actions)',footer)
+        self.assertIn("return find(if(workAvailable)workIndex.values else emptyList())?:find(apps)",activity)
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
         self.assertIn('HomeLayout.rows(maxHeight.value,grid.totalRows,iconSize,fontScale,homeRowGap(),grid.topBlockRows)',activity)
@@ -431,7 +441,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val labelHeight=if(labels)ceil(40*scale).toInt() else 0",layout)
         self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",tile)
         self.assertIn("val dockTileHeight=DockLayout.tileHeight(dockLabels).dp",activity)
-        self.assertIn("dockSurface(26.dp,dockStyle).padding(horizontal=8.dp,vertical=5.dp)",activity)
+        self.assertIn("dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("ceil(24*scale).toInt()+8",layout)
         self.assertNotIn('else "All apps"',activity)
         drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
@@ -537,7 +547,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('deleteTarget=index;dialog="deletePage"',activity)
         self.assertIn("LauncherPresentation.editorPreviewWidth(maxWidth.value,maxHeight.value*.98f).dp",activity)
         self.assertIn("LauncherPresentation.editorActionColumns(maxWidth.value,LocalDensity.current.fontScale)",activity)
-        self.assertIn("actions.chunked(actionColumns)",activity)
+        self.assertIn(".chunked(actionColumns)",activity)
         self.assertIn("if(active||reducedMotion)1f",activity)
         self.assertIn('dialog="deletePage"',activity)
 
@@ -564,8 +574,11 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Switch(checked=entry.checked,onCheckedChange=null)",row)
         self.assertIn("selectable(selected=selected,role=Role.Tab",settings)
         self.assertIn("items(group.entries.size,key=",settings)
-        self.assertIn("SettingsSectionHeading(group.title,CategoryTones.of(group.title,scheme).ink)",settings)
-        self.assertIn("SettingsCatalog.ordered(groups).map",settings)
+        self.assertIn(",CategoryTones.of(group.title,scheme).ink)",settings)
+        # Every setting names what it changes; one scope is on screen at a time and a search covers all of them.
+        self.assertIn("SettingsCatalog.ordered(groups).filter{!scoped||query.isNotBlank()||it.scope==scopeNow}.map",settings)
+        for scope in ('LAUNCHER("Launcher-wide"','PERSONAL("Personal"','WORK("Work"'):self.assertIn(scope,settings)
+        self.assertIn("SettingScope.PERSONAL)",activity);self.assertIn("SettingScope.WORK)",activity)
         self.assertIn("BackHandler(enabled=query.isNotBlank())",settings)
         self.assertNotIn('Text("All settings")',settings)
         self.assertNotIn('category=entry.title',settings)
@@ -590,7 +603,7 @@ class ManifestTests(unittest.TestCase):
         layout=(base/"DockLayout.kt").read_text()
         appearance=(base/"DockAppearance.kt").read_text()
         activity=(base/"HomeActivity.kt").read_text()
-        self.assertIn('const val DEFAULT_STYLE="glass"',layout)
+        self.assertIn('const val DEFAULT_STYLE="frosted"',layout)
         for style in ("frosted","dark","tinted","glass","clear_glass","light","solid","transparent"):
             self.assertIn('"'+style+'" to ',layout)
         self.assertIn("DockAppearancePicker(dockStyle",activity)
@@ -739,8 +752,7 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("MaterialTheme(colorScheme=scheme)",activity)
         self.assertIn('implementation(project(":gc-ui-compose"))',(ROOT/"app/build.gradle.kts").read_text())
         self.assertIn('file("vendor/gc-ui/gc-ui-compose")',(ROOT/"settings.gradle.kts").read_text())
-        self.assertIn("launcherColorScheme(LocalContext.current,light)",wizard)
-        self.assertIn("trackColor=scheme.primaryContainer",wizard)
+        self.assertIn("launcherColorScheme(context,false)",wizard)
         for role in ("primaryContainer","secondaryContainer","tertiaryContainer"):
             self.assertIn(role+"=selected",palette)
         self.assertIn("surfaceVariant=raised,onSurfaceVariant=muted",palette)
@@ -825,7 +837,8 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("430.dp else 500.dp).fillMaxHeight()",search)
         self.assertIn("if(immersive)Modifier.fillMaxHeight() else Modifier",search)
         self.assertIn('if(!appsEnabled)emptyList() else if(query.isBlank())matched.take(SearchDiscovery.suggestionLimit(gridColumns))',search)
-        self.assertIn('matched.take(SearchConversions.appLimit(matched.size,gridColumns,true,compactApps,expandedApps))',search)
+        # The first match has its own row; every other match stays available.
+        self.assertIn('matched.drop(1).take(SearchConversions.appLimit(matched.size-1,gridColumns,true,compactApps,expandedApps))',search)
         self.assertIn('expandedApps=!expandedApps',search)
         self.assertIn('prefs.getBoolean(SearchConversions.COMPACT,false)',search)
         self.assertIn('if(conversionsEnabled)SearchConversions.convert(query) else null',search)
@@ -833,12 +846,17 @@ class ManifestTests(unittest.TestCase):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text()
         page=(base/"UniversalSearchSettingsPage.kt").read_text()
-        self.assertIn('GlyphButton("Universal Search Settings","settings"){keyboard?.hide();invalidateAi();onSettings()}',activity)
-        self.assertIn('suspended=settingsOpen,onSettings={settingsOpen=true}',activity)
-        self.assertIn('initialGroup=if(searchOverlay!=null)"Universal Search" else null',activity)
-        self.assertIn('if(!suspended&&!expandedAnswer&&!fileSearch)Dialog',activity)
-        self.assertIn('if(!suspended&&contactsEnabled&&contactsGranted',activity)
-        self.assertIn('if(!suspended&&shortcutsEnabled&&shortcutGranted',activity)
+        # Founder, December 23, 2026: no settings button in the search bar. Settings are found by typing, and never open behind it.
+        self.assertNotIn('"Universal Search Settings"',activity)
+        self.assertIn('onSetting={title->searchOverlay=null;settingsQuery=title;settingsOpen=true}',activity)
+        self.assertIn('{searchOverlay=null;settingsQuery="";settingsOpen=true}',activity)
+        self.assertIn('(searchOverlay!=null&&!opaqueOverlay)',activity)
+        self.assertIn('if(!expandedAnswer&&!fileSearch)Dialog',activity)
+        self.assertIn('if(contactsEnabled&&contactsGranted',activity)
+        self.assertIn('if(shortcutsEnabled&&shortcutGranted',activity)
+        # Work shortcuts start in the Work profile, and only while their app is visible and unlocked.
+        self.assertIn("val user=if(shortcut.work)workUser()?:return false else android.os.Process.myUserHandle()",activity)
+        self.assertIn("if(owner.none{!appLocked(it.key)}||shortcut.pkg in list(\"hidden\")",activity)
         self.assertNotIn('UniversalSearchSettingsPage(',activity+page)
         self.assertIn('localSearchSettings{dialog=it}',activity)
         self.assertIn('SettingEntry("Configure AI Support"',activity)
@@ -860,7 +878,7 @@ class ManifestTests(unittest.TestCase):
         search=activity[activity.index("private fun UniversalSearchOverlay"):activity.index("private fun SearchResultTile")]
         self.assertIn('DisposableEffect(Unit){onDispose{searchSessionAi=null}}',search)
         self.assertIn('val aiConfig=searchSessionAi?:savedAi',search)
-        self.assertIn('LaunchedEffect(aiConfigVersion,suspended)',search)
+        self.assertIn('LaunchedEffect(aiConfigVersion)',search)
         for label in ("Pull-down · On-device","Installed or updated · other profiles use available install dates","Optional AI","Off · local search only",'Text("AI Support"','Text("Enable")'):
             self.assertNotIn(label,search)
         for v in ("historyEnabled","appsEnabled","contactsEnabled","webOrigin","calculatorEnabled","resultOrder","directAi"):
@@ -956,12 +974,14 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('const val FALLBACK = "https://www.startpage.com/sp/search?query="',engine)
         self.assertEqual(engine.count('"https://'),2)
         self.assertEqual(activity.count("NativeSearchSources.webUri("),1)
-        self.assertIn("TextButton(onClick={runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)))",activity)
+        self.assertIn("fun openWeb(){runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)))",activity)
+        # The search key reaches the web only when nothing on the device matches and web search is on.
+        self.assertIn("if(first!=null)onLaunch(first.entry.key) else if(query.isNotBlank()&&webEnabled&&",activity)
         self.assertIn('uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null',engine)
         self.assertIn('uri.scheme.equals("https", ignoreCase = true)',engine)
         self.assertNotIn("webEngine",activity)
         self.assertNotIn("Web search engine",(base/"UniversalSearchSettingsPage.kt").read_text())
-        self.assertIn('Text("Search ${WebSearchEngine.label(webOrigin)}")',activity)
+        self.assertIn('CompactRow("Search ${WebSearchEngine.label(webOrigin)}"',activity)
         self.assertNotIn("search.brave.com",engine)
         self.assertNotIn("duckduckgo.com",engine)
         self.assertNotIn("google.com",engine)

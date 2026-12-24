@@ -3063,8 +3063,11 @@ class HomeActivity : ComponentActivity() {
                             if(appsEnabled&&profileChoices.isNotEmpty())Box(Modifier.size(1.dp,20.dp).background(scheme.outlineVariant))
                             if(appsEnabled)profileChoices.forEach{id->SearchChoice(SearchFilter.labels.getValue(id),effectiveFilter==id,Role.Button){resultFilter=if(resultFilter==id)"all" else id}}
                         }else{
-                            if(resultFilters&&filterOptions.size>2)filterOptions.forEach{(id,label)->SearchChoice(label,effectiveFilter==id,Role.Tab){resultFilter=id}}
+                            val filters=if(resultFilters&&filterOptions.size>2)filterOptions.entries.toList() else emptyList()
+                            // Files open their own search, so they stay in reach next to the first choices.
+                            filters.take(2).forEach{(id,label)->SearchChoice(label,effectiveFilter==id,Role.Tab){resultFilter=id}}
                             if(LocalFileScan.validQuery(query))SearchChoice("Files",false,Role.Button,"Search local files"){keyboard?.hide();fileSearch=true}
+                            filters.drop(2).forEach{(id,label)->SearchChoice(label,effectiveFilter==id,Role.Tab){resultFilter=id}}
                         }
                     }
                     BoxWithConstraints(Modifier.weight(1f,fill=immersive).fillMaxWidth()){
@@ -3996,7 +3999,7 @@ class HomeActivity : ComponentActivity() {
         },confirmButton={TextButton(onClick=close){Text("Done")}})
     }
     @Composable private fun CompanionMovePageRoute(target:String,count:Int,back:()->Unit,moved:(Int)->Unit){
-        Menu(if(target==HomeCompanions.GLANCE)"Move At a glance" else "Move default folder",back,(0 until count).filter{it!=HomeCompanions.page(prefs.all,target)}.map{destination->
+        Menu(if(target==HomeCompanions.GLANCE)"Move GoreeCloud Glance" else "Move default folder",back,(0 until count).filter{it!=HomeCompanions.page(prefs.all,target)}.map{destination->
             val name=pageTitle(destination)
             (if(twoHomes())name else "Page ${destination+1} · $name") to {
                 if(moveCompanionFolder(target,destination))moved(destination)

@@ -21,6 +21,11 @@ class HomeCompanionsTest {
         assertFalse(HomeCompanions.enabled(state,HomeCompanions.GLANCE))
         assertFalse(HomeCompanions.enabled(state,"unknown"))
     }
+    @Test fun withAWorkHomeTheFolderStartsThere(){
+        val two=mapOf(WorkSpace.ACTIVE to true)
+        assertEquals(listOf(WorkSpace.FOLDER),HomeCompanions.folders(two));assertTrue(HomeCompanions.enabled(two,HomeCompanions.GLANCE))
+        assertEquals(setOf(HomeCompanions.GC,WorkSpace.FOLDER),HomeCompanions.folders(two+(HomeCompanions.GC to true)).toSet())
+    }
     @Test fun nativePrecedenceAndExactNamespace(){
         assertEquals(listOf(gc),HomeCompanions.members(entries,emptySet(),HomeCompanions.GC))
         assertEquals(listOf(docs,other),HomeCompanions.members(entries,emptySet(),HomeCompanions.PRODUCTIVITY))

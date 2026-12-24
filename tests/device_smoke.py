@@ -63,7 +63,7 @@ try:
     run("shell","am","force-stop",pkg)
     run("shell","am","start","-W","-n",pkg+"/.HomeActivity")
     if matching("Skip setup"):
-        expect("Setup Wizard")
+        expect("Get started")
         tap("Skip setup");expect("Skip setup?");tap("Skip")
     elif matching("Not now"):tap("Not now")
     start = next((n.get("content-desc") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("content-desc",""))),None)
@@ -115,7 +115,7 @@ try:
     tap("Delete page","content-desc");expect("Delete home screen?");tap("Delete")
     expect(f"Page {count} of {count}","content-desc")
     gesture("Home workspace");expect("Home Editor")
-    tap("Wallpapers");expect("GoreeCloud collection · 20 originals")
+    tap("Wallpapers");expect("10 originals")
     expect("Blue Hour");tap("Blue Hour");expect("Apply to home screen")
     # Preview only: never change the user's wallpaper.
     tap("Choose another")

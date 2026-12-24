@@ -100,6 +100,10 @@ def installed_code():
 def search_settings():
     workspace("down")
     find("Universal Search query","content-desc")
+    # From Build 75 search has no settings button; its settings are in Launcher Settings.
+    if not any(n.get("content-desc")=="Universal Search Settings" for n in tree()):
+        tap("Close Universal Search","content-desc");find("Page 1 of 2","content-desc");settings()
+        return "home"
     tap("Universal Search Settings","content-desc")
     end=time.monotonic()+25
     while time.monotonic()<end:
@@ -140,6 +144,10 @@ def assert_vault_configured():
     find("Configured")
     tap("Back")
     find("Launcher Settings" if unified else "Universal Search Settings")
+    if unified=="home":
+        tap("Clear settings search","content-desc");find("Launcher Settings");leave_settings();find("Page 1 of 2","content-desc")
+        print("PASS encrypted synthetic OpenRouter configuration decrypts after restart or update",flush=True)
+        return
     if unified:
         tap("Clear settings search","content-desc")
         find("Launcher Settings")

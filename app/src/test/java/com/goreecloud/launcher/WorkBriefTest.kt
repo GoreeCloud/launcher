@@ -7,6 +7,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkBriefTest {
+    @Test fun theRowHasNoEmptyPlacesWhileFewAppsWait(){
+        val row=WorkBrief.row(listOf(WorkBrief.Waiting("b",3)),listOf("a","b","c","d","e"))
+        assertEquals(listOf("b","a","c","d"),row.map{it.key});assertEquals(listOf(3,0,0,0),row.map{it.count})
+    }
     private fun work(name:String,serial:Long=10,activity:String=".Main")=SearchDiscovery.profileKey("org.example.$name/$activity",serial)
     private fun count(name:String,serial:Long=10)=BadgeCounts.key("org.example.$name",serial)
 

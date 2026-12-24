@@ -16,6 +16,10 @@ class SettingsNavigationTest {
         assertNull(SettingsCatalog.current(emptyMap(),0))
         assertTrue(SettingsCatalog.categories.all{SettingsCatalog.short(it.title).isNotBlank()})
     }
+    @Test fun aiButtonPrefersTheMainApp(){
+        assertEquals(listOf(0,1,2),listOf("com.goreecloud.ai","com.goreecloud.ai.preview.connected","com.goreecloud.ai.preview").map(EcosystemApps::aiRank))
+        assertNull(EcosystemApps.aiRank("com.goreecloud.aide"));assertNull(EcosystemApps.aiRank("com.example.ai"))
+    }
     @Test fun categoryColorsStayReadableInBothThemes(){
         fun contrast(a:Color,b:Color):Float{val x=maxOf(a.luminance(),b.luminance());val y=minOf(a.luminance(),b.luminance());return (x+.05f)/(y+.05f)}
         val light=lightColorScheme(background=Color(0xFFF7F7F7));val dark=darkColorScheme(background=Color(0xFF121212))

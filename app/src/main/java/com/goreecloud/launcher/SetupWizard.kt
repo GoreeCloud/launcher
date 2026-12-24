@@ -98,7 +98,7 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
                             }
                             Text("GoreeCloud Launcher",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold,modifier=Modifier.semantics{heading()})
                             Text("One launcher. A home for your life and a home for your work.",style=MaterialTheme.typography.titleMedium,color=soft)
-                            Text("No account, ads or analytics. What you search and open stays on this phone.",style=MaterialTheme.typography.bodyMedium,color=soft)
+                            Text("No account, ads or analytics. Search stays on this phone; optional AI sends only a question you explicitly approve.",style=MaterialTheme.typography.bodyMedium,color=soft)
                         }
                         1->{
                             StepTitle("Your homes",when{state.workReady->"Personal and Work each have their own home.";state.workFound->"This phone has a Work profile. Give it its own home."; else->"You have one profile, so you get one Personal home with up to ${Workspace.PAGE_LIMIT} pages."})
