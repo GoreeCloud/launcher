@@ -5,9 +5,9 @@ internal object HomeCompanions {
     const val GC="home_default_goreecloud"
     const val PRODUCTIVITY="home_default_productivity"
     const val GLANCE="home_default_glance"
-    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "At a glance",WorkSpace.FOLDER to "GoreeCloud")
+    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "At a glance",WorkSpace.FOLDER to "GoreeCloud",WorkSpace.BRIEF to "Work Brief")
     /** Items a portable Personal layout may contain. */
-    val portable=titles.keys-WorkSpace.FOLDER
+    val portable=titles.keys-WorkSpace.items
     val folderKeys=listOf(GC,PRODUCTIVITY,WorkSpace.FOLDER)
     data class Entry(val key:String,val category:String)
     // Organization by package naming convention, not publisher authentication.
@@ -24,7 +24,7 @@ internal object HomeCompanions {
         "com.microsoft.outlook","com.android.calendar","com.android.email",
         "org.tasks","com.simplemobiletools.notes.pro","com.philkes.notallyx"
     )
-    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key!=WorkSpace.FOLDER||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?: (key!=PRODUCTIVITY))
+    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key !in WorkSpace.items||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?: (key!=PRODUCTIVITY))
     fun folders(prefs:Map<String,*>)=folderKeys.filter{enabled(prefs,it)}
     fun pageKey(folder:String)="${folder}_page"
     fun cellKey(item:String)="${item}_cell"
@@ -32,7 +32,7 @@ internal object HomeCompanions {
     val cellKeys=portable.map(::cellKey).toSet()
     /** Absent or invalid placement follows the main Home page. */
     fun page(prefs:Map<String,*>,folder:String):Int {
-        if(folder==WorkSpace.FOLDER)return WorkSpace.PAGE
+        if(folder in WorkSpace.items)return WorkSpace.PAGE
         val primary=HomeDefaults.primaryPage(prefs)
         return if(folder in titles)(prefs[pageKey(folder)] as? Int)?.takeIf{it in 0 until HomeDefaults.pageCount(prefs)}?:primary else primary
     }

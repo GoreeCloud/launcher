@@ -20,6 +20,10 @@ internal object WorkSpace {
     const val MODE=PREFIX+"home_mode"
     /** The default Work folder. It exists only while the Work home does. */
     const val FOLDER="home_work_goreecloud"
+    /** What is on the Work home and how its apps were used last. */
+    const val BRIEF="home_work_brief"
+    /** Built-in items that belong to Work. */
+    val items=setOf(FOLDER,BRIEF)
     /** Present only in the two-home view, never stored. */
     const val ACTIVE=PREFIX+"active"
 
@@ -40,13 +44,13 @@ internal object WorkSpace {
         val work=PageOrder.keys(PAGE).indexOf(key)
         if(work>=0)return PREFIX+PageOrder.keys(PERSONAL_PAGE)[work]
         if(key in ownedPageKeys)return null
-        return if(key in placements||key.startsWith(FOLDER))PREFIX+key else key
+        return if(key in placements||items.any(key::startsWith))PREFIX+key else key
     }
     fun view(raw:Map<String,*>):Map<String,Any?>{
         val page=HomeDefaults.primaryPage(raw)
         val out=linkedMapOf<String,Any?>()
-        for((key,value)in raw)if(key !in ownedPageKeys&&key !in placements&&key !in virtual&&!key.startsWith(PREFIX+FOLDER)&&!key.startsWith(PREFIX+"home_default_"))out[key]=value
-        for(key in PageOrder.keys(PERSONAL_PAGE)+PageOrder.keys(PAGE)+placements+listOf(FOLDER,HomeCompanions.cellKey(FOLDER)))
+        for((key,value)in raw)if(key !in ownedPageKeys&&key !in placements&&key !in virtual&&items.none{key.startsWith(PREFIX+it)}&&!key.startsWith(PREFIX+"home_default_"))out[key]=value
+        for(key in PageOrder.keys(PERSONAL_PAGE)+PageOrder.keys(PAGE)+placements+items+items.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY)
             physical(key,page)?.let{stored->if(raw.containsKey(stored))out[key]=raw[stored]}
         out.putAll(virtual)
         return out

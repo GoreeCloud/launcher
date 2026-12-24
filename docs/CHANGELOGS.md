@@ -1,5 +1,12 @@
 # Changelogs
 
+## Unreleased — 0.20.26 (73) — Work Brief and Glance styles
+
+- Work Brief is on the Work home by default. It shows how many notifications wait in which Work app, opens them with a tap, and can pause Work. When nothing is waiting it offers the Work apps opened last. It counts notifications and never reads them, and it says so when counts are turned off.
+- At a glance has five styles: weather picture, transparent, frosted, blur and glass. It also shows the next alarm within a day, or a low battery. It needs no new permission.
+- Work Brief has five styles: glass, frosted, tinted, blur and solid. The blur style uses a very small copy of the launcher wallpaper, not a screen capture.
+- Drawn wallpapers are saved in the launcher cache, so a later start reads them instead of drawing them again.
+
 ## Unreleased — 0.20.25 (72) — wallpapers for each home and closer icon lines
 
 - Personal and Work each have their own wallpaper, with 14 original designs per profile and none shared. Eight designs are new. The picture fades with the swipe between the homes.
