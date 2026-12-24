@@ -23,3 +23,9 @@ Earlier exact Build59 APK dfda06b6 contained five AndroidX license files but no 
 December 14, 2026: protected GC UI main 05a0ea1ceecf16668709de369d06835cc2371e33. All eight consumed files match exact Git blob identities; both source locks refreshed without native, token, license or generated resource changes. Local offline bridge and native source integrity check required; exact consumer CI and visual acceptance remain separate gates.
 
 December 17, 2026: isolated source refresh from protected GC UI main 2733f0eaa16f0c43b745a9042550d68c1ab07ef6. Complete 21-file upstream Android source module, including seven added runtime Kotlin files and eight added test files, imported without modification; canonical token and MIT license bytes unchanged. Both source locks and the strict independent file allowlist refreshed. The theme now uses expanded semantic roles, upstream expressive typography and reduced-motion policy. Launcher retains its existing Lagoon selection, explicit light/dark choice and wallpaper-color opt-out; custom accent controls are not exposed by this change. No dependency, permission, package identity, version or signing change intended. Consumer build, visual/interaction/upgrade acceptance and other MIPS remain separate gates. The prior integrated Build 64 revision remains the rollback baseline; no Stable or Anchor designation.
+
+## Wallpapers and app icon, 0.20.28
+
+The 20 wallpapers in `app/src/main/assets/wallpapers` are original renders made for this project by the program in `tools/wallpapers` (scenes computed from formulas, no photo, stock picture or generated image as input). They were reduced for noise and saved as WebP.
+
+The app icon in `launcher_foreground.xml`, `launcher_background.xml` and `launcher_monochrome.xml` is an original vector candidate. It replaces Focus Grid in this candidate only and needs the founder's approval before it is official or added to brand-assets.
