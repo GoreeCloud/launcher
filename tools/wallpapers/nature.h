@@ -1,16 +1,16 @@
 /* ---- misty pines ---- */
-static float pineRow(float x,float y,float sc,float hgt,int id,float base){ /* soft coverage of a row of conifers */
- float fx=x*sc,best=0;float k=floorf(fx);for(int j=-2;j<=2;j++){int K=(int)k+j;float cx=K+.5f+.72f*(hi(K,id,1)-.5f);float hh=hgt*(.52f+.48f*hi(K,id,2));float top=base+hh;float t=(top-y)/hh;if(t<0||t>1.6f)continue;
-  float dx=(fx-cx)/sc/hh; dx+=.012f*sinf(t*5+K);float side=dx>0?1:-1;float ad=fabsf(dx);
-  /* whorls of drooping branches */
-  float n=15+5*hi(K,id,4);float ph=t*n*powf(t+.25f,-.18f)+.35f*side*.5f+hi(K,id,5);float f=fr(ph),b=floorf(ph);float reach=(.03f+.30f*powf(t,.86f))*(.62f+.55f*hi((int)b*2+(side>0),K,id+7));
-  float w=reach*(.30f+.70f*powf(f,1.25f));float dr=ad+.010f*(fbm2(x*sc*26+K*9,y*sc*26,2)-.5f)*(1+3*t);
-  float a=ss(.007f,-.007f,dr-w);a*=.62f+.38f*ss(.2f,.55f,fbm2(x*sc*20+K*3,y*sc*34,3)+.32f*(1-ad/(reach+.01f)));a=fmaxf(a,ss(.006f,.003f,ad)*ss(0,.03f,t));best=fmaxf(best,sat(a*1.25f));}
+static float pineRow(float x,float y,float sc,float hgt,int id,float base,float*lit){ /* soft coverage of a row of conifers, and how much light the needles catch */
+ float fx=x*sc,best=0;*lit=0;float k=floorf(fx);for(int j=-2;j<=2;j++){int K=(int)k+j;float cx=K+.5f+.78f*(hi(K,id,1)-.5f);float hh=hgt*(.46f+.54f*hi(K,id,2));float top=base+hh;float t=(top-y)/hh;if(t<0||t>1.7f)continue;
+  float dx=(fx-cx)/sc/hh;dx+=.006f*sinf(t*5+K);float side=dx>0?1:-1,ad=fabsf(dx);float slim=.62f+.30f*hi(K,id,3);
+  /* boughs: many thin whorls that droop and end in needles; three depths overlap */
+  float a=0,l=0;for(int q=0;q<3;q++){float n=22+9*hi(K,id,4)+q*5;float ph=(t-.55f*ad*(.6f+.3f*q))*n+.31f*q+hi(K,id,5+q);float f=fr(ph),b=floorf(ph);float len=(.012f+.30f*powf(t,.80f))*slim*(.42f+.70f*hi((int)b*2+(side>0),K,id+7+q));
+   float thick=.86f*(1-.62f*sat(ad/(len+1e-4f)));float needle=(fbm2(dx*hh*900/(.35f+hh)+K*7,y*900/(.35f+hh)*1.0f+q*5,3)-.47f);float e=(thick-f)*.55f+needle*.85f;float m=ss(-.05f,.10f,e)*ss(len*1.06f,len*.90f+.0f,ad+needle*.05f);if(m>a){a=m;}float hl=m*ss(.55f,.05f,f)*sat(ad/(len+1e-4f)*1.4f)*(side>0?1.f:.35f);l=fmaxf(l,hl*(.4f+1.2f*sat(needle+.5f)));}
+  a=fmaxf(a,ss(.0042f+.004f*t,.002f,ad)*ss(0,.02f,t));if(a>best){best=a;*lit=l;}else if(best<.02f)*lit=l;}
  return best;}
 static v3 pines(float x,float y,rng*r){v3 warm=H(0xffc66e),sk=H(0xd9c9a2);v2 sun=V2(.20f,.80f);float ds=hypotf(x-sun.x,(y-sun.y)*.9f);v3 c=mix(H(0x8fb8a0),sk,ss(-.2f,.6f,y));c=mix(c,H(0x5b9aa6),ss(.50f,1.25f,y));c=add(c,mul(warm,.75f*expf(-ds*3.0f)+.28f*expf(-ds*1.1f)));c=add(c,mul(warm,.8f*ss(.050f,.042f,ds)));
- int L=7;for(int i=0;i<L;i++){float t=i/(float)(L-1);float sc=mixf(17,2.7f,powf(t,.72f));float hgt=mixf(.16f,1.05f,powf(t,1.25f));float gr=mixf(.16f,-1.20f,powf(t,1.05f))+mixf(.16f,.12f,t)*(fbm2(x*1.7f+i*4.7f,i*3.3f,3)-.5f)*2+.10f*x*((i&1)?1:-1);
-  float a=pineRow(x+i*3.13f,y,sc,hgt,i*17+3,gr);float under=ss(.012f,-.012f,y-gr-.02f*hgt);a=fmaxf(a,under);if(a<=0)continue;
-  v3 far=H(0x5f9c84),near=H(0x02140d);v3 m=mix(far,near,powf(t,.62f));m=mix(m,H(0x2f8a4c),.50f*t*(1-t)*4*fbm2(x*sc*3,y*sc*3,3));float rim=expf(-ds*2.6f)*(1-t);m=add(m,mul(warm,.30f*rim));
+ int L=7;for(int i=0;i<L;i++){float t=i/(float)(L-1);float sc=mixf(19,3.1f,powf(t,.72f));float hgt=mixf(.16f,1.05f,powf(t,1.25f));float gr=mixf(.16f,-1.20f,powf(t,1.05f))+mixf(.16f,.12f,t)*(fbm2(x*1.7f+i*4.7f,i*3.3f,3)-.5f)*2+.10f*x*((i&1)?1:-1);
+  float lit;float a=pineRow(x+i*3.13f,y,sc,hgt,i*17+3,gr,&lit);float under=ss(.012f,-.012f,y-gr-.02f*hgt);a=fmaxf(a,under);if(a<=0)continue;
+  v3 far=H(0x5f9c84),near=H(0x02140d);v3 m=mix(far,near,powf(t,.62f));m=mix(m,H(0x2f8a4c),.50f*t*(1-t)*4*fbm2(x*sc*3,y*sc*3,3));m=mix(m,mix(H(0x3f9a5c),warm,.16f),.55f*lit*(.35f+.65f*expf(-ds*.9f))*mixf(.5f,1,t));float rim=expf(-ds*2.6f)*(1-t)*(1-t)*(1-t);m=add(m,mul(warm,.30f*rim));
   float fog=ss(gr+hgt*.85f,gr-.05f,y)*mixf(.90f,.28f,powf(t,1.3f));fog*=.55f+.62f*fbm2(x*2.0f+i*5,y*3.2f+i*2,4);v3 fc=mix(H(0x86b89e),warm,.80f*expf(-ds*1.5f));fc=mul(fc,mixf(1,.40f,t));m=mix(m,fc,sat(fog));c=mix(c,m,a);}
  /* shafts */float an=atan2f(x-sun.x,sun.y+.35f-y);float sh=fbm2(an*9+3,1.3f,3);sh=ss(.44f,.72f,sh)*(.6f+.4f*n2(an*40,2));c=add(c,mul(warm,.55f*sh*ss(1.0f,.2f,ds*.62f)*ss(-1.0f,.35f,y)*ss(.05f,.25f,ds)));return c;}
 /* ---- leaf ---- */
