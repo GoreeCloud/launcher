@@ -587,10 +587,10 @@ def exercise_work_home():
         # Settings say what they change. A Work choice leaves Personal alone, whichever home is on screen.
         tap("Back","content-desc");wait_for("Home Editor");tap("Settings");wait_for("Launcher-wide");tap("Personal");wait_for("GoreeCloud Glance")
         assert not any(n.get("text")=="Work Brief" for n in tree()),"Personal settings offer Work Brief"
-        tap("Work");wait_for("Work Brief");settings_item("Home app selection");tap("Manual");tap("Save")
-        wait_saved(lambda p:p.get("work_space_home_mode")=="manual" and p.get("home_mode")==personal.get("home_mode"),"Work ranking was not saved on its own")
-        settings_item("Home app selection");tap("Most used");tap("Save");wait_saved(lambda p:p.get("work_space_home_mode")=="frequent","Work ranking was not restored")
-        tap("Search settings");touch("text","ranking");wait_for("Personal home");wait_for("Work home")
+        tap("Work");wait_for("Work Brief");settings_item("Home app selection");tap("Recently used");tap("Save")
+        wait_saved(lambda p:p.get("work_space_home_mode")=="recent" and p.get("home_mode")==personal.get("home_mode") and state.get("work_space_home_mode")=="manual","Work ranking was not saved on its own")
+        settings_item("Home app selection");tap("Manual shortcuts");tap("Save");wait_saved(lambda p:p.get("work_space_home_mode")=="manual","Work ranking was not restored")
+        tap("Search settings");touch("text","ranking");touch("keyevent","KEYCODE_BACK");wait_for("2 matching settings")
         print("PASS settings scoped to launcher, Personal and Work",flush=True)
         # Work Brief is on the Work home from the start and offers a Work app; its style is Work data.
         start();wait_for("Page 1 of 2","content-desc");assert not any(n.get("content-desc")=="Work Brief" for n in tree()),"Work Brief on Personal"
@@ -1359,6 +1359,13 @@ def exercise_widgets():
     # Bind only on a disposable emulator. Android's official binding confirmation
     # remains in the app; the shell grant is scoped to the QA runner.
     run("shell","appwidget","grantbind","--package",PKG,"--user","0")
+    # GoreeCloud Glance starts two rows high. Making it one row leaves the widget room to move.
+    x,y=center(wait_for("GoreeCloud Glance","content-desc"));touch("swipe",x,y,x,y,900);tap("Shorter")
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline and prefs_now().get("home_default_glance_cell")!="0,0,5,1":time.sleep(.3)
+    assert prefs_now().get("home_default_glance_cell")=="0,0,5,1","Glance was not made one row high"
+    if not any(n.get("content-desc")=="Page 1 of 2" for n in tree()):touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
     x,y=center(wait_for("Home workspace","content-desc"))
     touch("swipe",x,y,x,y,800)
     wait_for("Home Editor")
