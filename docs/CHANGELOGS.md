@@ -2,7 +2,7 @@
 
 ## Unreleased — 0.20.29 (76) — new app icon
 
-- **App icon:** a home that opens onto a sunset, with three apps on the water. The founder approved it on December 24, 2026. Setup and Privacy & about show it too, and themed icons use its one-color version.
+- **App icon:** a home that opens onto a sunset, with three apps on the water. The founder approved it on December 24, 2026. Setup and Privacy & about show it too, at the same size within its tile as Android does, and themed icons use its one-color version.
 - Everything else is the same as 0.20.28, which was signed but never distributed. No permission, data or setting changes.
 
 ## Unreleased — 0.20.28 (75) — search, settings, setup, wallpapers

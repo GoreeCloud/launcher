@@ -624,6 +624,7 @@ class ManifestTests(unittest.TestCase):
     def test_app_icon_is_the_approved_one(self):
         listed=re.findall(r"(?m)^([0-9a-f]{64})  (\S+)$",(ROOT/"docs/brand/launcher-source.txt").read_text())
         self.assertEqual(len(listed),5)
+        self.assertIn("Modifier.requiredSize(size*1.5f)",(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text())
         for digest,path in listed:self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(),digest,path)
     def test_empty_dock_offers_apps(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
