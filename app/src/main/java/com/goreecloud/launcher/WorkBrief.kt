@@ -46,38 +46,51 @@ internal object WorkBrief {
 }
 internal data class BriefApp(val key:String,val label:String,val icon:ImageBitmap?,val count:Int)
 
-@Composable internal fun WorkBriefCard(access:Boolean,headline:String,apps:List<BriefApp>,waiting:Boolean,known:Boolean,meeting:String?,openMeeting:(()->Unit)?,style:String,picture:ImageBitmap?,glyph:@Composable (String,Color)->Unit,
+/** Three tiles: what is waiting, what comes next, and the four Work apps that matter now. */
+@Composable internal fun WorkBriefCard(access:Boolean,headline:String,apps:List<BriefApp>,meeting:String?,openMeeting:(()->Unit)?,style:String,picture:ImageBitmap?,glyph:@Composable (String,Color)->Unit,
     launch:(String)->Unit,allow:()->Unit,pause:()->Unit,interaction:Modifier){
-    val ink=HomeSurface.ink(style)
-    Column(Modifier.fillMaxSize().padding(4.dp).homeSurface(style,22.dp,picture).then(interaction)
-        .semantics{contentDescription="Work Brief";stateDescription=headline}.padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.SpaceBetween){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            glyph("briefcase",ink)
-            Column(Modifier.weight(1f)){
-                Text("Work Brief",color=ink,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1)
-                Text(headline,color=ink.copy(alpha=.92f),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            }
-            if(!access)TextButton(onClick=allow,contentPadding=PaddingValues(horizontal=10.dp)){Text("Turn on",color=ink,fontWeight=FontWeight.SemiBold)}
-            TextButton(onClick=pause,contentPadding=PaddingValues(horizontal=10.dp)){Text("Pause",color=ink)}
-        }
-        if(meeting!=null&&openMeeting!=null)Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClick=openMeeting).semantics(mergeDescendants=true){contentDescription="Next meeting: $meeting"},
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            glyph("clock",ink);Text(meeting,color=ink,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-        if(apps.isNotEmpty()){
-            if(openMeeting==null)Text(meeting?:if(waiting)"Waiting first, then recent" else if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                apps.forEach{app->
-                    Row(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha=.10f)).clickable(role=Role.Button,onClick={launch(app.key)})
-                        .semantics(mergeDescendants=true){contentDescription=if(app.count>0)"${app.label}, ${app.count} waiting" else "Open ${app.label}"}.padding(horizontal=8.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-                        if(app.icon!=null)Image(app.icon,null,Modifier.size(30.dp)) else Text(app.label.take(1),color=ink)
-                        if(app.count>0){Spacer(Modifier.width(6.dp));Box(Modifier.heightIn(min=20.dp).widthIn(min=20.dp).background(ink,CircleShape).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
-                            Text(BadgeCounts.label(app.count),color=if(style=="frosted")Color.White else HomeSurface.dark,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)}}
+    val ink=HomeSurface.ink(style);val soft=ink.copy(alpha=.92f);val accent=HomeSurface.accent("waiting",style)
+    Row(Modifier.fillMaxSize().padding(4.dp).then(interaction).semantics{contentDescription="Work Brief";stateDescription=headline},horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
+        Column(Modifier.weight(1.32f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(TILE_GAP)){
+            WidgetTile(style,picture,Modifier.fillMaxWidth().weight(1.5f)){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=12.dp),verticalArrangement=Arrangement.SpaceBetween){
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        glyph("briefcase",if(access)accent else ink);Text("Work Brief",color=soft,style=MaterialTheme.typography.titleSmall,maxLines=1,modifier=Modifier.weight(1f))
+                        if(!access)Text("Turn on",color=ink,style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.SemiBold,maxLines=1,
+                            modifier=Modifier.clip(CircleShape).background(ink.copy(alpha=.16f)).clickable(role=Role.Button,onClick=allow).padding(horizontal=12.dp,vertical=6.dp))
                     }
+                    Text(headline,color=ink,style=MaterialTheme.typography.titleLarge.copy(fontSize=19.sp,lineHeight=23.sp,letterSpacing=(-.2).sp),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
-                repeat(WorkBrief.SHOWN-apps.size){Spacer(Modifier.weight(1f))}
             }
+            // The next meeting, or the reason there is none to show; without meetings, the way to stop for the day.
+            val action=openMeeting?:pause.takeIf{meeting==null}
+            WidgetTile(style,picture,Modifier.fillMaxWidth().weight(1f)){
+                Row(Modifier.fillMaxSize().then(if(action!=null)Modifier.clickable(role=Role.Button,onClick=action) else Modifier)
+                    .then(if(openMeeting!=null)Modifier.semantics(mergeDescendants=true){contentDescription="Next meeting: $meeting"} else Modifier).padding(horizontal=18.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    glyph(if(meeting!=null)"clock" else "moon",ink)
+                    Text(meeting?:"Pause Work",color=ink,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold,maxLines=if(openMeeting==null)2 else 1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+        WidgetTile(style,picture,Modifier.weight(1f).fillMaxHeight()){
+            Column(Modifier.fillMaxSize().padding(8.dp),verticalArrangement=Arrangement.SpaceEvenly){
+                (0 until 2).forEach{row->Row(Modifier.fillMaxWidth().weight(1f)){
+                    (0 until 2).forEach{column->val app=apps.getOrNull(row*2+column)
+                        if(app==null)Spacer(Modifier.weight(1f)) else BriefIcon(app,ink,accent,style,Modifier.weight(1f).fillMaxHeight()){launch(app.key)}
+                    }
+                }}
+            }
+        }
+    }
+}
+@Composable private fun BriefIcon(app:BriefApp,ink:Color,accent:Color,style:String,modifier:Modifier,open:()->Unit){
+    Box(modifier.clip(RoundedCornerShape(20.dp)).clickable(role=Role.Button,onClick=open)
+        .semantics(mergeDescendants=true){contentDescription=if(app.count>0)"${app.label}, ${app.count} waiting" else "Open ${app.label}"},contentAlignment=Alignment.Center){
+        Box{
+            if(app.icon!=null)Image(app.icon,null,Modifier.padding(4.dp).size(44.dp)) else Text(app.label.take(1),color=ink,style=MaterialTheme.typography.titleLarge)
+            if(app.count>0)Box(Modifier.align(Alignment.TopEnd).heightIn(min=20.dp).widthIn(min=20.dp).background(accent,CircleShape).padding(horizontal=5.dp),contentAlignment=Alignment.Center){
+                Text(BadgeCounts.label(app.count),color=if(style=="frosted")Color.White else HomeSurface.dark,fontSize=12.sp,fontWeight=FontWeight.Bold,maxLines=1)}
         }
     }
 }

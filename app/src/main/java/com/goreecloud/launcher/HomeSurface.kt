@@ -36,7 +36,7 @@ internal object HomeSurface {
     fun of(raw:Map<String,*>,card:String)=(raw[key(card)] as? String)?.takeIf{it in choices(card)}?:choices(card).keys.first()
     val dark=Color(0xFF101C26)
     /** Styles that show the softened wallpaper through them. */
-    val sampled=setOf("blur","frosted")
+    val sampled=setOf("blur","frosted","weather")
     fun ink(style:String)=if(style=="frosted")Color(0xFF14222C) else Color.White
     /** The covering colors, top and bottom. The weather picture uses its own scene. */
     fun cover(style:String,picture:Boolean=false):List<Color> =when(style){
@@ -47,14 +47,27 @@ internal object HomeSurface {
         "solid"->listOf(dark,dark)
         "blur"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.64f))
         "glass"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.70f))
-        else->listOf(Color(0xD014222C),Color(0xB814222C))
+        // Beside the weather picture the other tiles are clear, dark glass.
+        else->if(picture)listOf(dark.copy(alpha=.60f),dark.copy(alpha=.66f)) else listOf(Color(0xD014222C),Color(0xB814222C))
     }
     fun edge(style:String):List<Color> =when(style){
-        "transparent","weather"->listOf(Color.Transparent,Color.Transparent)
+        "transparent"->listOf(Color.Transparent,Color.Transparent)
         "glass"->listOf(Color.White.copy(alpha=.55f),Color.White.copy(alpha=.12f))
         "frosted"->listOf(Color.White,Color.White.copy(alpha=.45f))
         "tinted"->listOf(Color(0xB38EDBE8),Color(0x4068A9B8))
         else->listOf(Color.White.copy(alpha=.26f),Color.White.copy(alpha=.10f))
+    }
+    /** Colors that carry a meaning: enough, water, sun, waiting. Darker on the light material so they stay readable. */
+    fun accent(kind:String,style:String):Color{
+        val light=style=="frosted"
+        return when(kind){
+            "battery"->if(light)Color(0xFF16733A) else Color(0xFF7BE8A0)
+            "low"->if(light)Color(0xFFB3261E) else Color(0xFFFF9C92)
+            "drop"->if(light)Color(0xFF0F5FA3) else Color(0xFF86CBFF)
+            "sun","alarm"->if(light)Color(0xFF8A5200) else Color(0xFFFFD07A)
+            "waiting"->if(light)Color(0xFF9A3412) else Color(0xFFFFB787)
+            else->ink(style)
+        }
     }
     /** Text without a surface needs its own contrast. */
     fun shadow(style:String)=if(style=="transparent")Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1.5f),6f) else null
@@ -76,3 +89,8 @@ internal object HomeSurface {
         drawImage(picture,dstOffset=IntOffset(((w-iw)/2-at.x).toInt(),((h-ih)/2-at.y).toInt()),dstSize=IntSize(iw.toInt(),ih.toInt()),filterQuality=FilterQuality.High)
     }
 }
+/** One rounded piece of a built-in widget. A widget is a few of these side by side instead of one box. */
+@Composable internal fun WidgetTile(style:String,picture:ImageBitmap?,modifier:Modifier,content:@Composable androidx.compose.foundation.layout.BoxScope.()->Unit)=
+    androidx.compose.foundation.layout.Box(modifier.homeSurface(style,TILE_RADIUS,picture),content=content)
+internal val TILE_RADIUS=28.dp
+internal val TILE_GAP=8.dp

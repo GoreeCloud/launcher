@@ -8,30 +8,30 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 
-/** Original pictures rendered for this launcher by tools/wallpapers. Ten for Personal and ten others for Work. */
+/** Original pictures rendered for this launcher by tools/wallpapers. Ten from nature for Personal, ten from technology for Work. */
 internal object WallpaperCollection {
     data class Design(val name:String,val file:String,val category:String)
     val designs=listOf(
-        Design("Evening Tide","ocean","Landscapes"),
-        Design("Violet Range","alpine","Landscapes"),
-        Design("Amber Dunes","dunes","Landscapes"),
-        Design("Northern Sky","aurora","Sky"),
-        Design("Above the Clouds","clouds","Sky"),
-        Design("Full Moon","moon","Sky"),
-        Design("Silk Dawn","silk","Texture"),
+        Design("Evening Tide","ocean","Nature"),
+        Design("Violet Range","alpine","Nature"),
+        Design("Misty Pines","pines","Nature"),
+        Design("Green Leaf","leaf","Nature"),
+        Design("Amber Dunes","dunes","Nature"),
+        Design("Northern Sky","aurora","Nature"),
+        Design("Above the Clouds","clouds","Nature"),
+        Design("Deep Water","deepsea","Nature"),
+        Design("Full Moon","moon","Nature"),
         Design("Blossom","bloom","Nature"),
-        Design("Painted Current","ink","Texture"),
-        Design("Soap Bubbles","bubbles","Light"),
-        Design("Blue Satin","graphite","Texture"),
-        Design("Light Arcs","arcs","Light"),
-        Design("Fluted Glass","fluted","Light"),
-        Design("Colonnade","arcade","Architecture"),
-        Design("Wave Wall","louver","Architecture"),
-        Design("Studio Spheres","spheres","Architecture"),
-        Design("Paper Depths","contour","Texture"),
-        Design("Deep Space","nebula","Sky"),
-        Design("Basalt","basalt","Texture"),
-        Design("Signal Field","particles","Light")
+        Design("Connected World","globe","Technology"),
+        Design("Circuit","circuit","Technology"),
+        Design("Processor","processor","Technology"),
+        Design("Data Hall","datahall","Technology"),
+        Design("Fiber Light","fiber","Technology"),
+        Design("Silicon Wafer","wafer","Technology"),
+        Design("Night City","city","Technology"),
+        Design("Hex Core","hexcore","Technology"),
+        Design("Signal Field","particles","Technology"),
+        Design("Camera Lens","lens","Technology")
     )
     const val PER_HOME=10
     val personal=(0 until PER_HOME).toList()

@@ -3,16 +3,18 @@
 ## Unreleased — 0.20.28 (75) — search, settings, setup, wallpapers
 
 - **Universal Search:** the settings button is gone, and launcher settings opened from a result are no longer blurred behind the search window. Choices sit in one row (All, Apps, Personal, Work, Files, Shortcuts, Contacts, Settings, Web). The best match is a wide row with its own shortcuts. App shortcuts of the Work profile are found too. Launcher settings are results, and their switches work in place. The search key opens the first match, or searches the web when there is none.
-- **GoreeCloud Glance** replaces At a glance: time, date, weather, high and low, and, when they apply, the next alarm, rain, sunset or sunrise and a low battery. It is two rows tall and can be made one row. An existing Glance grows once, only when the row below it is free.
+- **GoreeCloud Glance** replaces At a glance and is made of separate glass tiles: a large time with the date and what comes next, the weather picture with high and low, and rings for battery and rain. It is two rows tall and can be made one row. An existing Glance grows once, only when the row below it is free.
+- **Work Brief** uses the same tiles: what is waiting, the next meeting or Pause Work, and four Work apps.
 - **Dock:** Frosted glass is the default and shows a soft copy of the launcher wallpaper. The earlier Glass style is now Dark glass.
-- **Wallpapers:** the 28 drawn designs are replaced by 20 rendered pictures, 10 for Personal and 10 for Work. A home that used a retired design gets the default of that home.
-- **Settings:** grouped by what they change: Launcher-wide, Personal and Work. The Work tab changes the Work home whichever home is on screen. With one home there is one list.
+- **Wallpapers:** the 28 drawn designs are replaced by 20 rendered pictures: ten from nature for Personal and ten from technology for Work. A home that used a retired design gets the default of that home.
+- **Settings:** a short list of places instead of one long list: Personal home and Work home first, then what both share. A place shows its usual settings by name and value; the others wait behind More options. Search finds all of them.
+- **App drawer:** a Drawer background setting with Frosted glass (default), Blurred, Tinted, Dark glass, Transparent and Solid.
 - **Setup:** eight steps over the chosen wallpaper, with a Work step when the device has a Work profile. Nothing is applied before it is finished.
-- **Home Editor:** Profiles is removed (it stays in Settings). The first button is GoreeCloud AI when that app is installed, and it opens the Work copy when there is one. Previews show the wallpaper of their home.
+- **Home Editor:** Profiles is removed (it stays in Settings). The first button is GoreeCloud AI, drawn as the one-color version of its official icon, when that app is installed. It opens the Work copy when there is one. Previews show the wallpaper of their home.
 - **Widgets:** GoreeCloud widgets come first and other widgets are grouped by app.
 - **Personal home** has no GoreeCloud folder by default when a Work home exists.
-- **App icon:** a new candidate that shows a home with Personal and Work windows. It is not official before the founder approves it.
-- No permission is added. The app is about 3.6 MB larger because of the wallpapers.
+- **App icon:** a home with Personal and Work windows, approved by the founder on December 24, 2026. It replaces Focus Grid.
+- No permission is added. The app is about 4 MB larger because of the wallpapers.
 
 ## Unreleased — 0.20.27 (74) — next Work meeting
 

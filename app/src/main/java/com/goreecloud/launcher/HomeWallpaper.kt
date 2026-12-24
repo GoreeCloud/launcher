@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 internal object HomeWallpaper {
     const val ANDROID="android"
     const val PHOTO="photo"
-    const val DEFAULT_WORK="Blue Satin"
+    const val DEFAULT_WORK="Connected World"
     const val DEFAULT_PERSONAL="Evening Tide"
     fun default(work:Boolean)=if(work)DEFAULT_WORK else DEFAULT_PERSONAL
     val dimRange=0..60

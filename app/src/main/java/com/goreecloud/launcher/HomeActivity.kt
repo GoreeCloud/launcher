@@ -1669,9 +1669,9 @@ class HomeActivity : ComponentActivity() {
             var overview by remember { mutableStateOf(false) }
             var settingsOpen by remember { mutableStateOf(false) }
             var settingsQuery by remember { mutableStateOf("") }
-            var settingsScope by remember { mutableStateOf(SettingScope.LAUNCHER) }
+            var settingsCategory by remember { mutableStateOf<String?>(null) }
             var wallpapersOpen by remember { mutableStateOf(false) }
-            LaunchedEffect(settingsOpen,wallpapersOpen){if(!settingsOpen&&!wallpapersOpen){settingsQuery="";scopeWork=null}}
+            LaunchedEffect(settingsOpen,wallpapersOpen){if(!settingsOpen&&!wallpapersOpen){settingsQuery="";settingsCategory=null;scopeWork=null}}
             var wallpaperChoice by remember { mutableIntStateOf(-1) }
             var overviewStart by remember { mutableIntStateOf(0) }
             var deleteTarget by remember { mutableIntStateOf(-1) }
@@ -2001,45 +2001,46 @@ class HomeActivity : ComponentActivity() {
                 fun modeName(page:Int)=when(homeMode(page)){"frequent"->"Most used · on-device";"recent"->"Most recent · on-device";else->"Manual · fixed layout"}
                 /** [work] is null while there is one home; otherwise the choice belongs to that home only. */
                 fun ranking(work:Boolean?)=item("Home app selection",modeName(if(work==true)WorkSpace.PAGE else if(work==false)WorkSpace.PERSONAL_PAGE else activePage())){if(allowLayoutEdit()){scopeWork=work;draftMode=homeMode(activePage());dialog="homeMode"}}
-                fun dockItem(work:Boolean?)=item("Manage dock apps","${list(dockKey(if(work==true)WorkSpace.PAGE else WorkSpace.PERSONAL_PAGE)).size} pinned · add, remove and reorder"){if(allowLayoutEdit()){scopeWork=work;dialog="manageDock"}}
+                fun dockItem(work:Boolean?)=item("Manage dock apps","${list(dockKey(if(work==true)WorkSpace.PAGE else WorkSpace.PERSONAL_PAGE)).size} pinned"){if(allowLayoutEdit()){scopeWork=work;dialog="manageDock"}}
                 fun wallpaperItem(work:Boolean?)=item("Wallpapers",if(work==null)"Originals and your own photo" else when(val choice=HomeWallpaper.choice(rawPrefs.all,work)){HomeWallpaper.PHOTO->"Your photo";HomeWallpaper.ANDROID->"Android wallpaper";else->choice}){scopeWork=work;wallpapersOpen=true;wallpaperChoice=-1}
                 fun styleItem(title:String,card:String)=item(title,HomeSurface.choices(card).getValue(HomeSurface.of(prefs.all,card))){companionTarget=card;dialog="cardStyle"}
                 fun personalGroup()=SettingGroup("Personal home",listOf(wallpaperItem(false),ranking(false),
-                    item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit()){scopeWork=false;dialog="recommended"}},
+                    item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above the dock"){if(allowLayoutEdit()){scopeWork=false;dialog="recommended"}},
                     dockItem(false),shown("GoreeCloud Glance",HomeCompanions.GLANCE,"Time, weather and what comes next"),styleItem("Glance style",HomeCompanions.GLANCE),weatherItem(),
                     shown("GoreeCloud folder",HomeCompanions.GC,"On your Personal home"),shown("Productivity folder",HomeCompanions.PRODUCTIVITY,"On your Personal home"),
                     item("Favorites","${favorites.size} saved apps"){dialog="favorites"}),SettingScope.PERSONAL)
                 fun workGroup()=SettingGroup("Work home",listOfNotNull(
                     item("Work home",if(workAvailable)"On · pause or remove it" else "Paused · turn on or remove it"){workPrompt="manage"},wallpaperItem(true),ranking(true),dockItem(true),
-                    shown("Work Brief",WorkSpace.BRIEF,"Waiting notifications and your next steps"),styleItem("Work Brief style",WorkSpace.BRIEF),
+                    shown("Work Brief",WorkSpace.BRIEF,"What is waiting at work"),styleItem("Work Brief style",WorkSpace.BRIEF),
                     if(WorkMeeting.supported())item("Next Work meeting",if(prefs.getBoolean(WorkMeeting.ENABLED,false)&&WorkMeeting.granted(this@HomeActivity))"On" else "Off"){dialog="workMeeting"} else null,
                     shown("GoreeCloud folder",WorkSpace.FOLDER,"On your Work home")),SettingScope.WORK)
                 return listOfNotNull(
                     SettingGroup("Getting started",listOf(
-                        item("Setup Wizard","Review recommendations and configure your launcher"){if(allowLayoutEdit())onboarding=true},
-                        item("Tips","Learn and practice home screen gestures"){tipsOpen=true})),
+                        item("Setup Wizard","Go through the setup again"){if(allowLayoutEdit())onboarding=true},
+                        item("Tips","Practice the gestures"){tipsOpen=true})),
                     SettingGroup("Home screen",listOfNotNull(
                         if(twoHomes())null
                         else item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
-                        item("Lock home & dock editing",if(layoutLocked)"Locked · tap to unlock" else "Unlocked · prevents accidental layout changes"){dialog="layoutLock"},
+                        item("Lock home & dock editing",if(layoutLocked)"Locked" else "Unlocked"){dialog="layoutLock"},
                         item("Home grid","$rows rows × $columns columns"){if(allowLayoutEdit())dialog="rows"},
-                        item("Home grid columns","$columns across · ${HomeDefaults.homeCount(columns)} recommended apps"){if(allowLayoutEdit())dialog="columns"},
+                        item("Home grid columns","$columns across"){if(allowLayoutEdit())dialog="columns"},
                         item("Home spacing","Up and down ${gapName(homeRowGap())} · side to side ${gapName(homeGap())}"){if(allowLayoutEdit())dialog="homeSpacing"},
                         item("Reset home grid","6 rows × 5 columns"){if(allowLayoutEdit())changeHomeGrid(6,5)},
                         if(two)null else defaultItems(),if(two)null else weatherItem(),if(two)null else ranking(null),
-                        if(two)null else item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above dock; replace after confirmation"){if(allowLayoutEdit())dialog="recommended"},
+                        if(two)null else item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above the dock"){if(allowLayoutEdit())dialog="recommended"},
                         if(two)null else item("Work profile","Set up a separate Work home when Android has a Work profile"){workPrompt=if(workCandidate()!=null)"setup" else "single"})),
                     if(two)personalGroup() else null,
                     if(two)workGroup() else null,
                     SettingGroup("Dock",listOfNotNull(
                         item("Dock",if(showDock)"Visible" else "Hidden",showDock){if(allowLayoutEdit()){prefs.edit{putBoolean("show_dock",!showDock)};revision++}},
-                        item("Dock apps per page","$dockSlots apps · keeps all pinned apps"){if(allowLayoutEdit())dialog="dockSlots"},
+                        item("Dock apps per page","$dockSlots apps"){if(allowLayoutEdit())dialog="dockSlots"},
                         if(two)null else dockItem(null),
                         item("Dock appearance",DockLayout.styles.getValue(dockStyle)){dialog="dockStyle"},
                         item("Dock icon size",if(dockIconOverride in DockLayout.iconSizes)"$dockPreferredIconSize dp · fits available width" else "Follow home · $dockPreferredIconSize dp"){if(allowLayoutEdit())dialog="dockIconSize"},
                         item("Dock icon labels",if(dockLabels)"Shown" else "Hidden",dockLabels){if(allowLayoutEdit()){prefs.edit{putBoolean("dock_labels",!dockLabels)};revision++}},
                         item("Dock pages",prefs.getInt("dock_pages",1).let{pages->val extra=dockShown().size-dockRoom();if(DockLayout.paged(pages))"On · $pages pages, adds more when needed" else if(extra>0)"Off · $extra saved ${if(extra==1)"app" else "apps"} not shown" else "Off · one page"}){if(allowLayoutEdit())dialog="dockPages"})),
                     SettingGroup("App drawer",listOfNotNull(
+                        item("Drawer background",DrawerSurface.styles.getValue(DrawerSurface.style(prefs.getString(DrawerSurface.KEY,null)))){dialog="drawerSurface"},
                         item("Drawer rows","$drawerRows visible rows"){dialog="drawer_rows"},
                         item("Drawer columns","$drawerColumns across"){dialog="drawer_columns"},
                         item("Categories",if(showCategories)"Shown" else "Hidden",showCategories){prefs.edit{putBoolean("drawer_categories",!showCategories)};drawerCategory=null;revision++},
@@ -2047,35 +2048,38 @@ class HomeActivity : ComponentActivity() {
                         item("Manage hidden apps","${hidden.size} hidden shortcuts"){dialog="hidden"},
                         if(two)null else item("Favorites","${favorites.size} saved apps"){dialog="favorites"})),
                     SettingGroup("Folders",listOf(
-                        item("Folder appearance","Preview, shape, labels, color and opacity"){folderHome="settings";folderDirect=false;dialog="folderAppearance"},
-                        item("Folder window","Grid, scrolling, sorting and window style"){folderHome="settings";folderDirect=false;dialog="folderWindow"},
+                        item("Folder appearance","Shape, labels and color"){folderHome="settings";folderDirect=false;dialog="folderAppearance"},
+                        item("Folder window","Grid, scrolling and sorting"){folderHome="settings";folderDirect=false;dialog="folderWindow"},
                         item("Folder search","Find apps inside a folder",FolderPreferences.from(prefs.all).search){prefs.edit{putBoolean("folder_search",!FolderPreferences.from(prefs.all).search)};revision++})),
                     SettingGroup("Universal Search",listOf(
                         item("Search presentation",SearchPresentation.modes.getValue(searchMode)){dialog="searchMode"},
                         item("Home swipe-down","Universal Search opens only with this home gesture"){dialog="swipe_down"},
                         item("Search suggestions",if(searchHistoryEnabled())"Frequent and Recent enabled · on-device" else "Frequent and Recent history off",searchHistoryEnabled()){setSearchHistory(!searchHistoryEnabled())},
-                        item("Search privacy","Local search · explicit AI consent · no query history"){dialog="searchPrivacy"})+localSearchSettings{dialog=it}),
+                        item("Search privacy","Your searches are not saved"){dialog="searchPrivacy"})+localSearchSettings{dialog=it}),
                     SettingGroup("Appearance",listOfNotNull(
                         if(two)null else wallpaperItem(null),
-                        item("Choose own wallpaper","Change the Android wallpaper instead"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
+                        item("Choose own wallpaper","Change the Android wallpaper"){runCatching{startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER),"Wallpaper"))}.onFailure{toast("Wallpaper picker unavailable")}},
                         item("Icon size","$iconSize dp"){dialog="size"},
                         item("Icon labels",if(labels)"Shown" else "Hidden",labels){prefs.edit{putBoolean("labels",!labels)};revision++},
                         item("Personal app badges",if(personalBadges)"Shown" else "Off · work badges always shown",personalBadges){prefs.edit{putBoolean("search_standard_badges",!personalBadges)};revision++},
                         item("Icon shape",shape.replaceFirstChar{it.uppercase()}){dialog="shape"},
                         item("Icon pack",packName.ifBlank{"System icons"}){dialog="packs"},
                         item("Launcher theme",if(light)"Light" else "Dark"){prefs.edit{putBoolean("light_drawer",!light)};revision++})),
-                    SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default · open Android Home app settings" else "Choose GoreeCloud Launcher in Android Home app settings"){defaultHome()},item("Request Android Home role","Alternative system approval if Home settings does not work"){requestHomeRole()},item("Create folders by dragging (preview)",if(folderDrops)"On · hold over icon to group" else "Off · existing folders accept apps",folderDrops){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
+                    SettingGroup("Gestures & interaction",listOf(item("Home gestures","Swipe up, swipe down and double tap"){dialog="gestures"},item("Set as default launcher",if(isDefaultHome())"Current default" else "Not the default yet"){defaultHome()},item("Request Android Home role","Another way to become the default"){requestHomeRole()},item("Create folders by dragging (preview)",if(folderDrops)"On · hold over icon to group" else "Off · existing folders accept apps",folderDrops){prefs.edit{putBoolean("folder_drop_enabled",!folderDrops)};revision++})),
                     SettingGroup("Notification badges",listOf(
                         item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
-                        item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Manage or revoke access" else "Permission setup and restricted settings"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
-                    SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","Local portable layout file"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Delete local recommendation counts"){dialog="clearHistory"},item("Privacy & about","Local search, opt-in AI, no telemetry"){dialog="about"})+
+                        item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Allowed" else "Not allowed yet"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
+                    SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","A layout file you keep"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Start the ranking again"){dialog="clearHistory"},item("Privacy & about","Version, privacy and licenses"){dialog="about"})+
                         if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                 )
             }
             val backdrop=if(opaqueOverlay)1f else drawerProgress.coerceIn(0f,1f)
-            val backdropColor=scheme.background
+            val drawerStyle=DrawerSurface.style(prefs.getString(DrawerSurface.KEY,null))
+            val drawerScheme=remember(scheme,drawerStyle,light){DrawerSurface.scheme(this@HomeActivity,scheme,drawerStyle,light)}
+            val backdropColors=(if(opaqueOverlay)listOf(scheme.background,scheme.background) else DrawerSurface.cover(drawerStyle,light,scheme.background)).map{it.copy(alpha=it.alpha*backdrop)}
+            val drawerBlur=if(!opaqueOverlay&&DrawerSurface.softened(drawerStyle))DrawerSurface.BLUR*backdrop else 0f
             // Setup is always light text over a darkened wallpaper.
-            val darkStatusIcons=LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)&&!onboarding
+            val darkStatusIcons=LauncherPresentation.darkStatusIcons(if(opaqueOverlay)light else DrawerSurface.light(drawerStyle,light),opaqueOverlay,backdrop)&&!onboarding
             SideEffect {
                 WindowInsetsControllerCompat(window,window.decorView).isAppearanceLightStatusBars = darkStatusIcons
                 // Navigation follows the surface that actually continues behind it.
@@ -2119,9 +2123,10 @@ class HomeActivity : ComponentActivity() {
             // Every menu, pop-up and Universal Search is glass; an open folder follows its chosen surface.
             val softened=if(folderOpen)FolderPreferences.from(prefs.all).tone in setOf("frosted","glass")
                 else dialog.isNotBlank()&&dialog!="settings"&&dialog!="widgets"||(searchOverlay!=null&&!opaqueOverlay)||rankingExit!=null||workPrompt.isNotBlank()||importCandidate!=null
-            LaunchedEffect(softened){window.softenBehind(softened,resources.displayMetrics.density)}
-            if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager,if(softened)Modifier.blur(24.dp) else Modifier)
-            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(backdropColor.copy(alpha=backdrop))) {
+            val androidBehind=softened||drawerBlur>0f
+            LaunchedEffect(androidBehind){window.softenBehind(androidBehind,resources.displayMetrics.density)}
+            if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager,if(softened)Modifier.blur(24.dp) else if(drawerBlur>0f)Modifier.blur(drawerBlur.dp) else Modifier)
+            Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(Brush.verticalGradient(backdropColors))) {
                 Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
                     if(onboarding){
                         Unit // Setup covers the whole window and is drawn below.
@@ -2130,7 +2135,7 @@ class HomeActivity : ComponentActivity() {
                     }else if(wallpapersOpen){
                         WallpaperPage(wallpaperChoice,{wallpaperChoice=it}){wallpapersOpen=false}
                     }else if(settingsOpen){
-                        LauncherSettingsPage(settingGroups(),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)},categoryGlyph={kind,ink,size->Glyph(kind,ink,size)},initialQuery=settingsQuery,initialScope=settingsScope,onScope={settingsScope=it})
+                        LauncherSettingsPage(settingGroups(),back={settingsOpen=false},backGlyph={Glyph("back",scheme.onSurface)},searchGlyph={Glyph("search",scheme.onSurfaceVariant)},clearGlyph={Glyph("close",scheme.onSurfaceVariant)},glyph={kind,ink,size->Glyph(kind,ink,size)},initialQuery=settingsQuery,initialCategory=settingsCategory,onCategory={settingsCategory=it})
                     }else if(overview) {
                         val editorLoops=count>=3
                         val editorPager=key(count){rememberPagerState(
@@ -2205,9 +2210,9 @@ class HomeActivity : ComponentActivity() {
                             )
                             val ai=ecosystemAi()
                             Column {
-                                (listOfNotNull(ai?.let{Triple("GoreeCloud AI","ai"){overview=false;launchApp(it.key)}})+actions).chunked(actionColumns).forEach{line->
+                                (listOfNotNull(ai?.let{Triple("GoreeCloud AI","goreecloud-ai"){overview=false;launchApp(it.key)}})+actions).chunked(actionColumns).forEach{line->
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.Top){
-                                        line.forEach{(label,kind,action)->EditorAction(label,kind,Modifier.weight(1f),if(kind=="ai")ai?.icon else null,action)}
+                                        line.forEach{(label,kind,action)->EditorAction(label,kind,Modifier.weight(1f),action)}
                                     }
                                 }
                             }
@@ -2226,7 +2231,8 @@ class HomeActivity : ComponentActivity() {
                             awaitPointerEventScope{while(true)awaitPointerEvent(PointerEventPass.Initial).changes.forEach{it.consume()}}
                         }
                         Column(Modifier.fillMaxSize().then(inputGuard)){
-                        if(showDrawer){
+                        if(showDrawer)MaterialTheme(colorScheme=drawerScheme,shapes=MaterialTheme.shapes,typography=MaterialTheme.typography){CompositionLocalProvider(LocalContentColor provides drawerScheme.onSurface){
+                        @Suppress("NAME_SHADOWING") val scheme=drawerScheme
                         val drawerState=rememberLazyGridState()
                         LaunchedEffect(drawerProfile){drawerState.scrollToItem(0)}
                         var drawerBaseHeight by remember { mutableIntStateOf(0) }
@@ -2275,7 +2281,7 @@ class HomeActivity : ComponentActivity() {
                                 trailingIcon={if(query.isNotEmpty())GlyphButton("Clear search","close"){query=""}else GlyphButton("Close drawer search","close"){temporarySearch=false;query="";focusSearch=false;keyboard?.hide()}},
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                                 keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),
-                                colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=scheme.surface,unfocusedContainerColor=scheme.surface,
+                                colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=scheme.surfaceContainerHigh,unfocusedContainerColor=scheme.surfaceContainerHigh,
                                     focusedBorderColor=scheme.primary,unfocusedBorderColor=scheme.outlineVariant))
                             LaunchedEffect(focusSearch,acceptsInput){if(focusSearch&&acceptsInput){focusRequester.requestFocus();keyboard?.show();focusSearch=false}}
                         }
@@ -2340,7 +2346,7 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                         }
-                    } else {
+                    }} else {
                         if(apps.isEmpty()&&(appsLoading||appsLoadFailed)){
                             if(appsLoadFailed)TextButton(onClick={loadApps()},modifier=Modifier.fillMaxWidth()){Text("Apps could not load · Retry",color=Color.White)}
                             else LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=12.dp).height(2.dp),color=Color.White.copy(alpha=.85f),trackColor=Color.White.copy(alpha=.15f))
@@ -2607,6 +2613,10 @@ class HomeActivity : ComponentActivity() {
                 "dockStyle" -> DockAppearancePicker(dockStyle,Color(getColor(R.color.gc_dark_surface)),{dialog="settings"}){value->
                     if(prefs.edit().putString("dock_style",value).commit()){revision++;dialog="settings"}
                     else toast("Could not save dock appearance")
+                }
+                "drawerSurface" -> DrawerSurfacePicker(drawerStyle,light,scheme.background,{dialog="settings"}){value->
+                    if(prefs.edit().putString(DrawerSurface.KEY,value).commit()){revision++;dialog="settings"}
+                    else toast("Could not save the drawer background")
                 }
                 "dockIconSize" -> Menu("Dock icon size",{dialog="settings"},
                     listOf(("Follow home"+if(dockIconOverride !in DockLayout.iconSizes)" (selected)" else "") to {if(allowLayoutEdit()){prefs.edit{remove("dock_icon_size")};revision++;dialog="settings"}})+
@@ -3336,10 +3346,9 @@ class HomeActivity : ComponentActivity() {
         fun find(from:Collection<InstalledApp>)=from.mapNotNull{a->EcosystemApps.aiRank(packageOf(a.key).orEmpty())?.let{it to a}}.minByOrNull{it.first}?.second
         return find(if(workAvailable)workIndex.values else emptyList())?:find(apps)
     }
-    @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,icon:android.graphics.drawable.Drawable?=null,action:()->Unit){
-        val image=remember(icon){runCatching{icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
+    @Composable private fun EditorAction(label:String,kind:String,modifier:Modifier,action:()->Unit){
         Column(modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).clickable(role=androidx.compose.ui.semantics.Role.Button,onClick=action).heightIn(min=48.dp).padding(horizontal=2.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){if(image!=null)Image(image,null,Modifier.size(28.dp)) else Glyph(kind,Color.White)}
+            Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){Glyph(kind,Color.White)}
             Text(label,color=Color.White,style=MaterialTheme.typography.labelSmall,minLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
@@ -3347,6 +3356,7 @@ class HomeActivity : ComponentActivity() {
         IconButton(onClick=action,modifier=Modifier.semantics{contentDescription=label}){Glyph(kind,MaterialTheme.colorScheme.onSurface)}
     }
     @Composable private fun Glyph(kind:String,tint:Color,size:Dp=23.dp,modifier:Modifier=Modifier){
+        if(kind=="goreecloud-ai"){Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_goreecloud_ai),null,tint=tint,modifier=modifier.size(size));return}
         val vector=remember(kind){ImageVector.Builder(kind,24.dp,24.dp,24f,24f).apply{
             val outline=LauncherGlyphs.paths[kind]
             if(outline!=null)addPath(androidx.compose.ui.graphics.vector.addPathNodes(outline),stroke=SolidColor(Color.Black),strokeLineWidth=1.8f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round)
@@ -3545,7 +3555,7 @@ class HomeActivity : ComponentActivity() {
                 if(fixedDrawerIcon)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp),
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis,
-                    style=LocalTextStyle.current.copy(shadow=if((dock&&fg==Color.White)||stableHome&&!fixedDrawerIcon)
+                    style=LocalTextStyle.current.copy(shadow=if(fg==Color.White||stableHome&&!fixedDrawerIcon)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
                 else if(folderLabel)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
                     modifier=Modifier.fillMaxWidth().padding(start=5.dp,end=5.dp,top=4.dp),
@@ -3936,7 +3946,7 @@ class HomeActivity : ComponentActivity() {
             if(folder)add("Open folder" to {open("companionFolder")}) else {
                 if(target==HomeCompanions.GLANCE)add("Weather settings" to {open("glanceWeather")}) else{
                     add("Notification counts" to {open("notificationBadges")})
-                    if(WorkMeeting.supported())add("Next meeting" to {open("workMeeting")})
+                    if(WorkMeeting.supported())add("Next meeting" to {open("workMeeting")});add("Pause Work" to {open("");pauseWork(true)})
                 }
                 add("Style" to {open("cardStyle")})
                 if(!locked){
@@ -3985,7 +3995,7 @@ class HomeActivity : ComponentActivity() {
         }
         val meeting=answer?.meeting
         val line=if(meeting!=null)WorkMeeting.line(meeting,now,WorkMeeting.time(this)) else answer?.reason
-        WorkBriefCard(access,WorkBrief.headline(access,waiting),apps,waiting.isNotEmpty(),recent.isNotEmpty(),line,meeting?.let{{if(!WorkMeeting.open(this,it))toast("Your Work calendar app cannot open this meeting from here")}},style,cardPicture(style,true),{kind,ink->Glyph(kind,ink,22.dp)},{launchApp(it)},allow,{pauseWork(true)},interaction)
+        WorkBriefCard(access,WorkBrief.headline(access,waiting),apps,line,meeting?.let{{if(!WorkMeeting.open(this,it))toast("Your Work calendar app cannot open this meeting from here")}},style,cardPicture(style,true),{kind,ink->Glyph(kind,ink,18.dp)},{launchApp(it)},allow,{pauseWork(true)},interaction)
     }
     @Composable private fun WorkMeetingDialog(close:()->Unit){
         observeSettings()

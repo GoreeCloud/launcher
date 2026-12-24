@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.Context
 import android.os.BatteryManager
 import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,9 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +44,19 @@ internal object GlanceExtras {
         val low=lowBattery(level,charging)
         return listOfNotNull(battery.takeIf{low},alarm?.takeIf{soon(it,now)}?.let{Fact("alarm",time(it))},today?.rain?.takeIf{it>=10}?.let{Fact("drop","Rain $it%")},
             today?.let{sun(it,now)}?.let{Fact("sun","${it.first} ${time(it.second)}")},battery.takeIf{!low})
+    }
+    data class Gauge(val kind:String,val value:Int)
+    /** Percentages that read faster as a ring than as a sentence. */
+    fun gauges(facts:List<Fact>)=facts.filter{it.kind=="battery"||it.kind=="drop"}.mapNotNull{fact->
+        Regex("\\d+").find(fact.text)?.value?.toIntOrNull()?.takeIf{it in 0..100}?.let{Gauge(if(fact.kind=="battery"&&it<=15)"low" else fact.kind,it)}}.sortedBy{it.kind=="drop"}
+    /** What comes next in time: an alarm before the sun. */
+    fun next(facts:List<Fact>)=facts.firstOrNull{it.kind=="alarm"}?:facts.firstOrNull{it.kind=="sun"}
+    /** "9:41 AM" is a large 9:41 with a small AM. */
+    fun clock(time:String):Pair<String,String>{
+        val at=time.indexOfFirst{it.isWhitespace()||it=='\u202f'||it=='\u00a0'}
+        if(at<=0)return time to ""
+        val (head,tail)=time.substring(0,at) to time.substring(at+1)
+        return if(head.any(Char::isDigit))head to tail else tail to head
     }
     fun read(context:Context,now:Long,today:GlanceWeather.Today?):List<Fact>{
         val battery=runCatching{context.getSystemService(BatteryManager::class.java)}.getOrNull()
@@ -65,43 +83,72 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
     val ink=HomeSurface.ink(style);val soft=ink.copy(alpha=.92f);val shadow=HomeSurface.shadow(style)
     fun TextStyle.onCard()=if(shadow!=null)copy(shadow=shadow) else this
     @Composable fun Line(text:String,textStyle:TextStyle,color:Color=ink,weight:FontWeight?=null)=Text(text,style=textStyle.onCard(),color=color,fontWeight=weight,maxLines=1,overflow=TextOverflow.Ellipsis)
-    val temperature=shown?.temperature(fahrenheit)?:"Weather"
-    val condition=shown?.let{it.description().orEmpty()+if(stale)" · cached" else ""}?:if(!authorized)"Set up" else status
-    Surface(Modifier.fillMaxWidth().padding(4.dp).height((height-8).coerceAtLeast(48).dp).then(interaction)
-        .semantics{contentDescription="GoreeCloud Glance";stateDescription=(listOf(date,time,weather)+facts.map{it.text}).filter{it.isNotBlank()}.joinToString(", ")},
-        shape=RoundedCornerShape(24.dp),color=Color.Transparent,contentColor=ink){
-      Box(contentAlignment=Alignment.Center){
-        if(scene!=null&&style=="weather")WeatherBackdrop(scene,animate,Modifier.matchParentSize())
-        else Box(Modifier.matchParentSize().homeSurface(style,24.dp,picture))
-        if(full)Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=10.dp),verticalArrangement=Arrangement.SpaceBetween){
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    val temperature=shown?.temperature(fahrenheit)
+    val condition=shown?.let{it.description().orEmpty()+if(stale)" · cached" else ""}?:if(!authorized)"Set up weather" else status
+    val (digits,half)=GlanceExtras.clock(time)
+    // Large type grows a little with the system text size, never past its tile.
+    val grow=LocalDensity.current.fontScale.coerceAtLeast(1f)
+    fun big(size:Int)=(size/grow*minOf(grow,1.15f)).sp
+    @Composable fun Clock(size:Int,modifier:Modifier=Modifier)=Row(modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClickLabel="Open clock",onClick=openClock),verticalAlignment=Alignment.Bottom){
+        Text(digits,style=TextStyle(fontSize=big(size),lineHeight=big(size),letterSpacing=(-size*.035f/grow).sp,fontWeight=FontWeight.SemiBold,platformStyle=PlatformTextStyle(includeFontPadding=false)).onCard(),color=ink,maxLines=1,softWrap=false)
+        if(half.isNotBlank())Text(half,style=TextStyle(fontSize=big(size/3),fontWeight=FontWeight.SemiBold).onCard(),color=soft,maxLines=1,modifier=Modifier.padding(start=5.dp,bottom=(size/9).dp))
+    }
+    @Composable fun Weather(modifier:Modifier){
+        val scenic=scene!=null&&style=="weather"
+        Box(modifier.then(if(scenic)Modifier.clip(RoundedCornerShape(TILE_RADIUS)) else Modifier.homeSurface(style,TILE_RADIUS,picture))){
+            if(scenic)WeatherBackdrop(scene!!,animate,Modifier.matchParentSize())
+            Row(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                if(scene!=null)WeatherIcon(scene,Modifier.size(38.dp)) else glyph("cloud",ink)
                 Column(Modifier.weight(1f)){
-                    Text(time,style=MaterialTheme.typography.displaySmall.copy(fontSize=40.sp,lineHeight=44.sp,letterSpacing=(-.5).sp).onCard(),fontWeight=FontWeight.Medium,maxLines=1,
-                        modifier=Modifier.clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel="Open clock",onClick=openClock))
-                    Line(date,MaterialTheme.typography.bodyLarge,soft)
-                }
-                if(weatherEnabled)Column(horizontalAlignment=Alignment.End){
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(scene!=null)WeatherIcon(scene,Modifier.size(40.dp))
-                        Line(temperature,if(shown!=null)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,weight=FontWeight.Medium)
-                    }
-                    Line(condition,MaterialTheme.typography.bodyMedium,soft)
-                    shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.bodySmall,soft)}
+                    if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
+                    Line(condition,MaterialTheme.typography.labelLarge,if(temperature!=null)soft else ink)
+                    shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
                 }
             }
-            if(facts.isNotEmpty())Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically){
-                facts.take(3).forEach{fact->Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){glyph(fact.kind,soft);Line(fact.text,MaterialTheme.typography.labelLarge)}}
-            }
-        }else Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
-                Line(date,MaterialTheme.typography.titleMedium,weight=FontWeight.SemiBold)
-                Line((listOf(time)+facts.take(1).map{if(it.kind=="battery")"Battery ${it.text}" else if(it.kind=="alarm")"Alarm ${it.text}" else it.text}).joinToString(" · "),MaterialTheme.typography.bodyMedium,soft)
-            }
-            if(weatherEnabled)Column(horizontalAlignment=Alignment.End){
-                Line(temperature,MaterialTheme.typography.titleMedium,weight=FontWeight.SemiBold);Line(condition,MaterialTheme.typography.bodySmall,soft)
-            }
-            if(scene!=null)WeatherIcon(scene,Modifier.size(44.dp))
         }
-      }
+    }
+    @Composable fun Gauges(modifier:Modifier)=WidgetTile(style,picture,modifier){
+        val gauges=GlanceExtras.gauges(facts).take(2)
+        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
+            gauges.forEach{gauge->Ring(gauge,ink,HomeSurface.accent(gauge.kind,style),shadow){glyph(if(gauge.kind=="drop")"drop" else "battery",it)}}
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(4.dp).height((height-8).coerceAtLeast(48).dp).then(interaction)
+        .semantics{contentDescription="GoreeCloud Glance";stateDescription=(listOf(date,time,weather)+facts.map{it.text}).filter{it.isNotBlank()}.joinToString(", ")}){
+        val gauges=GlanceExtras.gauges(facts).isNotEmpty()
+        if(full)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
+            WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=14.dp),verticalArrangement=Arrangement.SpaceBetween){
+                    Line(date,MaterialTheme.typography.titleSmall,soft,FontWeight.Medium)
+                    Clock(56)
+                    val next=GlanceExtras.next(facts)
+                    if(next!=null)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        glyph(next.kind,HomeSurface.accent(next.kind,style));Line(if(next.kind=="alarm")"Alarm ${next.text}" else next.text,MaterialTheme.typography.labelLarge)
+                    }else Spacer(Modifier.height(4.dp))
+                }
+            }
+            if(weatherEnabled||gauges)Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(TILE_GAP)){
+                if(weatherEnabled)Weather(Modifier.fillMaxWidth().weight(1.12f))
+                if(gauges)Gauges(Modifier.fillMaxWidth().weight(1f))
+            }
+        }else Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
+            WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){Clock(30);Line(date,MaterialTheme.typography.labelLarge,soft)}
+            }
+            if(weatherEnabled)Weather(Modifier.weight(1f).fillMaxHeight()) else if(gauges)Gauges(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** A percentage as an open ring, with its value inside and its meaning in the gap. */
+@Composable private fun Ring(gauge:GlanceExtras.Gauge,ink:Color,accent:Color,shadow:androidx.compose.ui.graphics.Shadow?,glyph:@Composable (Color)->Unit){
+    Box(Modifier.size(52.dp),contentAlignment=Alignment.Center){
+        Canvas(Modifier.fillMaxSize().padding(3.dp)){
+            val stroke=Stroke(5.dp.toPx(),cap=StrokeCap.Round)
+            drawArc(ink.copy(alpha=.20f),130f,280f,false,style=stroke)
+            if(gauge.value>0)drawArc(accent,130f,280f*gauge.value/100f,false,style=stroke)
+        }
+        Text("${gauge.value}",style=TextStyle(fontSize=(15/LocalDensity.current.fontScale.coerceAtLeast(1f)).sp,fontWeight=FontWeight.SemiBold,shadow=shadow),color=ink,maxLines=1)
+        Box(Modifier.align(Alignment.BottomCenter).size(15.dp),contentAlignment=Alignment.Center){glyph(accent)}
     }
 }

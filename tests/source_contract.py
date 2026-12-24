@@ -248,7 +248,7 @@ class ManifestTests(unittest.TestCase):
         for call in (".insert(",".update(",".delete(","putString","Log.","HttpURLConnection","DESCRIPTION","ATTENDEE","ORGANIZER"):self.assertNotIn(call,meeting)
         # Android refuses when this launcher is missing in Work or the organization blocks it. The card says which, also while notifications wait.
         self.assertIn("is UnsupportedOperationException->Answer(null,BLOCKED)",meeting);self.assertIn("!copyInWork->Answer(null,NEEDS_COPY)",meeting)
-        self.assertIn("if(openMeeting==null)Text(meeting?:",(base/"WorkBrief.kt").read_text())
+        self.assertIn('Text(meeting?:"Pause Work"',(base/"WorkBrief.kt").read_text())
         # An empty answer may still hide a meeting of another calendar.
         self.assertNotIn("No meetings",meeting+activity)
         for source in base.glob("*.kt"):
@@ -369,12 +369,12 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn('Text("Delete empty")',activity)
         self.assertNotIn('Editing recommendations switches to Manual',activity)
         self.assertIn('overview=false}else scope.launch',activity)
-        self.assertIn('LauncherPresentation.darkStatusIcons(light,opaqueOverlay,backdrop)',activity)
+        self.assertIn('LauncherPresentation.darkStatusIcons(if(opaqueOverlay)light else DrawerSurface.light(drawerStyle,light),opaqueOverlay,backdrop)',activity)
         self.assertIn('contentDescription="Edit shortcuts"',activity)
         footer=activity[activity.index('val actions=listOf<Triple<String,String,()->Unit>>('):activity.index('.chunked(actionColumns)')]
         self.assertEqual(re.findall(r'Triple\("([^"]+)"',footer),['Wallpapers','Widgets','Settings','GoreeCloud AI'])
         # GoreeCloud AI is added in front, from Work first, and only where it is installed.
-        self.assertIn('(listOfNotNull(ai?.let{Triple("GoreeCloud AI","ai"){overview=false;launchApp(it.key)}})+actions)',footer)
+        self.assertIn('(listOfNotNull(ai?.let{Triple("GoreeCloud AI","goreecloud-ai"){overview=false;launchApp(it.key)}})+actions)',footer)
         self.assertIn("return find(if(workAvailable)workIndex.values else emptyList())?:find(apps)",activity)
         self.assertIn('TextButton(onClick={finishEditing();dragHint=""})',activity)
         self.assertIn('stableHome=true',activity)
@@ -561,29 +561,24 @@ class ManifestTests(unittest.TestCase):
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("semantics{heading()}",settings)
         self.assertIn("clickable(role=Role.Button,onClick=onClick)",settings)
-        self.assertIn("listState.scrollToItem(index.takeIf",settings)
-        self.assertIn("visible.takeWhile{it.title!=initialGroup}",settings)
         self.assertNotIn("SearchSettingsGroup(",search)
         self.assertIn("SettingsHeader(title,back=",search)
         self.assertIn("toggleable(value=checked,role=Role.Switch",search)
         self.assertIn("Switch(checked=checked,onCheckedChange=null)",search)
-        # Flat, color-coded list: no per-row card fill, and direct preferences announce a switch.
-        row=settings[settings.index("private fun SettingRow"):settings.index("private fun SettingsRail")]
-        self.assertNotIn("surfaceContainer",row)
+        # A calm list of places first; a place shows names and values only, without a fill per row, and switches announce themselves.
+        row=settings[settings.index("private fun SettingRow"):settings.index("/** Shared settings toolbar")]
+        self.assertNotIn("surfaceContainer",row);self.assertNotIn("glyph(",row)
         self.assertIn("toggleable(value=entry.checked,role=Role.Switch",row)
         self.assertIn("Switch(checked=entry.checked,onCheckedChange=null)",row)
-        self.assertIn("selectable(selected=selected,role=Role.Tab",settings)
-        self.assertIn("items(group.entries.size,key=",settings)
-        self.assertIn(",CategoryTones.of(group.title,scheme).ink)",settings)
-        # Every setting names what it changes; one scope is on screen at a time and a search covers all of them.
-        self.assertIn("SettingsCatalog.ordered(groups).filter{!scoped||query.isNotBlank()||it.scope==scopeNow}.map",settings)
+        # Homes come before what both share, less used settings wait behind one row, and search covers all of them.
+        self.assertIn('if(section=="Homes")"Your homes"',settings);self.assertIn("SettingsCatalog.split(group.entries)",settings);self.assertIn('Text("More options"',settings)
         for scope in ('LAUNCHER("Launcher-wide"','PERSONAL("Personal"','WORK("Work"'):self.assertIn(scope,settings)
         self.assertIn("SettingScope.PERSONAL)",activity);self.assertIn("SettingScope.WORK)",activity)
-        self.assertIn("BackHandler(enabled=query.isNotBlank())",settings)
+        self.assertIn("BackHandler(enabled=query.isNotBlank()||open!=null)",settings)
         self.assertNotIn('Text("All settings")',settings)
         self.assertNotIn('category=entry.title',settings)
         self.assertIn("group.entries.filter{SettingsSearch.matches",settings)
-        self.assertIn(".heightIn(min=56.dp)",settings)
+        self.assertIn(".heightIn(min=64.dp)",settings)
         self.assertIn('SettingGroup("Dock"',activity)
         self.assertIn("+localSearchSettings{dialog=it}",activity)
         self.assertIn("LauncherSearchField(query",settings)

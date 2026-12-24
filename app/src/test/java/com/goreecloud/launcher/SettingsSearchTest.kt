@@ -29,7 +29,7 @@ class SettingsSearchTest{
         val titles=SettingsCatalog.categories.map{it.title}
         assertEquals(titles.size,titles.distinct().size)
         val sections=SettingsCatalog.sections(titles.toSet())
-        assertEquals(listOf("Screens","Look & behavior","General"),sections.keys.toList())
+        assertEquals(listOf("Homes","Launcher-wide"),sections.keys.toList())
         assertEquals(titles.size,sections.values.flatten().size)
         assertEquals(listOf("Folders"),SettingsCatalog.sections(setOf("Folders","Unknown")).values.flatten().map{it.title})
         assertTrue(SettingsCatalog.sections(emptySet()).isEmpty())

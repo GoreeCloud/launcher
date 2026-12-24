@@ -15,6 +15,7 @@ internal object SettingsSearch {
         "Home grid columns" to "workspace layout density width",
         "Dock apps per page" to "bottom bar capacity slots",
         "Manage dock apps" to "bottom bar pins shortcuts",
+        "Drawer background" to "app drawer transparency blurred blur frosted frost glass tinted transparent solid",
         "Dock appearance" to "bottom bar background glass transparency frosted frost dark tinted light solid clear",
         "Dock pages" to "bottom bar pagination overflow off on multiple",
         "Manage hidden apps" to "hide unhide reveal",

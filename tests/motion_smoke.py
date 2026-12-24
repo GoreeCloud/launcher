@@ -15,6 +15,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from search_focus import focused_search_input
 from editor_preview import active_editor_preview
+from settings_route import next_tap
 
 PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
@@ -149,6 +150,9 @@ def touch(*parts):
     run("shell","input",*map(str,parts))
 def tap(label,key="text"):
     touch("tap",*center(wait_for(label,key)))
+def leave_settings():
+    """Close settings from the list of places or from inside one of them."""
+    tap("Close settings","content-desc")
 def home_rows(top,bottom,rows=6,icon=48,gap=16):
     """Top of the first line and line height of a page without widgets on top, at the default spacing, in pixels."""
     density=int(re.findall(r"density: (\d+)",run("shell","wm","density"))[-1])/160
@@ -200,6 +204,10 @@ def settings_item(label,click=True,key="text"):
         if n is not None:
             if click: touch("tap",*center(n))
             return n
+        step=next_tap(nodes,label) if key=="text" else None
+        if step is not None:
+            touch("tap",*center(step));time.sleep(.6);previous=None;direction=1
+            continue
         signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
         if signature==previous: direction=-direction
         previous=signature
@@ -384,7 +392,7 @@ def exercise_profiles(required=False):
                     expected={"Most used":"frequent","Recently used":"recent","Manual shortcuts":"manual"}[label]
                     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
                     assert next((n.text for n in root if n.get("name")=="home_mode"),None)==expected,"Home rank selection not persisted"
-                    tap("Back from settings","content-desc");wait_for("All profiles");leave_drawer()
+                    leave_settings();wait_for("All profiles");leave_drawer()
                 reopen_home()
                 swipe_workspace("up");wait_for("All profiles");tap("All profiles")
                 wait_for(profile_app,"content-desc",timeout=35);tap("AAA Launcher QA","content-desc")
@@ -581,17 +589,18 @@ def exercise_work_home():
         # Each home has its own wallpaper; choosing one leaves the other and Android alone.
         start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
-        wait_for("Blue Satin · in use");assert not any(n.get("text")=="Violet Range" for n in tree()),"Work offers a Personal design"
+        wait_for("Connected World · in use");assert not any(n.get("text")=="Violet Range" for n in tree()),"Work offers a Personal design"
         tap("Personal");wait_for("Evening Tide · in use");tap("Violet Range");tap("Use for Personal");wait_for("Violet Range · in use")
         wait_saved(lambda p:p.get("wallpaper")=="Violet Range" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
         print("PASS separate Personal and Work wallpapers",flush=True)
         # Settings say what they change. A Work choice leaves Personal alone, whichever home is on screen.
-        tap("Back","content-desc");wait_for("Home Editor");tap("Settings");wait_for("Launcher-wide");tap("Personal");wait_for("GoreeCloud Glance")
+        tap("Back","content-desc");wait_for("Home Editor");tap("Settings");wait_for("Your homes");wait_for("Launcher-wide")
+        tap("Personal home");wait_for("GoreeCloud Glance");wait_for("These change only your Personal home.")
         assert not any(n.get("text")=="Work Brief" for n in tree()),"Personal settings offer Work Brief"
-        tap("Work");wait_for("Work Brief");settings_item("Home app selection");tap("Recently used");tap("Save")
+        tap("Back to all settings","content-desc");tap("Work home");wait_for("These change only your Work home. Your organization's rules always come first.");tap("Home app selection");tap("Recently used");tap("Save")
         wait_saved(lambda p:p.get("work_space_home_mode")=="recent" and p.get("home_mode")==personal.get("home_mode") and state.get("work_space_home_mode")=="manual","Work ranking was not saved on its own")
-        settings_item("Home app selection");tap("Manual shortcuts");tap("Save");wait_saved(lambda p:p.get("work_space_home_mode")=="manual","Work ranking was not restored")
-        tap("Search settings");touch("text","ranking");touch("keyevent","KEYCODE_BACK");wait_for("2 matching settings")
+        tap("Home app selection");tap("Manual shortcuts");tap("Save");wait_saved(lambda p:p.get("work_space_home_mode")=="manual","Work ranking was not restored")
+        tap("Back to all settings","content-desc");tap("Search settings");touch("text","ranking");touch("keyevent","KEYCODE_BACK");wait_for("2 matching settings")
         print("PASS settings scoped to launcher, Personal and Work",flush=True)
         # Work Brief is on the Work home from the start and offers a Work app; its style is Work data.
         start();wait_for("Page 1 of 2","content-desc");assert not any(n.get("content-desc")=="Work Brief" for n in tree()),"Work Brief on Personal"
@@ -787,7 +796,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     def mode(label):
         swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
         wait_for("Launcher Settings");settings_item("Home app selection");tap(label);tap("Save")
-        tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+        leave_settings();wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
     assert_defaults()
     tap(labels[0],"content-desc")
@@ -804,7 +813,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     tap("Close folder","content-desc")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Folder search")
-    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    leave_settings();wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc");tap(labels[0],"content-desc")
     assert_folder_header(bounds(wait_for("AAA Launcher QA","content-desc")),search_enabled=True)
     tap("Find apps in folder")
@@ -859,7 +868,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     tap("Surface · Frosted");wait_for("Folder surface")
     settings_item("Folder surface: White",key="content-desc")
     tap("Apply");wait_for("Surface · White");tap("Close")
-    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    leave_settings();wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc");tap(labels[0],"content-desc")
     first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert_uniform_folder_panel(bounds(wait_for("GoreeCloud")),first,bounds(wait_for("Close folder","content-desc")))
@@ -872,7 +881,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     settings_item("Folder window");tap("Scroll · Vertical");tap("Horizontal")
     wait_for("Scroll · Horizontal");tap("Window · Floating panel");tap("Expanded")
     wait_for("Window · Expanded");tap("Close")
-    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    leave_settings();wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     tap(labels[0],"content-desc");first=bounds(wait_for("AAA Launcher QA","content-desc"))
     assert_folder_header(first,search_enabled=True)
@@ -903,7 +912,7 @@ def exercise_default_home_items(*, remove_defaults=True):
     settings_item("Folder window");tap("Scroll · Horizontal");tap("Vertical")
     tap("Window · Expanded");tap("Floating panel");tap("Close")
     settings_item("Folder search")
-    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
+    leave_settings();wait_for("All profiles");touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
     print("PASS native folder search, preview, expanded window, horizontal pagination and persisted preferences",flush=True)
     if not remove_defaults:
@@ -933,7 +942,7 @@ def exercise_interactions():
         tap("Settings","content-desc")
         wait_for("Launcher Settings")
     def leave_settings_local():
-        tap("Back from settings","content-desc")
+        leave_settings()
         wait_for("All profiles")
         touch("keyevent","KEYCODE_BACK")
         wait_for("Page 1 of 2","content-desc")
@@ -1270,7 +1279,7 @@ def exercise_ranking_exit():
     wait_for("Page 1 of 2","content-desc")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc")
     settings_item("Home app selection");wait_for("Choose home apps");tap("Most used");tap("Save")
-    wait_for("Launcher Settings");tap("Back from settings","content-desc");wait_for("All profiles")
+    wait_for("Launcher Settings");leave_settings();wait_for("All profiles")
     touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc");wait_mode("frequent")
     saved=prefs().get("home")
     name=remove_first();tap("Keep ranking");wait_for("Page 1 of 2","content-desc");wait_for(name,"content-desc")
@@ -1533,7 +1542,7 @@ def search_choice(label):
     raise AssertionError("Search choice not reachable: "+label)
 def return_to_search(query=None):
     # Back leads to where settings were opened: the drawer, or Home when a search result opened them.
-    tap("Back from settings","content-desc")
+    leave_settings()
     deadline=time.monotonic()+25
     while time.monotonic()<deadline and not any(n.get("text")=="All profiles" or n.get("content-desc")=="Page 1 of 2" for n in tree()):time.sleep(.3)
     if any(n.get("text")=="All profiles" for n in tree()):touch("keyevent","KEYCODE_BACK")
@@ -1731,7 +1740,7 @@ tap("Wallpapers")
 wait_for("10 originals")
 wait_for("Your photo");wait_for("Android wallpaper");wait_for("Evening Tide · in use")
 wait_for("Violet Range")
-assert not any(n.get("text")=="Blue Satin" for n in tree()),"Personal offers a Work design"
+assert not any(n.get("text")=="Connected World" for n in tree()),"Personal offers a Work design"
 if args.visual_evidence is not None:
     wait_for("Violet Range","content-desc")
     capture_visual("wallpaper-collection")
@@ -1828,7 +1837,7 @@ def open_settings():
     wait_for("Launcher Settings")
 
 def back_to_home():
-    tap("Back from settings","content-desc")
+    leave_settings()
     wait_for("All profiles")
     touch("keyevent","KEYCODE_BACK")
     wait_for("Page 1 of 2","content-desc")
@@ -1840,10 +1849,10 @@ assert not any(n.get("text")=="All settings" for n in tree()),"Duplicate setting
 tap("Search settings")
 touch("text","folder");wait_for("Folder appearance");wait_for("Folder window")
 capture_visual("settings-category")
-tap("Clear settings search","content-desc");wait_for("Home screen")
+tap("Clear settings search","content-desc");wait_for("Getting started")
 tap("Search settings")
 touch("text","dark%smode");wait_for("Launcher theme")
-tap("Clear settings search","content-desc");wait_for("Home screen")
+tap("Clear settings search","content-desc");wait_for("Getting started")
 # Detailed settings are reachable directly from the unified list.
 settings_item("Launcher theme",click=False)
 settings_item("Light",click=False)
@@ -2123,6 +2132,18 @@ tap("3 pages")
 back_to_home()
 wait_for("Dock page 1 of 3","content-desc")
 print("PASS dock pages off by default, retained pins and configured swipeable pages",flush=True)
+# The drawer background is a look, never a change of the apps in it.
+def drawer_background(label,expected):
+    settings_item("Drawer background");tap("Drawer background: "+label,"content-desc")
+    deadline=time.monotonic()+10
+    while prefs_now().get("drawer_surface")!=expected and time.monotonic()<deadline:time.sleep(.25)
+    assert prefs_now().get("drawer_surface")==expected,"Drawer background was not saved: "+label
+    wait_for("Launcher Settings")
+open_settings();wait_for("Search settings")
+for label,expected in (("Blurred","blur"),("Tinted","tinted"),("Dark glass","glass"),("Transparent","transparent"),("Solid","solid")):drawer_background(label,expected)
+back_to_home();swipe_workspace("up");wait_for("All profiles");wait_for("AAA Launcher QA",fixture_key);touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc")
+open_settings();drawer_background("Frosted glass","frosted");back_to_home()
+print("PASS drawer background styles",flush=True)
 # AI stays disabled unless deliberately configured; never use a real API key in CI.
 swipe_workspace("down")
 enter_fresh_search_query("zzqa-no-app-98765")

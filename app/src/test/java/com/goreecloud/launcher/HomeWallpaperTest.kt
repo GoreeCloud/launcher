@@ -10,7 +10,7 @@ class HomeWallpaperTest {
         assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_WORK,true)>=0);assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_PERSONAL,false)>=0)
     }
     @Test fun aDesignOfTheOtherProfileIsNotAccepted(){
-        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Blue Satin"),false))
+        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Connected World"),false))
         // Designs of earlier versions no longer exist.
         assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Blue Hour"),false));assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(mapOf("wallpaper" to HomeWallpaper.ANDROID),false))
         assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Full Moon"),true))

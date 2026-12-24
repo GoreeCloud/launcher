@@ -54,7 +54,7 @@ Current repository documentation: [changelog](docs/CHANGELOGS.md), [implemented 
 
 - Home Editor bottom actions: Wallpapers, Launcher Settings and Widgets. A dedicated plus glyph adds a page. Page-local arrow/trash glyphs and long-press horizontal drag support reordering/deletion; tapping the centered preview opens icon editing.
 - Full-screen categorized launcher settings cover home, drawer, appearance, gestures and privacy/recovery. Five columns by default, with explicit reset to 6 rows × 5 columns; existing customized grids are retained.
-- 20 original built-in wallpapers, 10 for Personal and 10 for Work (source in `tools/wallpapers`), or your own photo. The launcher draws them behind Home; the Android home and lock wallpapers are not changed.
+- 20 original built-in wallpapers, 10 from nature for Personal and 10 from technology for Work (source in `tools/wallpapers`), or your own photo. The launcher draws them behind Home; the Android home and lock wallpapers are not changed.
 - Drawer closes by swiping down at the top or using Android system navigation, without an in-drawer back button.
 
 - Favorites: long-press an app to add or remove it, tap the star in the drawer to filter, or manage the list in settings. Favorites are bounded to 200 apps, respect hidden-app filtering, and are included in local layout backups.
