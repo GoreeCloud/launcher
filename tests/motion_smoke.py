@@ -252,8 +252,8 @@ def exercise_setup(expected_pins=None):
     tap("Get started")
     step("Your homes")
     wait_for("Pick a wallpaper")
-    tap("Wallpaper Full Moon","content-desc");wait_for("Full Moon")
-    assert prefs_now().get("wallpaper")!="Full Moon","Setup applied a wallpaper before it was finished"
+    tap("Wallpaper Green Leaf","content-desc");wait_for("Green Leaf")
+    assert prefs_now().get("wallpaper")!="Green Leaf","Setup applied a wallpaper before it was finished"
     tap("Continue")
     wait_for("Your apps");tap("Manual");tap("Continue")
     wait_for("Look")
@@ -263,15 +263,15 @@ def exercise_setup(expected_pins=None):
     tap("Continue")
     step("At a glance")
     step("Try the gestures")
-    wait_for("Ready");settings_item("Full Moon",click=False)
+    wait_for("Ready");settings_item("Green Leaf",click=False)
     tap("Set as default launcher")
     choice=system_home_choice()
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     assert next(n.get("value") for n in root if n.get("name")=="dock_slots")=="6"
     if pins_before_setup is not None:assert dock_keys()==pins_before_setup,"Onboarding changed existing dock pins"
     deadline=time.monotonic()+10
-    while prefs_now().get("wallpaper")!="Full Moon" and time.monotonic()<deadline:time.sleep(.3)
-    assert prefs_now().get("wallpaper")=="Full Moon","Chosen wallpaper was not applied"
+    while prefs_now().get("wallpaper")!="Green Leaf" and time.monotonic()<deadline:time.sleep(.3)
+    assert prefs_now().get("wallpaper")=="Green Leaf","Chosen wallpaper was not applied"
     assert prefs_now().get("home_mode")=="manual" and {k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}==weather_before,"Setup saved something that was not chosen"
     print("PASS setup steps, dock selector, wallpaper applied only at the end and preserved pins",flush=True)
     try:
@@ -602,7 +602,8 @@ def exercise_work_home():
         tap("Back to all settings","content-desc");tap("Work home");wait_for("These change only your Work home. Your organization's rules always come first.");tap("Home app selection");tap("Recently used");tap("Save")
         wait_saved(lambda p:p.get("work_space_home_mode")=="recent" and p.get("home_mode")==personal.get("home_mode") and state.get("work_space_home_mode")=="manual","Work ranking was not saved on its own")
         tap("Home app selection");tap("Manual shortcuts");tap("Save");wait_saved(lambda p:p.get("work_space_home_mode")=="manual","Work ranking was not restored")
-        tap("Back to all settings","content-desc");tap("Search settings");touch("text","ranking");touch("keyevent","KEYCODE_BACK");wait_for("2 matching settings")
+        tap("Back to all settings","content-desc");tap("Search settings");touch("text","ranking");touch("keyevent","KEYCODE_BACK");wait_for("3 matching settings")
+        assert all(any(n.get("text")==t for n in tree()) for t in ("Personal home","Work home","Clear launch history")),"Settings search does not tell the homes apart"
         print("PASS settings scoped to launcher, Personal and Work",flush=True)
         # Work Brief is on the Work home from the start and offers a Work app; its style is Work data.
         start();wait_for("Page 1 of 2","content-desc");assert not any(n.get("content-desc")=="Work Brief" for n in tree()),"Work Brief on Personal"
