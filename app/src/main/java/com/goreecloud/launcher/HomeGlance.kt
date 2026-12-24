@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,10 @@ internal object GlanceExtras {
         val (head,tail)=time.substring(0,at) to time.substring(at+1)
         return if(head.any(Char::isDigit))head to tail else tail to head
     }
+    /** The widest time of the day in the same format, so the clock keeps one size from 9:59 to 10:00. */
+    fun widest(digits:String)=(if(digits.takeWhile(Char::isDigit).length==1)"0" else "")+digits.map{if(it.isDigit())'0' else it}.joinToString("")
+    /** How much a line must shrink to fit; never grows. */
+    fun fit(room:Float,needed:Float)=if(needed<=0f||room>=needed)1f else (room/needed).coerceAtLeast(.3f)
     fun read(context:Context,now:Long,today:GlanceWeather.Today?):List<Fact>{
         val battery=runCatching{context.getSystemService(BatteryManager::class.java)}.getOrNull()
         val alarm=runCatching{context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime}.getOrNull()
@@ -90,10 +95,21 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
     val (digits,half)=GlanceExtras.clock(time)
     // Large type grows a little with the system text size, never past its tile.
     val grow=LocalDensity.current.fontScale.coerceAtLeast(1f)
-    fun big(size:Int)=(size/grow*minOf(grow,1.15f)).sp
-    @Composable fun Clock(size:Int,modifier:Modifier=Modifier)=Row(modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClickLabel="Open clock",onClick=openClock),verticalAlignment=Alignment.Bottom){
-        Text(digits,style=TextStyle(fontSize=big(size),lineHeight=big(size),letterSpacing=(-size*.035f/grow).sp,fontWeight=FontWeight.SemiBold,platformStyle=PlatformTextStyle(includeFontPadding=false)).onCard(),color=ink,maxLines=1,softWrap=false)
-        if(half.isNotBlank())Text(half,style=TextStyle(fontSize=big(size/3),fontWeight=FontWeight.SemiBold).onCard(),color=soft,maxLines=1,modifier=Modifier.padding(start=5.dp,bottom=(size/9).dp))
+    fun big(size:Float)=(size/grow*minOf(grow,1.15f)).sp
+    val measurer=rememberTextMeasurer()
+    fun digitStyle(size:Float)=TextStyle(fontSize=big(size),lineHeight=big(size),letterSpacing=(-size*.035f/grow).sp,fontWeight=FontWeight.SemiBold,platformStyle=PlatformTextStyle(includeFontPadding=false))
+    fun halfStyle(size:Float)=TextStyle(fontSize=big(size/3),fontWeight=FontWeight.SemiBold)
+    @Composable fun Clock(wanted:Float)=BoxWithConstraints{
+        val density=LocalDensity.current;val gap=5.dp
+        val size=wanted*remember(digits,half,constraints.maxWidth,density,wanted){
+            val main=measurer.measure(GlanceExtras.widest(digits),digitStyle(wanted),maxLines=1,softWrap=false).size.width
+            val suffix=if(half.isBlank())0f else measurer.measure(half,halfStyle(wanted),maxLines=1,softWrap=false).size.width+with(density){gap.toPx()}
+            GlanceExtras.fit(constraints.maxWidth-with(density){2.dp.toPx()},main+suffix)
+        }
+        Row(Modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClickLabel="Open clock",onClick=openClock),verticalAlignment=Alignment.Bottom){
+            Text(digits,style=digitStyle(size).onCard(),color=ink,maxLines=1,softWrap=false)
+            if(half.isNotBlank())Text(half,style=halfStyle(size).onCard(),color=soft,maxLines=1,softWrap=false,modifier=Modifier.padding(start=gap,bottom=(size/9).dp))
+        }
     }
     @Composable fun Weather(modifier:Modifier){
         val scenic=scene!=null&&style=="weather"
@@ -105,7 +121,7 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
                 else if(style=="frosted")Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(scene.sky)),contentAlignment=Alignment.Center){WeatherIcon(scene,Modifier.size(30.dp))}
                 else WeatherIcon(scene,Modifier.size(36.dp))
                 Column(Modifier.weight(1f)){
-                    if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
+                    if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26f),lineHeight=big(29f),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
                     Text(condition,style=(if(temperature!=null)MaterialTheme.typography.labelMedium.copy(letterSpacing=0.sp) else MaterialTheme.typography.labelLarge).onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
                     if(full)shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
                 }
@@ -127,7 +143,7 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
             WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
                 Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=14.dp),verticalArrangement=Arrangement.SpaceBetween){
                     Line(date,MaterialTheme.typography.titleSmall,soft,FontWeight.Medium)
-                    Clock(56)
+                    Clock(56f)
                     val next=GlanceExtras.next(facts)
                     if(next!=null)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         glyph(next.kind,HomeSurface.accent(next.kind,style));Line(if(next.kind=="alarm")"Alarm ${next.text}" else next.text,MaterialTheme.typography.labelLarge)
@@ -140,7 +156,7 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
             }
         }else Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
             WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
-                Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){Clock(30);Line(date,MaterialTheme.typography.labelLarge,soft)}
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){Clock(30f);Line(date,MaterialTheme.typography.labelLarge,soft)}
             }
             if(weatherEnabled)Weather(Modifier.weight(1f).fillMaxHeight()) else if(gauges)Gauges(Modifier.weight(1f).fillMaxHeight())
         }
