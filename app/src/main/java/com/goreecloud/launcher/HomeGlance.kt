@@ -81,7 +81,8 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
     LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(60_000L-now%60_000L)}}
     val context=LocalContext.current;val locale=LocalConfiguration.current.locales[0]
     val full=height>=132
-    val date=SimpleDateFormat(DateFormat.getBestDateTimePattern(locale,if(full)"EEEE MMMM d" else "EEE MMM d"),locale).format(Date(now))
+    fun day(pattern:String)=SimpleDateFormat(DateFormat.getBestDateTimePattern(locale,pattern),locale).format(Date(now))
+    val date=day(if(full)"EEEE MMMM d" else "EEE MMM d")
     val time=DateFormat.getTimeFormat(context).format(Date(now))
     val shown=reading?.takeIf{weatherEnabled&&authorized}
     val scene=shown?.let{WeatherScene.of(it.code,it.day)}
@@ -130,10 +131,10 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
     }
     @Composable fun Gauges(modifier:Modifier)=WidgetTile(style,picture,modifier){
         val gauges=GlanceExtras.gauges(facts).take(2)
-        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
+        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(gauges.size==1)Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally) else Arrangement.SpaceEvenly){
             gauges.forEach{gauge->Ring(gauge,ink,HomeSurface.accent(gauge.kind,style),shadow){glyph(if(gauge.kind=="drop")"drop" else "battery",it)}}
             // One ring alone says what it measures.
-            if(gauges.size==1)Line(if(gauges[0].kind=="drop")"Rain" else if(facts.any{it.text.endsWith("charging")})"Charging" else "Battery",MaterialTheme.typography.labelLarge)
+            if(gauges.size==1)Line(if(gauges[0].kind=="drop")"Rain" else if(facts.any{it.text.endsWith("charging")})"Charging" else "Battery",MaterialTheme.typography.labelLarge.copy(fontSize=big(14f),letterSpacing=0.sp))
         }
     }
     Box(Modifier.fillMaxWidth().padding(4.dp).height((height-8).coerceAtLeast(48).dp).then(interaction)
@@ -142,7 +143,12 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
         if(full)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
             WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
                 Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=14.dp),verticalArrangement=Arrangement.SpaceBetween){
-                    Line(date,MaterialTheme.typography.titleSmall,soft,FontWeight.Medium)
+                    // The whole date when it fits, a short one instead of a cut one.
+                    val dateStyle=MaterialTheme.typography.titleSmall.copy(fontWeight=FontWeight.Medium)
+                    BoxWithConstraints{
+                        val whole=remember(date,dateStyle,constraints.maxWidth,LocalDensity.current){measurer.measure(date,dateStyle,maxLines=1,softWrap=false).size.width<=constraints.maxWidth}
+                        Line(if(whole)date else day("EEE MMM d"),dateStyle,soft,FontWeight.Medium)
+                    }
                     Clock(56f)
                     val next=GlanceExtras.next(facts)
                     if(next!=null)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){

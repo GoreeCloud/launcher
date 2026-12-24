@@ -6,7 +6,7 @@
 - **GoreeCloud Glance** replaces At a glance and is made of separate glass tiles: a large time with the date and what comes next, the weather picture with high and low, and rings for battery and rain. It is two rows tall and can be made one row. An existing Glance grows once, only when the row below it is free.
 - **Work Brief** uses the same tiles: what is waiting, the next meeting or Pause Work, and four Work apps.
 - **Dock:** Frosted glass is the default and shows a soft copy of the launcher wallpaper. The earlier Glass style is now Dark glass.
-- **Glance clock** always fits its tile. From 10 to 12 it could lose the last letter of AM or PM.
+- **Glance clock** always fits its tile. From 10 to 12 it could lose the last letter of AM or PM. A date that does not fit is shown short instead of cut.
 - **Empty dock:** a dock without apps offers Add apps to your dock instead of an empty strip.
 - **Privacy & about** shows the launcher icon beside its name and version.
 - **Wallpapers:** the 28 drawn designs are replaced by 20 rendered pictures: ten from nature for Personal and ten from technology for Work. A home that used a retired design gets the default of that home.
