@@ -125,6 +125,8 @@ def assert_folder_header(first,search_enabled=False):
     else:
         assert not any(n.get("text")=="Find apps in folder" for n in tree()),"Folder search must be off by default"
     assert not any(re.fullmatch(r"\d+ apps?",n.get("text") or "") for n in tree()),"Folder must not display a membership count"
+    width,height=map(int,re.findall(r"(\d+)x(\d+)",run("shell","wm","size"))[-1])
+    assert first[3]>height*.6,"A short folder must open near the bottom of the screen"
 
 def assert_uniform_folder_panel(title,last,close):
     """Default White folder must be one opaque color, including the padding around its content."""

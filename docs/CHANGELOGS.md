@@ -10,6 +10,7 @@
 - **Settings:** a short list of places instead of one long list: Personal home and Work home first, then what both share. A place shows its usual settings by name and value; the others wait behind More options. Search finds all of them.
 - **App drawer:** a Drawer background setting with Frosted glass (default), Blurred, Tinted, Dark glass, Transparent and Solid.
 - **Setup:** eight steps over the chosen wallpaper, with a Work step when the device has a Work profile. Nothing is applied before it is finished.
+- **Folders:** an open folder sits at the bottom of the screen and grows upward, nearly as wide as the screen, with five columns like the app drawer and as many rows as fit. A saved three-column setting, the old default, is replaced once.
 - **Home Editor:** Profiles is removed (it stays in Settings). The first button is GoreeCloud AI, drawn as the one-color version of its official icon, when that app is installed. It opens the Work copy when there is one. Previews show the wallpaper of their home.
 - **Widgets:** GoreeCloud widgets come first and other widgets are grouped by app.
 - **Personal home** has no GoreeCloud folder by default when a Work home exists.

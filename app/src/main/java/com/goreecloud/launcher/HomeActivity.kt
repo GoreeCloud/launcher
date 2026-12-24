@@ -611,6 +611,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
         // The dock is frosted unless another look is chosen after this update.
+        if(!rawPrefs.getBoolean(FolderPreferences.MORE_APPS,false))rawPrefs.edit{if(rawPrefs.getInt(FolderPreferences.COLUMNS,0)==3)remove(FolderPreferences.COLUMNS);putBoolean(FolderPreferences.MORE_APPS,true)}
         if(!rawPrefs.getBoolean("dock_frosted_v1",false))rawPrefs.edit{if(rawPrefs.getString("dock_style",null)=="glass")remove("dock_style");putBoolean("dock_frosted_v1",true)}
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -2470,7 +2471,7 @@ class HomeActivity : ComponentActivity() {
                 }else if(dialog=="companionOptions"){
                     CompanionOptionsRoute(companionTarget,menuAnchor,layoutLocked,if(companionTarget==HomeCompanions.GLANCE)count else 1.takeIf{twoHomes()}?:count){openFolderRoute(it)}
                 }else if(dialog=="folder"){
-                    UserFolderPanel(selected,selectedPage,iconSize,shape,menuAnchor,layoutLocked,shareCount){openFolderRoute(it)}
+                    UserFolderPanel(selected,selectedPage,iconSize,shape,layoutLocked,shareCount){openFolderRoute(it)}
                 }
                 if((iconHoldActive&&!layoutLocked)||dragSource!=null){
                     Surface(modifier=Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top=6.dp),
@@ -2566,7 +2567,7 @@ class HomeActivity : ComponentActivity() {
                 "glanceWeather" -> GlanceWeatherSettings(prefs.all,weatherGranted,{dialog=""}){enabled,fahrenheit->
                     if(saveWeather(enabled,fahrenheit))dialog=""
                 }
-                "companionFolder" -> CompanionFolderRoute(companionTarget,iconSize,shape,menuAnchor,layoutLocked,shareCount){openFolderRoute(it)}
+                "companionFolder" -> CompanionFolderRoute(companionTarget,iconSize,shape,layoutLocked,shareCount){openFolderRoute(it)}
                 "pageSettings" -> Menu("Home pages",{dialog="settings"},buildList<Pair<String,()->Unit>>{
                     PageOrder.withNeighbors(count,defaultHomePage)?.let{order->
                         add("Add empty neighboring pages" to {
@@ -4033,17 +4034,17 @@ class HomeActivity : ComponentActivity() {
             }
         })
     }
-    @Composable private fun CompanionFolderRoute(target:String,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
+    @Composable private fun CompanionFolderRoute(target:String,size:Int,shape:String,locked:Boolean,count:Int,open:(String)->Unit){
         FolderContents(HomeCompanions.titles.getValue(target),companionMembers(target),size,shape,{open("")},{key->open("");launchApp(key)},
             {},{},{setHomeCompanion(target,false);open("")},
-            if(!locked&&count>1){{open("companionMovePage")}}else null,style={open("folderAppearance")},editable=!locked,live=true,anchor=anchor)
+            if(!locked&&count>1){{open("companionMovePage")}}else null,style={open("folderAppearance")},editable=!locked,live=true)
     }
-    @Composable private fun UserFolderPanel(id:String,page:Int,size:Int,shape:String,anchor:Rect?,locked:Boolean,count:Int,open:(String)->Unit){
+    @Composable private fun UserFolderPanel(id:String,page:Int,size:Int,shape:String,locked:Boolean,count:Int,open:(String)->Unit){
         val members=list("members_$id")
         var transferMember by remember(id){mutableStateOf<String?>(null)}
         FolderContents(prefs.getString("name_$id","Folder").orEmpty(),members,size,shape,{open("")},{key->open("");launchApp(key)},
             {if(allowLayoutEdit())open("editFolder")},{if(allowLayoutEdit())open("folderOrder")},{if(allowLayoutEdit())open("removeFolder")},
-            if(count>1&&!locked){{open("movePage")}}else null,style={open("folderAppearance")},editable=!locked,anchor=anchor,
+            if(count>1&&!locked){{open("movePage")}}else null,style={open("folderAppearance")},editable=!locked,
             removeMember={member->if(removeFolderMember(page,id,member))open("")},
             moveMember={member,destination->if(placeShortcut(member,"member:$id",if(destination=="dock")"dock" else "page:$page",Int.MAX_VALUE))open("")},
             folderSource="member:$id",canTransfer={member->!locked&&folderTransferTargets(id,member).isNotEmpty()},
@@ -4061,7 +4062,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
     @OptIn(ExperimentalLayoutApi::class)
-    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,style:()->Unit={},editable:Boolean=true,live:Boolean=false,anchor:Rect?=null,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null,folderSource:String?=null,canTransfer:((String)->Boolean)?=null,transferMemberToFolder:((String)->Unit)?=null){
+    @Composable private fun FolderContents(name:String,members:List<String>,size:Int,shape:String,close:()->Unit,launch:(String)->Unit,edit:()->Unit,reorder:()->Unit,remove:()->Unit,move:(()->Unit)?,style:()->Unit={},editable:Boolean=true,live:Boolean=false,removeMember:((String)->Unit)?=null,moveMember:((String,String)->Unit)?=null,folderSource:String?=null,canTransfer:((String)->Boolean)?=null,transferMemberToFolder:((String)->Unit)?=null){
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
@@ -4093,7 +4094,7 @@ class HomeActivity : ComponentActivity() {
             BoxWithConstraints(Modifier.fillMaxSize().then(if(folderSource!=null)Modifier.background(Color.Black.copy(alpha=if(expanded).38f else .12f)) else Modifier).safeDrawingPadding().imePadding()){
                 val viewportHeight=maxHeight
                 val viewportWidth=maxWidth
-                val panelWidth=minOf(viewportWidth,if(expanded)480.dp else 336.dp)
+                val panelWidth=minOf(viewportWidth-16.dp,480.dp)
                 val material=folderMaterial(settings,scheme)
                 val ink=material.ink
                 val gapPx=with(LocalDensity.current){8.dp.roundToPx()}
@@ -4129,7 +4130,7 @@ class HomeActivity : ComponentActivity() {
                                     {Glyph("search",scheme.onSurfaceVariant,20.dp)},{GlyphButton("Clear folder search","close"){query=""}})
                                 if(filtered.isEmpty())Text(if(query.isBlank())"No matching installed apps" else "No matching apps",Modifier.padding(vertical=12.dp),color=ink)
                                 else if(settings.scroll=="horizontal"){
-                                    val rows=minOf(settings.rows.takeIf{it>0}?:if(expanded)4 else 2,maxOf(1,(filtered.size+columns-1)/columns))
+                                    val rows=minOf(settings.rows.takeIf{it>0}?:if(expanded)5 else 4,maxOf(1,(filtered.size+columns-1)/columns))
                                     val pages=rememberPagerState(pageCount={(filtered.size+columns*rows-1)/(columns*rows)})
                                     val scope=rememberCoroutineScope()
                                     val controls:@Composable ()->Unit={
@@ -4153,7 +4154,7 @@ class HomeActivity : ComponentActivity() {
                                     if(expanded)controls()
                                 }else {
                                     val gridRows=(filtered.size+columns-1)/columns
-                                    val gridHeight=(tileHeight*(if(settings.rows>0)minOf(gridRows,settings.rows) else gridRows)).coerceAtMost(if(expanded||settings.rows>0)viewportHeight*.72f else 320.dp)
+                                    val gridHeight=(tileHeight*(if(settings.rows>0)minOf(gridRows,settings.rows) else gridRows)).coerceAtMost(viewportHeight*.78f)
                                     LazyVerticalGrid(GridCells.Fixed(columns),Modifier.fillMaxWidth().height(gridHeight).weight(1f,fill=false)){
                                         items(filtered,key={it}){k->MemberTile(k,tileHeight,ink)}
                                     }
@@ -4164,17 +4165,11 @@ class HomeActivity : ComponentActivity() {
                 }
                 Box(Modifier.matchParentSize()
                     .clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick=close).clearAndSetSemantics{})
-                var origin by remember{mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)}
-                Layout(content=content,modifier=Modifier.fillMaxSize().onGloballyPositioned{origin=it.positionInWindow()}){measurables,constraints->
+                Layout(content=content,modifier=Modifier.fillMaxSize()){measurables,constraints->
                     val child=measurables.single().measure(constraints.copy(minWidth=0,minHeight=0))
                     val w=constraints.maxWidth;val h=constraints.maxHeight
-                    val offset=origin
-                    val target=if(expanded)null else anchor
-                    val (x,y)=LauncherPresentation.menuPosition(w,h,child.width,child.height,gapPx,
-                        offset?.let{target?.center?.x?.minus(it.x)?.toInt()},
-                        offset?.let{target?.top?.minus(it.y)?.toInt()},
-                        offset?.let{target?.bottom?.minus(it.y)?.toInt()})
-                    layout(w,h){if(offset!=null)child.place(x,y)}
+                    val (x,y)=LauncherPresentation.folderPosition(w,h,child.width,child.height,gapPx)
+                    layout(w,h){child.place(x,y)}
                 }
             }
         }

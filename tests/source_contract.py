@@ -314,8 +314,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('val down=prefs.getString("swipe_down"',activity)
         folder=activity[activity.index("private fun FolderContents("):activity.index("private fun FolderEditor(")]
         self.assertLess(folder.index('contentDescription="Folder actions"'),folder.index("LazyVerticalGrid("))
-        self.assertIn('val target=if(expanded)null else anchor',folder)
-        self.assertIn('LauncherPresentation.menuPosition(',folder)
+        # Folders open at the bottom, wide and tall enough to show most of their apps.
+        self.assertIn('LauncherPresentation.folderPosition(',folder);self.assertIn('coerceAtMost(viewportHeight*.78f)',folder)
         self.assertIn('if(!expanded)controls()',folder)
         self.assertLess(folder.index("HorizontalPager("),folder.index("if(expanded)controls()"))
         self.assertIn('decorFitsSystemWindows=false',folder)
