@@ -31,7 +31,11 @@ internal object WorkSpace {
     fun isWork(key:String)=ProfileHomePins.valid(key)
     fun owns(key:String,serial:Long)=SearchDiscovery.serial(key)==serial
 
-    private val ownedPageKeys=(0 until Workspace.MAX_PAGES).flatMap(PageOrder::keys).toSet()
+    // This runs for every saved value on every redraw, so the page keys are worked out only once.
+    private val pageKeys=List(Workspace.MAX_PAGES,PageOrder::keys)
+    private val ownedPageKeys=pageKeys.flatten().toSet()
+    private val personalIndex=pageKeys[PERSONAL_PAGE].withIndex().associate{it.value to it.index}
+    private val workIndex=pageKeys[PAGE].withIndex().associate{it.value to it.index}
     private val placements=HomeCompanions.titles.keys.map(HomeCompanions::pageKey).toSet()
     private val virtual=mapOf<String,Any>("page_count" to COUNT,HomePageSettings.PRIMARY_KEY to PERSONAL_PAGE,HomePageSettings.DEFAULT_KEY to PERSONAL_PAGE,ACTIVE to true)
     fun virtual(key:String):Any?=virtual[key]
@@ -39,10 +43,8 @@ internal object WorkSpace {
     /** Where a key of the two-home view is stored. Null means the view must not store it. */
     fun physical(key:String,personalPage:Int):String?{
         if(key in virtual)return null
-        val personal=PageOrder.keys(PERSONAL_PAGE).indexOf(key)
-        if(personal>=0)return PageOrder.keys(personalPage)[personal]
-        val work=PageOrder.keys(PAGE).indexOf(key)
-        if(work>=0)return PREFIX+PageOrder.keys(PERSONAL_PAGE)[work]
+        personalIndex[key]?.let{return (pageKeys.getOrNull(personalPage)?:PageOrder.keys(personalPage))[it]}
+        workIndex[key]?.let{return PREFIX+pageKeys[PERSONAL_PAGE][it]}
         if(key in ownedPageKeys)return null
         return if(key in placements||items.any(key::startsWith))PREFIX+key else key
     }
@@ -50,7 +52,7 @@ internal object WorkSpace {
         val page=HomeDefaults.primaryPage(raw)
         val out=linkedMapOf<String,Any?>()
         for((key,value)in raw)if(key !in ownedPageKeys&&key !in placements&&key !in virtual&&items.none{key.startsWith(PREFIX+it)}&&!key.startsWith(PREFIX+"home_default_"))out[key]=value
-        for(key in PageOrder.keys(PERSONAL_PAGE)+PageOrder.keys(PAGE)+placements+items+items.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY+WorkMeeting.ENABLED)
+        for(key in pageKeys[PERSONAL_PAGE]+pageKeys[PAGE]+placements+items+items.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY+WorkMeeting.ENABLED)
             physical(key,page)?.let{stored->if(raw.containsKey(stored))out[key]=raw[stored]}
         out.putAll(virtual)
         return out
