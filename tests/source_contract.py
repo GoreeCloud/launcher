@@ -619,6 +619,11 @@ class ManifestTests(unittest.TestCase):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("packageManager.getPackageInfo(packageName,0).versionName",activity)
         self.assertNotIn('Text("0.20.3 · Release candidate"',activity)
+        self.assertIn('LauncherMark(56.dp)',activity)
+    def test_empty_dock_offers_apps(self):
+        activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
+        self.assertIn('if(dragSource==null&&list(dockKey()).isEmpty()&&homeApps().isNotEmpty())Row(',activity)
+        self.assertIn('Text("Add apps to your dock"',activity)
 
     def test_centered_dock_and_immediate_hold(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()

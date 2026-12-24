@@ -16,9 +16,9 @@ internal data class DockChoice(val key:String,val label:String)
 
 /** Draft editor: only Save changes the dock; existing unavailable pins remain in the draft. */
 @Composable internal fun DockManagement(initial:List<String>,room:Int,resolves:(String)->Boolean,choices:List<DockChoice>,label:(String)->String,
-    glyph:@Composable (String)->Unit,close:()->Unit,save:(List<String>)->Unit){
+    glyph:@Composable (String)->Unit,startAdding:Boolean,close:()->Unit,save:(List<String>)->Unit){
     var pins by remember(initial){mutableStateOf(initial)}
-    var adding by remember{mutableStateOf(false)}
+    var adding by remember{mutableStateOf(startAdding)}
     var query by remember{mutableStateOf("")}
     val shown=pins.count(resolves)
     val open=pins.size<DockLayout.MAX_APPS&&shown<room
