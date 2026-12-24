@@ -34,4 +34,9 @@ class SettingsSearchTest{
         assertEquals(listOf("Folders"),SettingsCatalog.sections(setOf("Folders","Unknown")).values.flatten().map{it.title})
         assertTrue(SettingsCatalog.sections(emptySet()).isEmpty())
     }
+    @Test fun universalSearchShowsOnlySettingsWhoseWordsStartTheQuery(){
+        assertTrue(SettingsSearch.starts("icon lab","Icon labels"));assertTrue(SettingsSearch.starts("photo","Wallpapers"))
+        assertFalse(SettingsSearch.starts("cal","Local recovery copy"));assertFalse(SettingsSearch.starts("cal","Search keyboard automatically"))
+        assertFalse(SettingsSearch.starts("  ","Icon labels"))
+    }
 }

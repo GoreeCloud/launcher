@@ -2174,6 +2174,13 @@ class HomeActivity : ComponentActivity() {
                                         if(index>0&&!twoHomes())CustomAccessibilityAction("Move page left"){if(changePageOrder(PageOrder.move(count,index,index-1)))destination=index-1;true}else null,
                                         if(index<count-1&&!twoHomes())CustomAccessibilityAction("Move page right"){if(changePageOrder(PageOrder.move(count,index,index+1)))destination=index+1;true}else null)},
                                     color=Color(getColor(R.color.gc_dark_surface)).copy(alpha=if(active).88f else .72f),shape=RoundedCornerShape(26.dp)){
+                                    // Each preview shows the wallpaper of its own home.
+                                    val root=androidx.compose.ui.platform.LocalView.current.rootView
+                                    val picture=loadedWallpaper(this@HomeActivity,rawPrefs.all,isWorkPage(index),root.width,root.height)
+                                    if(picture!=null){
+                                        Image(picture.image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+                                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=(.16f+picture.contrastDim+HomeWallpaper.dim(rawPrefs.all,isWorkPage(index))).coerceAtMost(.75f))))
+                                    }
                                     EditorPreviewPage(pageName(index),!twoHomes()&&index==defaultHomePage,active,count,index,homeGrids[index],previewTiles,workApps,showDock,dockStyle,dockSlots){deleteTarget=index;dialog="deletePage"}
                                 }
                             }
@@ -2959,7 +2966,7 @@ class HomeActivity : ComponentActivity() {
         var actionsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
         val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
-        val launcherSettings=if(actionsEnabled&&query.trim().length>=3)settings.flatMap{group->group.entries.filter{SettingsSearch.matches(query,"",it.title,"")}.map{group to it}}.take(4) else emptyList()
+        val launcherSettings=if(actionsEnabled&&query.trim().length>=3)settings.flatMap{group->group.entries.filter{SettingsSearch.starts(query,it.title)}.map{group to it}} else emptyList()
         val activeMode=SearchPresentation.mode(prefs.getString("search_mode",mode))
         var resultOrder by remember(revision){mutableStateOf(SearchOrder.sanitize(prefs.getString("search_result_order",null)))}
         val savedAi=remember(aiConfigVersion){openRouterVault.load()}
@@ -3096,7 +3103,11 @@ class HomeActivity : ComponentActivity() {
                         if(!hasMatchingResults&&!appsLoading&&catalogReady&&(query.isNotBlank()||(appsEnabled&&(tab=="New/Updated"||historyEnabled))))item{
                             Text(if(query.isNotBlank())"No matching results" else if(tab=="New/Updated")"No installation dates available" else "Apps appear here after you launch them",Modifier.padding(8.dp),style=MaterialTheme.typography.bodySmall)
                         }
-                        for(section in SearchOrder.sections(resultOrder).filter{SearchFilter.allowed(effectiveFilter,it)})when(section){
+                        // Launcher settings follow what the person has: apps, people and shortcuts come first, the web last.
+                        val settingRows=launcherSettings.take(if(effectiveFilter=="extras")12 else 3)
+                        val sections=SearchOrder.sections(resultOrder).filter{SearchFilter.allowed(effectiveFilter,it)}
+                        val withSettings=if("extras" !in sections)sections else sections.toMutableList().apply{add(maxOf(indexOf("extras"),indexOf("apps"),indexOf("contacts"),indexOf("shortcuts"))+1,"settings")}
+                        for(section in withSettings)when(section){
                             "apps"->{
                                 if(best!=null)item(key="best:"+best.entry.key){SearchBestMatch(best,searchIconSize,shortcutsEnabled&&shortcutGranted){keyboard?.hide();onLaunch(best.entry.key)}}
                                 if(displayed.isNotEmpty())items((displayed.size+gridColumns-1)/gridColumns){row->
@@ -3162,9 +3173,13 @@ class HomeActivity : ComponentActivity() {
                                 }
                             }
                             "extras"->{
-                                if(query.isNotBlank()&&(calculation!=null||conversion!=null||actions.isNotEmpty()||launcherSettings.isNotEmpty()))item{
+                                if(query.isNotBlank()&&(calculation!=null||conversion!=null||actions.isNotEmpty()))item{
                                     SearchExtras(calculation,conversion,actions){action->keyboard?.hide();onAction(action)}
-                                    launcherSettings.forEach{(group,entry)->SearchSetting(entry,if(group.scope==SettingScope.LAUNCHER||!twoHomes())"Launcher · ${group.title}" else group.scope.label){keyboard?.hide();onSetting(entry.title)}}
+                                }
+                            }
+                            "settings"->{
+                                if(query.isNotBlank()&&settingRows.isNotEmpty())item{
+                                    settingRows.forEach{(group,entry)->SearchSetting(entry,if(group.scope==SettingScope.LAUNCHER||!twoHomes())"Launcher · ${group.title}" else group.scope.label){keyboard?.hide();onSetting(entry.title)}}
                                 }
                             }
                         }

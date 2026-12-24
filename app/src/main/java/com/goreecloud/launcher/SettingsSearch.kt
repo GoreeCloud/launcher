@@ -36,6 +36,13 @@ internal object SettingsSearch {
         "Search presentation" to "search window floating immersive"
     )
 
+    /** Universal Search shows a setting only when every typed word starts a word of its name or its other names. */
+    fun starts(query:String,title:String):Boolean{
+        val words=(UniversalSearch.normalize(title)+" "+UniversalSearch.normalize(aliases[title].orEmpty())).split(' ')
+        val terms=UniversalSearch.normalize(query).split(' ').filter{it.isNotBlank()}
+        return terms.isNotEmpty()&&terms.all{term->words.any{it.startsWith(term)}}
+    }
+
     fun matches(query: String, group: String, title: String, detail: String): Boolean {
         val terms = UniversalSearch.normalize(query).split(' ').filter { it.isNotBlank() }
         val fields = listOf(group, title, detail, aliases[title].orEmpty())

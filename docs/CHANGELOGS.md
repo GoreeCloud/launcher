@@ -8,7 +8,7 @@
 - **Wallpapers:** the 28 drawn designs are replaced by 20 rendered pictures, 10 for Personal and 10 for Work. A home that used a retired design gets the default of that home.
 - **Settings:** grouped by what they change: Launcher-wide, Personal and Work. The Work tab changes the Work home whichever home is on screen. With one home there is one list.
 - **Setup:** eight steps over the chosen wallpaper, with a Work step when the device has a Work profile. Nothing is applied before it is finished.
-- **Home Editor:** Profiles is removed (it stays in Settings). On the Work home the first button is GoreeCloud AI when that app is installed.
+- **Home Editor:** Profiles is removed (it stays in Settings). The first button is GoreeCloud AI when that app is installed, and it opens the Work copy when there is one. Previews show the wallpaper of their home.
 - **Widgets:** GoreeCloud widgets come first and other widgets are grouped by app.
 - **Personal home** has no GoreeCloud folder by default when a Work home exists.
 - **App icon:** a new candidate that shows a home with Personal and Work windows. It is not official before the founder approves it.
