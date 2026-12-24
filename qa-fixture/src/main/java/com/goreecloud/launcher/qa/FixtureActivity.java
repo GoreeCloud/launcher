@@ -35,6 +35,8 @@ public final class FixtureActivity extends Activity {
             }
             return;
         }
+        String calendarAction = intent.getStringExtra("calendar_action");
+        if (calendarAction != null) { FixtureAdmin.handle(this, calendarAction); return; }
         String action = intent.getStringExtra("badge_action");
         if (action == null) return;
         NotificationManager manager = getSystemService(NotificationManager.class);

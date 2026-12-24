@@ -154,7 +154,7 @@ class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
     def test_scoped_runtime_permissions_and_only_system_bound_service(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.SET_WALLPAPER","android.permission.INTERNET","android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"})
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.READ_CALENDAR","android.permission.INTERNET","android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"})
         services=self.m.findall("./application/service")
         self.assertEqual(len(services),1)
         self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")
@@ -230,6 +230,22 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('BRIEF_KEY=WorkSpace.BRIEF+"_surface"',(base/"HomeSurface.kt").read_text())
         # A picture is prepared for the blur style only.
         self.assertIn('if(style!="blur")return null',activity)
+    def test_work_meeting_is_opt_in_read_only_and_never_kept(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();meeting=(base/"WorkMeeting.kt").read_text()
+        self.assertIn("prefs.getBoolean(WorkMeeting.ENABLED,false)&&WorkMeeting.granted(this)",activity)
+        self.assertEqual(activity.count("Manifest.permission.READ_CALENDAR"),1)
+        self.assertIn("if(on&&!WorkMeeting.granted(this))calendarPermission.launch(",activity)
+        # The Work calendar only, never the Personal one, and no writing, saving, logging or sending.
+        self.assertIn("Instances.ENTERPRISE_CONTENT_URI",meeting);self.assertNotIn("Instances.CONTENT_URI",meeting)
+        for call in (".insert(",".update(",".delete(","putString","Log.","HttpURLConnection","DESCRIPTION","ATTENDEE","ORGANIZER"):self.assertNotIn(call,meeting)
+        # Android refuses when this launcher is missing in Work or the organization blocks it. The card says which, also while notifications wait.
+        self.assertIn("is UnsupportedOperationException->Answer(null,BLOCKED)",meeting);self.assertIn("!copyInWork->Answer(null,NEEDS_COPY)",meeting)
+        self.assertIn("if(openMeeting==null&&(meeting!=null||!waiting))Text(",(base/"WorkBrief.kt").read_text())
+        # An empty answer may still hide a meeting of another calendar.
+        self.assertNotIn("No meetings",meeting+activity)
+        for source in base.glob("*.kt"):
+            if source.name!="WorkMeeting.kt":self.assertNotIn("CalendarContract.Instances",source.read_text(),source.name)
     def test_home_spacing_is_shared_by_drawing_and_dropping(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn("val cellWidth=HomeLayout.columnWidth(maxWidth.value,columns,iconSize,homeGap())",activity)

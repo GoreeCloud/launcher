@@ -1,5 +1,12 @@
 # Changelogs
 
+## Unreleased — 0.20.27 (74) — next Work meeting
+
+- Work Brief can show the next meeting of the Work calendar within 24 hours and opens it in the Work calendar app. It is off until it is turned on, and Android then asks for calendar access. Android 10 or later.
+- Only the title, start and end of Work calendar entries are read, for display. Nothing is saved, searched or sent, and the Personal calendar is not read.
+- Android shares a Work calendar only when the launcher is also installed in the Work profile and the organization allows it. The card says which of these is missing. When Android answers with nothing, it says that no meeting is shared, not that there are none.
+- Added permission: READ_CALENDAR. Removed permission: SET_WALLPAPER, which is no longer used.
+
 ## Unreleased — 0.20.26 (73) — Work Brief and Glance styles
 
 - Work Brief is on the Work home by default. It shows how many notifications wait in which Work app, opens them with a tap, and can pause Work. When nothing is waiting it offers the Work apps opened last. It counts notifications and never reads them, and it says so when counts are turned off.

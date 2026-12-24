@@ -421,6 +421,15 @@ class HomeActivity : ComponentActivity() {
     private var homeRequest by mutableIntStateOf(0)
     private var homeSettingsPending=false
     private val contactPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){revision++}
+    /** Asked only after the person turned the next Work meeting on. A refusal turns it off again. */
+    private val calendarPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        if(!granted){prefs.edit{putBoolean(WorkMeeting.ENABLED,false)};toast("Work meetings stay off without calendar access")}
+        revision++
+    }
+    private fun showWorkMeeting(on:Boolean){
+        prefs.edit{putBoolean(WorkMeeting.ENABLED,on)};revision++
+        if(on&&!WorkMeeting.granted(this))calendarPermission.launch(android.Manifest.permission.READ_CALENDAR)
+    }
     private val homeRoleRequest=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
         revision++
         toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose GoreeCloud Launcher in Android Settings → Default apps → Home app.")
@@ -2483,6 +2492,7 @@ class HomeActivity : ComponentActivity() {
                     ((if(key==WorkSpace.FOLDER)"Work folder" else title)+" · "+if(HomeCompanions.enabled(prefs.all,key))"Shown" else "Hidden") to {
                         setHomeCompanion(key,!HomeCompanions.enabled(prefs.all,key))
                     }})
+                "workMeeting" -> WorkMeetingDialog{dialog=""}
                 "cardStyle" -> CardStyleDialog(companionTarget){dialog=""}
                 "companionOptions" -> Unit // Anchored in-window menu, like apps and user folders.
                 "companionMovePage" -> CompanionMovePageRoute(companionTarget,count,{dialog="companionOptions"}){destination->requestedPage=destination;dialog=""}
@@ -3782,7 +3792,10 @@ class HomeActivity : ComponentActivity() {
         val folder=target in HomeCompanions.folderKeys
         val actions=buildList<Pair<String,()->Unit>>{
             if(folder)add("Open folder" to {open("companionFolder")}) else {
-                if(target==HomeCompanions.GLANCE)add("Weather settings" to {open("glanceWeather")}) else add("Notification counts" to {open("notificationBadges")})
+                if(target==HomeCompanions.GLANCE)add("Weather settings" to {open("glanceWeather")}) else{
+                    add("Notification counts" to {open("notificationBadges")})
+                    if(WorkMeeting.supported())add("Next meeting" to {open("workMeeting")})
+                }
                 add("Style" to {open("cardStyle")})
                 if(!locked){
                     val page=HomeCompanions.page(prefs.all,target);val grid=homeGrid(page)
@@ -3816,7 +3829,26 @@ class HomeActivity : ComponentActivity() {
             val icon=remember(app.icon){runCatching{app.icon.toBitmap(96,96).asImageBitmap()}.getOrNull()}
             BriefApp(item.key,app.label,icon,item.count)
         }}
-        WorkBriefCard(access,WorkBrief.headline(access,waiting),apps,waiting.isNotEmpty(),recent.isNotEmpty(),style,cardPicture(style,true),{kind,ink->Glyph(kind,ink,22.dp)},{launchApp(it)},allow,{pauseWork(true)},interaction)
+        val meetings=WorkMeeting.supported()&&prefs.getBoolean(WorkMeeting.ENABLED,false)&&WorkMeeting.granted(this)
+        var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+        LaunchedEffect(meetings){while(meetings){now=System.currentTimeMillis();delay(60_000L-now%60_000L)}}
+        // Null while Android has not answered yet, so the card does not claim anything too early.
+        val answer by produceState<WorkMeeting.Answer?>(null,meetings,now,revision,profileRevision){
+            val user=if(meetings)workUser() else null
+            value=if(user==null)null else withContext(Dispatchers.IO){WorkMeeting.load(this@HomeActivity,user,now)}
+        }
+        val meeting=answer?.meeting
+        val line=if(meeting!=null)WorkMeeting.line(meeting,now,WorkMeeting.time(this)) else answer?.reason
+        WorkBriefCard(access,WorkBrief.headline(access,waiting),apps,waiting.isNotEmpty(),recent.isNotEmpty(),line,meeting?.let{{if(!WorkMeeting.open(this,it))toast("Your Work calendar app cannot open this meeting from here")}},style,cardPicture(style,true),{kind,ink->Glyph(kind,ink,22.dp)},{launchApp(it)},allow,{pauseWork(true)},interaction)
+    }
+    @Composable private fun WorkMeetingDialog(close:()->Unit){
+        observeSettings()
+        val on=prefs.getBoolean(WorkMeeting.ENABLED,false)&&WorkMeeting.granted(this)
+        GlassDialog(onDismissRequest=close,title={Text("Next Work meeting")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(if(on)"On. Work Brief shows the next meeting within 24 hours. Tap it to open your Work calendar." else "Show the next meeting from your Work calendar in Work Brief. Android will ask for calendar access.")
+            Text("Android shares a Work calendar only when GoreeCloud Launcher is also installed in your Work profile and your organization allows it. Work Brief says when that is missing. Only your main Work calendar is included.",style=MaterialTheme.typography.bodySmall)
+            Text("Only the title and time are read, only to show them here. They are not saved or sent.",style=MaterialTheme.typography.bodySmall)
+        }},confirmButton={TextButton(onClick={close();showWorkMeeting(!on)}){Text(if(on)"Turn off" else "Turn on")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
     }
     @Composable private fun CardStyleDialog(card:String,close:()->Unit){
         observeSettings()
