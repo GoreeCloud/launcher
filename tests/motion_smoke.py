@@ -235,6 +235,7 @@ def recommended_setup():
     tap("Finish setup without changing default")
 def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
+    weather_before={k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}
     def step(title):
         wait_for(title)
         tap("Continue")
@@ -261,7 +262,7 @@ def exercise_setup(expected_pins=None):
     deadline=time.monotonic()+10
     while prefs_now().get("wallpaper")!="Full Moon" and time.monotonic()<deadline:time.sleep(.3)
     assert prefs_now().get("wallpaper")=="Full Moon","Chosen wallpaper was not applied"
-    assert prefs_now().get("home_mode")=="manual" and not any(k.startswith("glance_weather_") for k in prefs_now()),"Setup saved something that was not chosen"
+    assert prefs_now().get("home_mode")=="manual" and {k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}==weather_before,"Setup saved something that was not chosen"
     print("PASS setup steps, dock selector, wallpaper applied only at the end and preserved pins",flush=True)
     try:
         touch("tap",*center(choice))
@@ -1522,8 +1523,21 @@ def leave_search_for_settings():
     """Search has no settings button, and settings never open behind it."""
     tap("Close Universal Search","content-desc");wait_for("Page 1 of 2","content-desc")
     swipe_workspace("up");wait_for("All profiles");tap("Settings","content-desc");wait_for("Launcher Settings")
+def search_choice(label):
+    """Choices are one row that scrolls sideways."""
+    width=bounds(wait_for("Universal Search query","content-desc"));y=center(wait_for("All"))[1]
+    for _ in range(6):
+        found=[n for n in tree() if n.get("text")==label and abs(center(n)[1]-y)<12 and bounds(n)[2]-bounds(n)[0]>40]
+        if found:touch("tap",*center(found[0]));return
+        touch("swipe",width[2]-20,y,width[0]+20,y,400);time.sleep(.6)
+    raise AssertionError("Search choice not reachable: "+label)
 def return_to_search(query=None):
-    tap("Back from settings","content-desc");wait_for("All profiles");touch("keyevent","KEYCODE_BACK");wait_for("Page 1 of 2","content-desc")
+    # Back leads to where settings were opened: the drawer, or Home when a search result opened them.
+    tap("Back from settings","content-desc")
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline and not any(n.get("text")=="All profiles" or n.get("content-desc")=="Page 1 of 2" for n in tree()):time.sleep(.3)
+    if any(n.get("text")=="All profiles" for n in tree()):touch("keyevent","KEYCODE_BACK")
+    wait_for("Page 1 of 2","content-desc")
     swipe_workspace("down")
     if query is not None:enter_fresh_search_query(query)
 swipe_workspace("down")
@@ -2089,8 +2103,8 @@ def wait_dock_style(expected):
         time.sleep(.25)
     raise AssertionError(f"Dock style preference expected {expected}, observed {observed}")
 wait_dock_style("transparent")
-for label,style in (("Frosted","frosted"),("Dark","dark"),("Tinted","tinted"),
-                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Soft glass","glass")):
+for label,style in (("Frosted glass","frosted"),("Dark","dark"),("Tinted","tinted"),
+                    ("Clear glass","clear_glass"),("Light","light"),("Solid","solid"),("Dark glass","glass")):
     choose_dock_style(label)
     wait_dock_style(style)
     assert dock_keys()==before_edit,"Dock style changed pinned apps"
@@ -2159,7 +2173,7 @@ clear_universal_search()
 touch("text","acc")
 wait_search_input(expected="acc")
 touch("keyevent","KEYCODE_BACK")
-tap("Shortcuts");tap("Settings")
+search_choice("Settings")
 first=bounds(wait_for("Notification access settings"))
 second=bounds(wait_for("Accessibility settings"))
 assert first[3]<=second[1],"Device actions must be distinct vertically readable rows"
