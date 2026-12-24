@@ -3559,7 +3559,8 @@ class HomeActivity : ComponentActivity() {
                     style=LocalTextStyle.current.copy(shadow=if(fg==Color.White||stableHome&&!fixedDrawerIcon)
                         androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
                 else if(folderLabel)Text(a.label,color=fg,fontSize=12.sp,lineHeight=16.sp,minLines=2,maxLines=2,
-                    modifier=Modifier.fillMaxWidth().padding(start=5.dp,end=5.dp,top=4.dp),
+                    // Five names fit beside each other without breaking a word such as GoreeCloud.
+                    modifier=Modifier.fillMaxWidth().padding(start=1.dp,end=1.dp,top=4.dp),letterSpacing=0.sp,
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
                 else Text(a.label,color=fg,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                     style=LocalTextStyle.current.copy(shadow=if(stableHome)
