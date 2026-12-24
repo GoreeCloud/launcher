@@ -30,4 +30,6 @@ The 20 wallpapers in `app/src/main/assets/wallpapers` are original renders made 
 
 The app icon in `launcher_foreground.xml`, `launcher_background.xml` and `launcher_monochrome.xml` is original vector art made for this project: a home that opens onto a sunset with three apps on the water. The founder approved it as the official Launcher icon on December 24, 2026, in four versions kept in brand-assets `products/launcher`, where a program draws every file from one set of shapes. It replaces the home with Personal and Work windows of 0.20.28 and, before it, Focus Grid.
 
+The view in the Glance and Favorites widgets is drawn by `WidgetArt.kt` from the drawings approved on December 24, 2026: the sunset, hills, water and raised apps of the app icon. The four `widget_preview_*.webp` pictures are exports of the same drawings.
+
 `ic_goreecloud_ai.xml` is the official one-color GoreeCloud AI mark from brand-assets `products/ai/monochrome.svg` (SHA-256 `88afcc206ffbc4217a246622cb2908d4221def7da2e3c7edc6ddb8e5198ca01d`), with its shapes unchanged and the color set by the launcher.

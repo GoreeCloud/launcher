@@ -1,0 +1,13 @@
+<resources>
+    <string name="widget_glance">Glance</string>
+    <string name="widget_glance_about">Time, date, weather and what comes next</string>
+    <string name="widget_favorites">Favorites</string>
+    <string name="widget_favorites_about">Your favorite apps, one tap away</string>
+    <string name="widget_set_up_weather">Set up weather</string>
+    <string name="widget_read_weather">Read the weather again</string>
+    <string name="widget_no_favorites">No favorites yet</string>
+    <string name="widget_choose_hint">Choose the apps you open most.</string>
+    <string name="widget_choose_apps">Choose apps</string>
+    <string name="widget_choose_favorites">Choose\nfavorites</string>
+    <string name="widget_loading">Loading</string>
+</resources>

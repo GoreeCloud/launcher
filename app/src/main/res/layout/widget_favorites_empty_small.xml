@@ -1,0 +1,4 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:theme="@android:style/Theme.DeviceDefault">
+    <ImageView android:id="@+id/widget_art" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY"/>
+    <TextView android:id="@+id/widget_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="15dp" android:fontFamily="sans-serif" android:includeFontPadding="false" android:lineSpacingExtra="1dp" android:text="@string/widget_choose_favorites" android:textColor="#FFFFFF" android:textSize="20dp" android:textStyle="bold"/>
+</FrameLayout>

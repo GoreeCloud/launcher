@@ -72,30 +72,30 @@ private fun DrawScope.moonAt(c:Offset,r:Float){
     drawPath(Path.combine(PathOperation.Difference,full,bite),moon)
 }
 
-@Composable internal fun WeatherIcon(scene:WeatherScene,modifier:Modifier){
-    Canvas(modifier.clearAndSetSemantics{}){
-        val s=size.minDimension
-        fun at(x:Float,y:Float)=Offset(s*x,s*y)
-        when(scene){
-            WeatherScene.CLEAR->sunAt(at(.5f,.5f),s*.24f,0f)
-            WeatherScene.NIGHT->{moonAt(at(.46f,.52f),s*.32f);drawCircle(moon,s*.03f,at(.82f,.26f));drawCircle(moon,s*.022f,at(.9f,.5f))}
-            WeatherScene.PARTLY->{sunAt(at(.36f,.36f),s*.17f,0f);puff(at(.57f,.58f),s*.72f,cloud)}
-            WeatherScene.PARTLY_NIGHT->{moonAt(at(.36f,.34f),s*.24f);puff(at(.57f,.58f),s*.72f,cloud)}
-            WeatherScene.CLOUDY->{puff(at(.62f,.36f),s*.56f,cloud.copy(alpha=.55f));puff(at(.46f,.55f),s*.78f,cloud)}
-            WeatherScene.FOG->{
-                puff(at(.5f,.3f),s*.66f,cloud)
-                listOf(.64f to .12f,.76f to .24f,.88f to .16f).forEach{(y,x)->drawLine(cloud.copy(alpha=.85f),at(x,y),at(1f-x*.8f,y),s*.055f,StrokeCap.Round)}
-            }
-            WeatherScene.DRIZZLE,WeatherScene.RAIN->{
-                puff(at(.5f,.32f),s*.78f,cloud)
-                val drops=if(scene==WeatherScene.RAIN)listOf(.24f,.42f,.6f,.78f) else listOf(.34f,.64f)
-                drops.forEachIndexed{i,x->val y=if(i%2==0).7f else .78f;drawLine(drop,at(x+.03f,y),at(x-.03f,y+.15f),s*.055f,StrokeCap.Round)}
-            }
-            WeatherScene.SNOW->{puff(at(.5f,.32f),s*.78f,cloud);listOf(.27f to .74f,.5f to .84f,.73f to .74f).forEach{(x,y)->drawCircle(Color.White,s*.05f,at(x,y))}}
-            WeatherScene.STORM->{
-                puff(at(.5f,.32f),s*.78f,cloud)
-                drawPath(Path().apply{moveTo(s*.54f,s*.54f);lineTo(s*.38f,s*.78f);lineTo(s*.5f,s*.78f);lineTo(s*.44f,s*.98f);lineTo(s*.64f,s*.7f);lineTo(s*.52f,s*.7f);close()},bolt)
-            }
+@Composable internal fun WeatherIcon(scene:WeatherScene,modifier:Modifier)=Canvas(modifier.clearAndSetSemantics{}){weatherIcon(scene)}
+/** The same drawing for the launcher and for its Android widgets. */
+internal fun DrawScope.weatherIcon(scene:WeatherScene){
+    val s=size.minDimension
+    fun at(x:Float,y:Float)=Offset(s*x,s*y)
+    when(scene){
+        WeatherScene.CLEAR->sunAt(at(.5f,.5f),s*.24f,0f)
+        WeatherScene.NIGHT->{moonAt(at(.46f,.52f),s*.32f);drawCircle(moon,s*.03f,at(.82f,.26f));drawCircle(moon,s*.022f,at(.9f,.5f))}
+        WeatherScene.PARTLY->{sunAt(at(.36f,.36f),s*.17f,0f);puff(at(.57f,.58f),s*.72f,cloud)}
+        WeatherScene.PARTLY_NIGHT->{moonAt(at(.36f,.34f),s*.24f);puff(at(.57f,.58f),s*.72f,cloud)}
+        WeatherScene.CLOUDY->{puff(at(.62f,.36f),s*.56f,cloud.copy(alpha=.55f));puff(at(.46f,.55f),s*.78f,cloud)}
+        WeatherScene.FOG->{
+            puff(at(.5f,.3f),s*.66f,cloud)
+            listOf(.64f to .12f,.76f to .24f,.88f to .16f).forEach{(y,x)->drawLine(cloud.copy(alpha=.85f),at(x,y),at(1f-x*.8f,y),s*.055f,StrokeCap.Round)}
+        }
+        WeatherScene.DRIZZLE,WeatherScene.RAIN->{
+            puff(at(.5f,.32f),s*.78f,cloud)
+            val drops=if(scene==WeatherScene.RAIN)listOf(.24f,.42f,.6f,.78f) else listOf(.34f,.64f)
+            drops.forEachIndexed{i,x->val y=if(i%2==0).7f else .78f;drawLine(drop,at(x+.03f,y),at(x-.03f,y+.15f),s*.055f,StrokeCap.Round)}
+        }
+        WeatherScene.SNOW->{puff(at(.5f,.32f),s*.78f,cloud);listOf(.27f to .74f,.5f to .84f,.73f to .74f).forEach{(x,y)->drawCircle(Color.White,s*.05f,at(x,y))}}
+        WeatherScene.STORM->{
+            puff(at(.5f,.32f),s*.78f,cloud)
+            drawPath(Path().apply{moveTo(s*.54f,s*.54f);lineTo(s*.38f,s*.78f);lineTo(s*.5f,s*.78f);lineTo(s*.44f,s*.98f);lineTo(s*.64f,s*.7f);lineTo(s*.52f,s*.7f);close()},bolt)
         }
     }
 }
