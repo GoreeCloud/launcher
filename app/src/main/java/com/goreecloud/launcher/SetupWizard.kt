@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,10 +93,7 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical=12.dp),verticalArrangement=if(now==0)Arrangement.spacedBy(14.dp,Alignment.Bottom) else Arrangement.spacedBy(14.dp)){
                     when(now){
                         0->{
-                            Box(Modifier.size(84.dp).clip(RoundedCornerShape(24.dp))){
-                                Image(painterResource(R.drawable.launcher_background),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-                                Image(painterResource(R.drawable.launcher_foreground),"GoreeCloud Launcher",Modifier.fillMaxSize().padding(0.dp),contentScale=ContentScale.Crop)
-                            }
+                            LauncherMark(84.dp)
                             Text("GoreeCloud Launcher",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold,modifier=Modifier.semantics{heading()})
                             Text("One launcher. A home for your life and a home for your work.",style=MaterialTheme.typography.titleMedium,color=soft)
                             Text("No account, ads or analytics. Search stays on this phone; optional AI sends only a question you explicitly approve.",style=MaterialTheme.typography.bodyMedium,color=soft)
@@ -301,5 +299,12 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Launcher Tips",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));TextButton(onClick=close){Text("Close")}}
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){GesturePractice();LauncherTips()}
+    }
+}
+/** The approved app icon, from the same files as the installed icon. */
+@Composable internal fun LauncherMark(size:Dp){
+    Box(Modifier.size(size).clip(RoundedCornerShape(size*2/7))){
+        Image(painterResource(R.drawable.launcher_background),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        Image(painterResource(R.drawable.launcher_foreground),"GoreeCloud Launcher",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
     }
 }

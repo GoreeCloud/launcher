@@ -2434,6 +2434,13 @@ class HomeActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                // An empty dock says what it is for. While something is dragged, the drop places take over.
+                                if(dragSource==null&&list(dockKey()).isEmpty()&&homeApps().isNotEmpty())Row(Modifier.align(Alignment.Center).clip(CircleShape)
+                                    .clickable(role=Role.Button){if(allowLayoutEdit()){scopeWork=null;dialog="manageDock"}}.padding(horizontal=18.dp,vertical=12.dp),
+                                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    Glyph("plus",dockInk(dockStyle),20.dp)
+                                    Text("Add apps to your dock",color=dockInk(dockStyle),style=MaterialTheme.typography.labelLarge)
+                                }
                             }
 
                         }
@@ -2605,10 +2612,10 @@ class HomeActivity : ComponentActivity() {
                     val before=remember{list(dockKey())}
                     DockManagement(before,dockRoom(),{app(it)!=null},homeApps().filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},
                         label={k->app(k)?.label?:"Unavailable shortcut"},glyph={Glyph(it,glassColors.onSurface)},
-                        close={dialog="settings"},save={draft->
+                        startAdding=!settingsOpen,close={dialog=if(settingsOpen)"settings" else ""},save={draft->
                             val available=homeApps().map{it.key}.filterNot{it in hidden}.toSet()
                             if(list(dockKey())!=before||draft.any{it !in before&&it !in available})toast("Dock or app list changed. Reopen dock manager.")
-                            else {put(dockKey(),draft);dialog="settings"}
+                            else {put(dockKey(),draft);dialog=if(settingsOpen)"settings" else ""}
                         })
                 }
                 "dockStyle" -> DockAppearancePicker(dockStyle,Color(getColor(R.color.gc_dark_surface)),{dialog="settings"}){value->
@@ -2710,10 +2717,17 @@ class HomeActivity : ComponentActivity() {
                 "clearHistory" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
-                "about" -> GlassDialog(onDismissRequest={dialog=""},title={Text("GoreeCloud Launcher")},text={
+                "about" -> GlassDialog(onDismissRequest={dialog=""},title={
+                    val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                        LauncherMark(56.dp)
+                        Column{
+                            Text("GoreeCloud Launcher",style=MaterialTheme.typography.titleLarge)
+                            Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
+                        }
+                    }
+                },text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                        val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}
-                        Text("Version ${installedVersion?:"unavailable"}",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)
                         HorizontalDivider()
                         Text("Make home your own",style=MaterialTheme.typography.titleMedium)
                         Text("Local by default",style=MaterialTheme.typography.labelLarge,color=glassColors.primary)

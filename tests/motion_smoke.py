@@ -614,6 +614,11 @@ def exercise_work_home():
         wait_saved(lambda p:p.get("work_space_home_work_brief_surface")=="tinted" and "home_work_brief_surface" not in p,"Work Brief style was not saved as Work data")
         wait_for("Page 2 of 2","content-desc")
         print("PASS Work Brief on Work only, with its own style",flush=True)
+        # An empty dock offers Work apps from the home itself and returns there, not to settings.
+        tap("Add apps to your dock");wait_for("Add dock apps");wait_for(fixture);tap("Cancel")
+        wait_for("Page 2 of 2","content-desc");wait_for("Add apps to your dock")
+        assert not any(n.get("text")=="Launcher Settings" for n in tree()),"Closing the dock editor opened settings"
+        print("PASS empty Work dock offers Work apps on the home",flush=True)
         start();wait_for("Page 1 of 2","content-desc")
         for page in (2,1,2):swipe_workspace("left");wait_for(f"Page {page} of 2","content-desc")
         # The Work drawer has Work apps only; an app stays in its home.
@@ -625,7 +630,8 @@ def exercise_work_home():
         assert not any(n.get("text") in ("Personal home","Home page 1","Home page 2") for n in tree()),"Work app can be moved to Personal"
         tap("Dock");wait_saved(lambda p:"profile:" in p.get("work_space_dock",""),"Work dock was not saved")
         assert saved().get("dock","")==personal.get("dock",""),"Work dock changed the Personal dock"
-        wait_for("Page 2 of 2","content-desc");swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
+        wait_for("Page 2 of 2","content-desc");assert not any(n.get("text")=="Add apps to your dock" for n in tree()),"A dock with an app still looks empty"
+        swipe_workspace("right");wait_for("Page 1 of 2","content-desc")
         swipe_workspace("up");wait_for("Sort","content-desc")
         tap(fixture,"content-desc");assert resumed_user()==0,"Personal drawer opened a Work app"
         # Universal Search is the one place where both profiles meet.

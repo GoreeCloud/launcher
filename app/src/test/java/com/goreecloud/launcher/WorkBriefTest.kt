@@ -13,6 +13,11 @@ class WorkBriefTest {
         assertEquals(listOf(GlanceExtras.Gauge("battery",82),GlanceExtras.Gauge("drop",40)),GlanceExtras.gauges(facts));assertEquals("low",GlanceExtras.gauges(listOf(GlanceExtras.Fact("battery","9%"))).single().kind)
         assertEquals("alarm",GlanceExtras.next(facts)?.kind);assertNull(GlanceExtras.next(facts.filter{it.kind=="battery"}))
     }
+    @Test fun theClockKeepsOneSizeAndAlwaysFits(){
+        // 11:42 AM lost its M because only short morning times had been looked at.
+        assertEquals("00:00",GlanceExtras.widest("9:59"));assertEquals("00:00",GlanceExtras.widest("10:00"));assertEquals("00:00",GlanceExtras.widest("23:41"))
+        assertEquals(1f,GlanceExtras.fit(300f,280f));assertEquals(.8f,GlanceExtras.fit(240f,300f),.001f);assertEquals(1f,GlanceExtras.fit(100f,0f));assertEquals(.3f,GlanceExtras.fit(0f,300f))
+    }
     @Test fun theRowHasNoEmptyPlacesWhileFewAppsWait(){
         val row=WorkBrief.row(listOf(WorkBrief.Waiting("b",3)),listOf("a","b","c","d","e"))
         assertEquals(listOf("b","a","c","d"),row.map{it.key});assertEquals(listOf(3,0,0,0),row.map{it.count})
