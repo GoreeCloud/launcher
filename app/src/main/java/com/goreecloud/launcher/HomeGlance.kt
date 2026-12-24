@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.BatteryManager
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
@@ -98,11 +100,14 @@ internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fah
         Box(modifier.then(if(scenic)Modifier.clip(RoundedCornerShape(TILE_RADIUS)) else Modifier.homeSurface(style,TILE_RADIUS,picture))){
             if(scenic)WeatherBackdrop(scene!!,animate,Modifier.matchParentSize())
             Row(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                if(scene!=null)WeatherIcon(scene,Modifier.size(36.dp)) else glyph("cloud",ink)
+                if(scene==null)glyph("cloud",ink)
+                // White clouds need a sky behind them on the light material.
+                else if(style=="frosted")Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(scene.sky)),contentAlignment=Alignment.Center){WeatherIcon(scene,Modifier.size(30.dp))}
+                else WeatherIcon(scene,Modifier.size(36.dp))
                 Column(Modifier.weight(1f)){
                     if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
                     Text(condition,style=(if(temperature!=null)MaterialTheme.typography.labelMedium.copy(letterSpacing=0.sp) else MaterialTheme.typography.labelLarge).onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
-                    shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
+                    if(full)shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
                 }
             }
         }
