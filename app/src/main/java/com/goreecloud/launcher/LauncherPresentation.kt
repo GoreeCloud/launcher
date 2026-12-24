@@ -28,6 +28,9 @@ internal object LauncherPresentation {
     // Stable for the lifetime of a menu: reserve the maximum native shortcut count,
     /** The panel wraps its content up to this limit, then only its action list scrolls. */
     fun menuMaxHeightDp(availableHeight:Float)=minOf(availableHeight.takeIf{it.isFinite()}?.minus(16f)?.coerceAtLeast(0f)?:0f,560f)
+    /** An open folder sits at the bottom, in reach of the thumb, and grows upward. */
+    fun folderPosition(width:Int,height:Int,panelWidth:Int,panelHeight:Int,gap:Int)=
+        ((width-panelWidth)/2).coerceAtLeast(0) to (height-panelHeight-gap).coerceAtLeast(0)
     fun menuPosition(width:Int,height:Int,menuWidth:Int,menuHeight:Int,gap:Int,anchorX:Int?,anchorTop:Int?,anchorBottom:Int?):Pair<Int,Int>{
         val maxX=(width-menuWidth).coerceAtLeast(0)
         val maxY=(height-menuHeight).coerceAtLeast(0)
@@ -95,7 +98,8 @@ internal object LauncherPresentation {
         else->label
     }
     fun menuGlyph(label:String)=when{
-        label=="Narrower"->"minus"
+        label=="Narrower"||label=="Shorter"->"minus"
+        label=="Taller"->"plus"
         label=="Wider"->"plus"
         label.startsWith("Columns")->"category"
         label.startsWith("Rows")->"grid"

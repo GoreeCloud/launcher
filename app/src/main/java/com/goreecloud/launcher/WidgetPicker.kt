@@ -3,9 +3,14 @@ package com.goreecloud.launcher
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -85,113 +90,136 @@ internal object WidgetPreviewContrast {
 }
 
 
+/** One app and its widgets. Closed groups keep a long list short; a search opens what it finds. */
+private data class WidgetGroup(val pkg:String,val app:String,val choices:List<WidgetChoice>)
+/** A built-in item. [note] says where it is now; [action] is null while it is already on this page. */
+internal data class BuiltInWidget(val title:String,val detail:String,val glyph:String,val action:(()->Unit)?)
+
+/** Home cells a widget needs at least, the way Android sizes them. */
+internal object WidgetCells {
+    fun of(dp:Int)=((dp.coerceAtLeast(1)+30+69)/70).coerceAtLeast(1)
+    fun label(width:Int,height:Int)="${of(width)} × ${of(height)}"
+}
+
 @Composable
 internal fun WidgetPickerDialog(
     providers: List<AppWidgetProviderInfo>,
     management: List<Pair<String, () -> Unit>>,
+    builtIn: List<BuiltInWidget>,
+    home: String,
     hasFreeSlot: Boolean,
+    glyph: @Composable (String, Color) -> Unit,
     close: () -> Unit,
     add: (AppWidgetProviderInfo) -> Unit
 ) {
     val context = LocalContext.current
     val manager = context.packageManager
     var query by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf<String?>(null) }
     val choices = remember(providers, manager) {
         providers.map { info ->
             val pkg = info.provider.packageName
-            val app = runCatching { manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString() }
-                .getOrDefault(pkg)
+            val app = runCatching { manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
             val label = runCatching { info.loadLabel(manager) }.getOrDefault(app).ifBlank { app }
             WidgetChoice(info, label, app)
         }
     }
-    val visible = remember(query, choices) {
-        choices.filter { WidgetPickerSearch.matches(query, it.label, it.app, it.provider.provider.packageName) }
-    }
+    val visible = remember(query, choices) { choices.filter { WidgetPickerSearch.matches(query, it.label, it.app, it.provider.provider.packageName) } }
+    val groups = remember(visible) { visible.groupBy { it.provider.provider.packageName }.map { (pkg, list) -> WidgetGroup(pkg, list.first().app, list) }.sortedBy { it.app.lowercase() } }
+    val own = builtIn.filter { WidgetPickerSearch.matches(query, it.title, "GoreeCloud", it.detail) }
     val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val dialogWindow=(LocalView.current.parent as? DialogWindowProvider)?.window
         val lightBars=scheme.background.luminance()>.5f
         SideEffect {
-            dialogWindow?.let { w ->
-                WindowInsetsControllerCompat(w,w.decorView).apply {
-                    isAppearanceLightStatusBars=lightBars
-                    isAppearanceLightNavigationBars=lightBars
-                }
-            }
+            dialogWindow?.let { w -> WindowInsetsControllerCompat(w,w.decorView).apply { isAppearanceLightStatusBars=lightBars;isAppearanceLightNavigationBars=lightBars } }
         }
-        Box(Modifier.fillMaxSize()) {
-        Surface(
-            modifier = Modifier.fillMaxSize(), color = scheme.background
-        ) {
+        Surface(Modifier.fillMaxSize(), color = scheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(if (hasFreeSlot) "Add or manage widgets" else "Manage widgets",
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text("Close") }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Widgets", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                        Text(home, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = close, modifier = Modifier.semantics { contentDescription = "Close widgets" }) { glyph("close", scheme.onSurface) }
                 }
-                if (hasFreeSlot) {
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it.take(120) },
-                        modifier = Modifier.fillMaxWidth(), label = { Text("Find widgets") },
-                        shape = RoundedCornerShape(18.dp), singleLine = true,
-                        trailingIcon = {
-                            if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Clear") }
-                        }
-                    )
-                    Text(
-                        if (visible.size == 1) "1 available widget" else "${visible.size} available widgets",
-                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                    )
-                } else {
-                    Text("This page has the most widgets it can hold. Remove one, or choose another page.",
-                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp))
-                }
-                HorizontalDivider(color = scheme.outlineVariant)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (management.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Text("On this page", style = MaterialTheme.typography.labelLarge,
-                            color = scheme.primary, modifier = Modifier.padding(vertical = 8.dp)) }
-                        items(management.size, span = { GridItemSpan(maxLineSpan) }) { index ->
+                LauncherSearchField(query, { query = it.take(120) }, Modifier.fillMaxWidth().padding(bottom = 4.dp), "Find widgets",
+                    { glyph("search", scheme.onSurfaceVariant) },
+                    { if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.semantics { contentDescription = "Clear widget search" }) { glyph("close", scheme.onSurfaceVariant) } })
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    if (management.isNotEmpty() && query.isBlank()) {
+                        item { PickerHeading("On this page") }
+                        items(management.size) { index ->
                             val (label, action) = management[index]
-                            TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(label, Modifier.fillMaxWidth())
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = action).heightIn(min = 52.dp).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                glyph(if (label.startsWith("Remove")) "trash" else "move", scheme.onSurfaceVariant)
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { HorizontalDivider(color = scheme.outlineVariant) }
+                    }
+                    if (own.isNotEmpty()) {
+                        item { PickerHeading("GoreeCloud") }
+                        items(own.size, key = { "own:" + own[it].title }) { BuiltInRow(own[it], glyph) }
                     }
                     if (hasFreeSlot) {
-                        if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(if (choices.isEmpty()) "No widgets available" else "No matching widgets",
-                                color = scheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
+                        item { PickerHeading(if (visible.size == 1) "1 available widget" else "${visible.size} available widgets") }
+                        if (visible.isEmpty()) item {
+                            Text(if (choices.isEmpty()) "No widgets available" else "No matching widgets", color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
                         }
-                        items(visible.size) { index ->
-                            val choice = visible[index]
-                            key(choice.provider.provider, choice.provider.profile) {
-                                WidgetChoiceRow(choice) { add(choice.provider) }
+                        items(groups.size, key = { "app:" + groups[it].pkg }) { index ->
+                            val group = groups[index]
+                            val expanded = query.isNotBlank() || open == group.pkg
+                            Column(Modifier.fillMaxWidth()) {
+                                WidgetGroupRow(group, expanded, glyph) { open = if (open == group.pkg) null else group.pkg }
+                                if (expanded) LazyRow(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                    items(group.choices.size) { i -> val choice = group.choices[i];key(choice.provider.provider, choice.provider.profile) { WidgetPreviewItem(choice, group.choices.size == 1) { add(choice.provider) } } }
+                                }
                             }
                         }
+                    } else item {
+                        Text("This page has the most widgets it can hold. Remove one, or choose another page.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
                     }
                 }
             }
-        }
         }
     }
 }
 
-@Composable
-private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
+@Composable private fun PickerHeading(title: String) = SettingsSectionHeading(title, MaterialTheme.colorScheme.primary)
+
+@Composable private fun BuiltInRow(item: BuiltInWidget, glyph: @Composable (String, Color) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val run = item.action
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).then(if (run != null) Modifier.clickable(role = Role.Button, onClick = run) else Modifier)
+        .semantics(mergeDescendants = true) { contentDescription = if (run != null) "Add ${item.title}" else "${item.title}, on this page" }.heightIn(min = 64.dp).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(scheme.primaryContainer), contentAlignment = Alignment.Center) { glyph(item.glyph, scheme.onPrimaryContainer) }
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(item.detail, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
+        if (run != null) glyph("plus", scheme.primary) else Text("Added", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+    }
+}
+
+@Composable private fun WidgetGroupRow(group: WidgetGroup, expanded: Boolean, glyph: @Composable (String, Color) -> Unit, toggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val manager = LocalContext.current.packageManager
+    val icon by produceState<ImageBitmap?>(null, group.pkg) { value = withContext(Dispatchers.IO) { runCatching { manager.getApplicationIcon(group.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() } }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = toggle)
+        .semantics { stateDescription = if (expanded) "Open" else "Closed" }.heightIn(min = 60.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { icon?.let { Image(it, null, Modifier.size(40.dp)) } }
+        Column(Modifier.weight(1f)) {
+            Text(group.app, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (group.choices.size == 1) "1 widget" else "${group.choices.size} widgets", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
+        glyph(if (expanded) "up" else "down", scheme.onSurfaceVariant)
+    }
+}
+
+@Composable private fun WidgetPreviewItem(choice: WidgetChoice, single: Boolean, add: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val info = choice.provider
@@ -206,9 +234,8 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
                 else info.loadPreviewImage(context, context.resources.displayMetrics.densityDpi)?.let { drawable ->
                     val w = drawable.intrinsicWidth.coerceAtLeast(1)
                     val h = drawable.intrinsicHeight.coerceAtLeast(1)
-                    val scale = minOf(320f / w, 200f / h, 1f)
-                    val bitmap=drawable.toBitmap((w * scale).toInt().coerceAtLeast(1),
-                        (h * scale).toInt().coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888)
+                    val scale = minOf(480f / w, 320f / h, 1f)
+                    val bitmap=drawable.toBitmap((w * scale).toInt().coerceAtLeast(1),(h * scale).toInt().coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888)
                     val pixels=IntArray(bitmap.width*bitmap.height)
                     bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
                     WidgetPreview(bitmap.asImageBitmap(),WidgetPreviewContrast.darkBackdrop(pixels,lightPreviewColor,darkPreviewColor))
@@ -216,35 +243,18 @@ private fun WidgetChoiceRow(choice: WidgetChoice, add: () -> Unit) {
             }.getOrNull()
         }
     }
-    val width = with(density) { info.minWidth.toDp().value.toInt() }
-    val height = with(density) { info.minHeight.toDp().value.toInt() }
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val previewBackground=when(preview?.darkBackdrop){
-                true->Color(darkPreviewColor)
-                false->Color(lightPreviewColor)
-                null->scheme.surfaceContainerHigh
-            }
-            Surface(shape = MaterialTheme.shapes.medium, color = previewBackground,
-                modifier = Modifier.fillMaxWidth().height(82.dp)) {
-                Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                    val image = preview?.bitmap
-                    if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    else Text("No preview", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                }
-            }
-            Text(choice.label, style = MaterialTheme.typography.titleSmall, minLines = 2,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            WidgetPickerSearch.secondaryLabel(choice.label, choice.app)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } ?: Spacer(Modifier.height(16.dp))
-            if (width > 0 && height > 0) Text("Minimum ${width} × ${height} dp",
-                style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-            TextButton(onClick = add, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
-                contentDescription = "Add ${choice.label} from ${choice.app}"
-            }) { Text("Add widget") }
+    val size = with(density) { WidgetCells.label(info.minWidth.toDp().value.toInt(), info.minHeight.toDp().value.toInt()) }
+    Column(Modifier.width(if (single) 300.dp else 210.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = add)
+        .semantics(mergeDescendants = true) { contentDescription = "Add ${choice.label} from ${choice.app}" }.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val backdrop=when(preview?.darkBackdrop){true->Color(darkPreviewColor);false->Color(lightPreviewColor);null->scheme.surfaceContainerHigh}
+        Box(Modifier.fillMaxWidth().height(124.dp).clip(RoundedCornerShape(20.dp)).background(backdrop).padding(10.dp), contentAlignment = Alignment.Center) {
+            val image = preview?.bitmap
+            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            else Text(choice.label, style = MaterialTheme.typography.titleSmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(choice.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(size, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         }
     }
 }

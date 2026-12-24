@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WorkBriefTest {
+    @Test fun glanceSplitsTimeAndReadsPercentages(){
+        assertEquals("9:41" to "AM",GlanceExtras.clock("9:41\u202fAM"));assertEquals("21:41" to "",GlanceExtras.clock("21:41"));assertEquals("9:41" to "오전",GlanceExtras.clock("오전 9:41"))
+        val facts=listOf(GlanceExtras.Fact("drop","Rain 40%"),GlanceExtras.Fact("sun","Sunset 5:12 PM"),GlanceExtras.Fact("battery","82% charging"),GlanceExtras.Fact("alarm","6:30 AM"))
+        assertEquals(listOf(GlanceExtras.Gauge("battery",82),GlanceExtras.Gauge("drop",40)),GlanceExtras.gauges(facts));assertEquals("low",GlanceExtras.gauges(listOf(GlanceExtras.Fact("battery","9%"))).single().kind)
+        assertEquals("alarm",GlanceExtras.next(facts)?.kind);assertNull(GlanceExtras.next(facts.filter{it.kind=="battery"}))
+    }
+    @Test fun theRowHasNoEmptyPlacesWhileFewAppsWait(){
+        val row=WorkBrief.row(listOf(WorkBrief.Waiting("b",3)),listOf("a","b","c","d","e"))
+        assertEquals(listOf("b","a","c","d"),row.map{it.key});assertEquals(listOf(3,0,0,0),row.map{it.count})
+    }
     private fun work(name:String,serial:Long=10,activity:String=".Main")=SearchDiscovery.profileKey("org.example.$name/$activity",serial)
     private fun count(name:String,serial:Long=10)=BadgeCounts.key("org.example.$name",serial)
 

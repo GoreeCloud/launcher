@@ -35,23 +35,39 @@ internal object HomeSurface {
     fun choices(card:String)=if(card==WorkSpace.BRIEF)brief else glance
     fun of(raw:Map<String,*>,card:String)=(raw[key(card)] as? String)?.takeIf{it in choices(card)}?:choices(card).keys.first()
     val dark=Color(0xFF101C26)
+    /** Styles that show the softened wallpaper through them. */
+    val sampled=setOf("blur","frosted","weather")
     fun ink(style:String)=if(style=="frosted")Color(0xFF14222C) else Color.White
     /** The covering colors, top and bottom. The weather picture uses its own scene. */
-    fun cover(style:String):List<Color> =when(style){
+    fun cover(style:String,picture:Boolean=false):List<Color> =when(style){
         "transparent"->listOf(Color.Transparent,Color.Transparent)
-        "frosted"->listOf(Color(0xEBF6F9FB),Color(0xE0DFE8ED))
+        // With the softened wallpaper behind it a lighter cover is enough.
+        "frosted"->if(picture)listOf(Color(0xB8F2F7FA),Color(0xB8DDE8EE)) else listOf(Color(0xEBF6F9FB),Color(0xE0DFE8ED))
         "tinted"->listOf(Color(0xE3205260),Color(0xEB15343F))
         "solid"->listOf(dark,dark)
         "blur"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.64f))
         "glass"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.70f))
-        else->listOf(Color(0xD014222C),Color(0xB814222C))
+        // Beside the weather picture the other tiles are clear, dark glass.
+        else->if(picture)listOf(dark.copy(alpha=.60f),dark.copy(alpha=.66f)) else listOf(Color(0xD014222C),Color(0xB814222C))
     }
     fun edge(style:String):List<Color> =when(style){
-        "transparent","weather"->listOf(Color.Transparent,Color.Transparent)
+        "transparent"->listOf(Color.Transparent,Color.Transparent)
         "glass"->listOf(Color.White.copy(alpha=.55f),Color.White.copy(alpha=.12f))
         "frosted"->listOf(Color.White,Color.White.copy(alpha=.45f))
         "tinted"->listOf(Color(0xB38EDBE8),Color(0x4068A9B8))
         else->listOf(Color.White.copy(alpha=.26f),Color.White.copy(alpha=.10f))
+    }
+    /** Colors that carry a meaning: enough, water, sun, waiting. Darker on the light material so they stay readable. */
+    fun accent(kind:String,style:String):Color{
+        val light=style=="frosted"
+        return when(kind){
+            "battery"->if(light)Color(0xFF16733A) else Color(0xFF7BE8A0)
+            "low"->if(light)Color(0xFFB3261E) else Color(0xFFFF9C92)
+            "drop"->if(light)Color(0xFF0F5FA3) else Color(0xFF86CBFF)
+            "sun","alarm"->if(light)Color(0xFF8A5200) else Color(0xFFFFD07A)
+            "waiting"->if(light)Color(0xFF9A3412) else Color(0xFFFFB787)
+            else->ink(style)
+        }
     }
     /** Text without a surface needs its own contrast. */
     fun shadow(style:String)=if(style=="transparent")Shadow(Color.Black.copy(alpha=.85f),Offset(0f,1.5f),6f) else null
@@ -59,12 +75,22 @@ internal object HomeSurface {
 
 /** [picture] is a very small copy of the launcher wallpaper. Stretched over the screen it is a live-looking blur without a capture. */
 @Composable internal fun Modifier.homeSurface(style:String,radius:Dp,picture:ImageBitmap?):Modifier{
-    val shape=RoundedCornerShape(radius);val view=LocalView.current
+    val shape=RoundedCornerShape(radius)
+    val sampled=if(style in HomeSurface.sampled)Modifier.sampledWallpaper(shape,picture) else Modifier
+    return then(sampled).clip(shape).background(Brush.verticalGradient(HomeSurface.cover(style,picture!=null))).border(1.dp,Brush.verticalGradient(HomeSurface.edge(style)),shape)
+}
+/** The part of the softened wallpaper that lies behind this item. */
+@Composable internal fun Modifier.sampledWallpaper(shape:androidx.compose.ui.graphics.Shape,picture:ImageBitmap?):Modifier{
+    val view=LocalView.current
     var at by remember{mutableStateOf(Offset.Zero)}
-    val sampled=if(style=="blur"&&picture!=null)Modifier.onGloballyPositioned{at=it.positionInWindow()}.clip(shape).drawBehind{
+    return if(picture==null)this else onGloballyPositioned{at=it.positionInWindow()}.clip(shape).drawBehind{
         val w=view.rootView.width.toFloat();val h=view.rootView.height.toFloat()
         val scale=maxOf(w/picture.width,h/picture.height);val iw=picture.width*scale;val ih=picture.height*scale
         drawImage(picture,dstOffset=IntOffset(((w-iw)/2-at.x).toInt(),((h-ih)/2-at.y).toInt()),dstSize=IntSize(iw.toInt(),ih.toInt()),filterQuality=FilterQuality.High)
-    } else Modifier
-    return then(sampled).clip(shape).background(Brush.verticalGradient(HomeSurface.cover(style))).border(1.dp,Brush.verticalGradient(HomeSurface.edge(style)),shape)
+    }
 }
+/** One rounded piece of a built-in widget. A widget is a few of these side by side instead of one box. */
+@Composable internal fun WidgetTile(style:String,picture:ImageBitmap?,modifier:Modifier,content:@Composable androidx.compose.foundation.layout.BoxScope.()->Unit)=
+    androidx.compose.foundation.layout.Box(modifier.homeSurface(style,TILE_RADIUS,picture),content=content)
+internal val TILE_RADIUS=28.dp
+internal val TILE_GAP=8.dp

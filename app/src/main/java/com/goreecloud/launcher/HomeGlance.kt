@@ -1,75 +1,161 @@
 package com.goreecloud.launcher
 
+import android.app.AlarmManager
+import android.content.Context
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import java.util.Date
-import java.text.SimpleDateFormat
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import kotlinx.coroutines.delay
 
-/** The next alarm within a day, or a low battery. Both are read from Android without a permission. */
-internal fun glanceExtras(context:android.content.Context,now:Long):String{
-    val battery=runCatching{context.getSystemService(android.os.BatteryManager::class.java)}.getOrNull()
-    val level=battery?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?:-1
-    if(GlanceExtras.lowBattery(level,battery?.isCharging==true))return "Battery $level%"
-    val alarm=runCatching{context.getSystemService(android.app.AlarmManager::class.java)?.nextAlarmClock?.triggerTime}.getOrNull()
-    return if(GlanceExtras.soon(alarm,now))"Alarm "+android.text.format.DateFormat.getTimeFormat(context).format(Date(alarm!!)) else ""
-}
+/** Short facts for GoreeCloud Glance. Everything comes from Android without a permission, or from weather the person turned on. */
 internal object GlanceExtras {
+    data class Fact(val kind:String,val text:String)
     fun lowBattery(level:Int,charging:Boolean)=!charging&&level in 0..15
     fun soon(alarm:Long?,now:Long)=alarm!=null&&alarm>now&&alarm-now<86_400_000L
-}
-/** Built-in glance item: local date/time plus optional consented foreground weather. Attribution is in Weather settings. */
-@Composable
-internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fahrenheit:Boolean,reading:GlanceWeather.Reading?,stale:Boolean,status:String,animate:Boolean,style:String,picture:androidx.compose.ui.graphics.ImageBitmap?,interaction:Modifier){
-    var now by remember{mutableLongStateOf(System.currentTimeMillis())}
-    LaunchedEffect(Unit){
-        while(true){
-            now=System.currentTimeMillis()
-            delay(60_000L-now%60_000L)
-        }
+    /** The next of sunrise and sunset, or nothing after today's sunset. */
+    fun sun(today:GlanceWeather.Today,now:Long):Pair<String,Long>?=listOfNotNull(today.sunrise?.let{"Sunrise" to it*1000},today.sunset?.let{"Sunset" to it*1000}).filter{it.second>now}.minByOrNull{it.second}
+    /** The most useful first. A low battery comes before everything else. */
+    fun facts(level:Int,charging:Boolean,alarm:Long?,now:Long,today:GlanceWeather.Today?,time:(Long)->String):List<Fact>{
+        val battery=if(level in 0..100)Fact("battery",if(charging)"$level% charging" else "$level%") else null
+        val low=lowBattery(level,charging)
+        return listOfNotNull(battery.takeIf{low},alarm?.takeIf{soon(it,now)}?.let{Fact("alarm",time(it))},today?.rain?.takeIf{it>=10}?.let{Fact("drop","Rain $it%")},
+            today?.let{sun(it,now)}?.let{Fact("sun","${it.first} ${time(it.second)}")},battery.takeIf{!low})
     }
-    val context=LocalContext.current
-    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val date=SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale,"EEE MMM d"),locale).format(Date(now))
-    val time=android.text.format.DateFormat.getTimeFormat(context).format(Date(now))
-    val weather=if(!weatherEnabled)"" else if(!authorized)"Set up weather · allow location" else reading?.let{it.temperature(fahrenheit)+", "+it.description()+if(stale)" · cached" else ""}?:status
+    data class Gauge(val kind:String,val value:Int)
+    /** Percentages that read faster as a ring than as a sentence. */
+    fun gauges(facts:List<Fact>)=facts.filter{it.kind=="battery"||it.kind=="drop"}.mapNotNull{fact->
+        Regex("\\d+").find(fact.text)?.value?.toIntOrNull()?.takeIf{it in 0..100}?.let{Gauge(if(fact.kind=="battery"&&it<=15)"low" else fact.kind,it)}}.sortedBy{it.kind=="drop"}
+    /** What comes next in time: an alarm before the sun. */
+    fun next(facts:List<Fact>)=facts.firstOrNull{it.kind=="alarm"}?:facts.firstOrNull{it.kind=="sun"}
+    /** "9:41 AM" is a large 9:41 with a small AM. */
+    fun clock(time:String):Pair<String,String>{
+        val at=time.indexOfFirst{it.isWhitespace()||it=='\u202f'||it=='\u00a0'}
+        if(at<=0)return time to ""
+        val (head,tail)=time.substring(0,at) to time.substring(at+1)
+        return if(head.any(Char::isDigit))head to tail else tail to head
+    }
+    fun read(context:Context,now:Long,today:GlanceWeather.Today?):List<Fact>{
+        val battery=runCatching{context.getSystemService(BatteryManager::class.java)}.getOrNull()
+        val alarm=runCatching{context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime}.getOrNull()
+        val format=DateFormat.getTimeFormat(context)
+        return facts(battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?:-1,battery?.isCharging==true,alarm,now,today){format.format(Date(it))}
+    }
+}
+
+/** GoreeCloud Glance: time, date, weather and what comes next. One row keeps the short form. Attribution is in Weather settings. */
+@Composable
+internal fun HomeGlance(height:Int,weatherEnabled:Boolean,authorized:Boolean,fahrenheit:Boolean,reading:GlanceWeather.Reading?,stale:Boolean,status:String,animate:Boolean,style:String,picture:ImageBitmap?,interaction:Modifier,
+    glyph:@Composable (String,Color)->Unit,openClock:()->Unit){
+    var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+    LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(60_000L-now%60_000L)}}
+    val context=LocalContext.current;val locale=LocalConfiguration.current.locales[0]
+    val full=height>=132
+    val date=SimpleDateFormat(DateFormat.getBestDateTimePattern(locale,if(full)"EEEE MMMM d" else "EEE MMM d"),locale).format(Date(now))
+    val time=DateFormat.getTimeFormat(context).format(Date(now))
     val shown=reading?.takeIf{weatherEnabled&&authorized}
     val scene=shown?.let{WeatherScene.of(it.code,it.day)}
-    val quick=remember(now){glanceExtras(context,now)}
-    val ink=HomeSurface.ink(style);val shadow=HomeSurface.shadow(style)
-    fun androidx.compose.ui.text.TextStyle.onCard()=if(shadow!=null)copy(shadow=shadow) else this
-    Surface(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp).height((height-8).coerceAtLeast(48).dp)
-        .then(interaction)
-        .semantics{contentDescription="At a glance";stateDescription=listOf(date,time,quick,weather).filter{it.isNotBlank()}.joinToString(", ")},
-        shape=RoundedCornerShape(18.dp),color=Color.Transparent,contentColor=ink){
-      Box(contentAlignment=Alignment.Center){
-        if(scene!=null&&style=="weather")WeatherBackdrop(scene,animate,Modifier.matchParentSize())
-        else Box(Modifier.matchParentSize().homeSurface(style,18.dp,picture))
-        Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(14.dp)){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.Center){
-                Text(date,style=MaterialTheme.typography.titleMedium.onCard(),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(if(quick.isBlank())time else "$time · $quick",style=MaterialTheme.typography.bodyMedium.onCard(),color=ink.copy(alpha=.92f),maxLines=1,overflow=TextOverflow.Ellipsis)
+    val facts=remember(now,shown){GlanceExtras.read(context,now,shown?.today)}
+    val weather=if(!weatherEnabled)"" else if(!authorized)"Set up weather · allow location" else shown?.let{it.temperature(fahrenheit)+", "+it.description()+if(stale)" · cached" else ""}?:status
+    val ink=HomeSurface.ink(style);val soft=ink.copy(alpha=.92f);val shadow=HomeSurface.shadow(style)
+    fun TextStyle.onCard()=if(shadow!=null)copy(shadow=shadow) else this
+    @Composable fun Line(text:String,textStyle:TextStyle,color:Color=ink,weight:FontWeight?=null)=Text(text,style=textStyle.onCard(),color=color,fontWeight=weight,maxLines=1,overflow=TextOverflow.Ellipsis)
+    val temperature=shown?.temperature(fahrenheit)
+    val condition=shown?.let{it.description().orEmpty()+if(stale)" · cached" else ""}?:if(!authorized)"Set up weather" else status
+    val (digits,half)=GlanceExtras.clock(time)
+    // Large type grows a little with the system text size, never past its tile.
+    val grow=LocalDensity.current.fontScale.coerceAtLeast(1f)
+    fun big(size:Int)=(size/grow*minOf(grow,1.15f)).sp
+    @Composable fun Clock(size:Int,modifier:Modifier=Modifier)=Row(modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button,onClickLabel="Open clock",onClick=openClock),verticalAlignment=Alignment.Bottom){
+        Text(digits,style=TextStyle(fontSize=big(size),lineHeight=big(size),letterSpacing=(-size*.035f/grow).sp,fontWeight=FontWeight.SemiBold,platformStyle=PlatformTextStyle(includeFontPadding=false)).onCard(),color=ink,maxLines=1,softWrap=false)
+        if(half.isNotBlank())Text(half,style=TextStyle(fontSize=big(size/3),fontWeight=FontWeight.SemiBold).onCard(),color=soft,maxLines=1,modifier=Modifier.padding(start=5.dp,bottom=(size/9).dp))
+    }
+    @Composable fun Weather(modifier:Modifier){
+        val scenic=scene!=null&&style=="weather"
+        Box(modifier.then(if(scenic)Modifier.clip(RoundedCornerShape(TILE_RADIUS)) else Modifier.homeSurface(style,TILE_RADIUS,picture))){
+            if(scenic)WeatherBackdrop(scene!!,animate,Modifier.matchParentSize())
+            Row(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(scene==null)glyph("cloud",ink)
+                // White clouds need a sky behind them on the light material.
+                else if(style=="frosted")Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(scene.sky)),contentAlignment=Alignment.Center){WeatherIcon(scene,Modifier.size(30.dp))}
+                else WeatherIcon(scene,Modifier.size(36.dp))
+                Column(Modifier.weight(1f)){
+                    if(temperature!=null)Text(temperature,style=TextStyle(fontSize=big(26),lineHeight=big(29),fontWeight=FontWeight.SemiBold).onCard(),color=ink,maxLines=1)
+                    Text(condition,style=(if(temperature!=null)MaterialTheme.typography.labelMedium.copy(letterSpacing=0.sp) else MaterialTheme.typography.labelLarge).onCard(),color=if(temperature!=null)soft else ink,maxLines=if(temperature!=null)1 else 2,overflow=TextOverflow.Ellipsis)
+                    if(full)shown?.range(fahrenheit)?.let{Line(it,MaterialTheme.typography.labelMedium,soft)}
+                }
             }
-            if(weatherEnabled)Column(Modifier.weight(1f),horizontalAlignment=Alignment.End){
-                Text(if(authorized&&reading!=null)reading.temperature(fahrenheit) else "Weather",
-                    style=MaterialTheme.typography.titleMedium.onCard(),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(if(authorized&&reading!=null)reading.description().orEmpty()+if(stale)" · cached" else "" else if(!authorized)"Set up" else status,
-                    style=MaterialTheme.typography.bodySmall.onCard(),color=ink.copy(alpha=.92f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-            if(scene!=null)WeatherIcon(scene,Modifier.size(44.dp))
         }
-      }
+    }
+    @Composable fun Gauges(modifier:Modifier)=WidgetTile(style,picture,modifier){
+        val gauges=GlanceExtras.gauges(facts).take(2)
+        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly){
+            gauges.forEach{gauge->Ring(gauge,ink,HomeSurface.accent(gauge.kind,style),shadow){glyph(if(gauge.kind=="drop")"drop" else "battery",it)}}
+            // One ring alone says what it measures.
+            if(gauges.size==1)Line(if(gauges[0].kind=="drop")"Rain" else if(facts.any{it.text.endsWith("charging")})"Charging" else "Battery",MaterialTheme.typography.labelLarge)
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(4.dp).height((height-8).coerceAtLeast(48).dp).then(interaction)
+        .semantics{contentDescription="GoreeCloud Glance";stateDescription=(listOf(date,time,weather)+facts.map{it.text}).filter{it.isNotBlank()}.joinToString(", ")}){
+        val gauges=GlanceExtras.gauges(facts).isNotEmpty()
+        if(full)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
+            WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=14.dp),verticalArrangement=Arrangement.SpaceBetween){
+                    Line(date,MaterialTheme.typography.titleSmall,soft,FontWeight.Medium)
+                    Clock(56)
+                    val next=GlanceExtras.next(facts)
+                    if(next!=null)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        glyph(next.kind,HomeSurface.accent(next.kind,style));Line(if(next.kind=="alarm")"Alarm ${next.text}" else next.text,MaterialTheme.typography.labelLarge)
+                    }else Spacer(Modifier.height(4.dp))
+                }
+            }
+            if(weatherEnabled||gauges)Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(TILE_GAP)){
+                if(weatherEnabled)Weather(Modifier.fillMaxWidth().weight(1.12f))
+                if(gauges)Gauges(Modifier.fillMaxWidth().weight(1f))
+            }
+        }else Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(TILE_GAP)){
+            WidgetTile(style,picture,Modifier.weight(1.32f).fillMaxHeight()){
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp),verticalArrangement=Arrangement.Center){Clock(30);Line(date,MaterialTheme.typography.labelLarge,soft)}
+            }
+            if(weatherEnabled)Weather(Modifier.weight(1f).fillMaxHeight()) else if(gauges)Gauges(Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** A percentage as an open ring, with its value inside and its meaning in the gap. */
+@Composable private fun Ring(gauge:GlanceExtras.Gauge,ink:Color,accent:Color,shadow:androidx.compose.ui.graphics.Shadow?,glyph:@Composable (Color)->Unit){
+    Box(Modifier.size(52.dp),contentAlignment=Alignment.Center){
+        Canvas(Modifier.fillMaxSize().padding(3.dp)){
+            val stroke=Stroke(5.dp.toPx(),cap=StrokeCap.Round)
+            drawArc(ink.copy(alpha=.20f),130f,280f,false,style=stroke)
+            if(gauge.value>0)drawArc(accent,130f,280f*gauge.value/100f,false,style=stroke)
+        }
+        Text("${gauge.value}",style=TextStyle(fontSize=(15/LocalDensity.current.fontScale.coerceAtLeast(1f)).sp,fontWeight=FontWeight.SemiBold,shadow=shadow),color=ink,maxLines=1)
+        Box(Modifier.align(Alignment.BottomCenter).size(15.dp),contentAlignment=Alignment.Center){glyph(accent)}
     }
 }

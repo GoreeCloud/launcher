@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SearchDiscoveryTest {
-    private val standard=SearchDiscovery.Entry("com.app/.Main","com.app/.Main","Standard",10)
+    private val standard=SearchDiscovery.Entry("com.app/.Main","com.app/.Main",SearchDiscovery.STANDARD,10)
     private val work=SearchDiscovery.Entry(SearchDiscovery.profileKey(standard.component,7),standard.component,"Work",20)
     @Test fun duplicateProfilesAreSeparate(){
         assertEquals(standard.component,SearchDiscovery.component(work.key))

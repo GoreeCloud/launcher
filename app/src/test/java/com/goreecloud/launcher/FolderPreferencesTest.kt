@@ -38,7 +38,8 @@ class FolderPreferencesTest {
         assertEquals(5,FolderPreferences.from(mapOf("folder_columns" to 99)).columns)
         assertEquals(2,FolderPreferences.from(mapOf("folder_columns" to -2)).columns)
         assertEquals(1,FolderPreferences.effectiveColumns(5,180,3f))
-        assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
+        assertEquals(4,FolderPreferences.effectiveColumns(5,300,1f))
+        assertEquals(5,FolderPreferences.from(emptyMap<String,Any>()).columns)
         assertEquals(5,FolderPreferences.effectiveColumns(5,600,Float.NaN))
     }
     @Test fun folderLabelsAreShownByDefaultAndExplicitChoicesSurviveBackup(){
@@ -62,9 +63,9 @@ class FolderPreferencesTest {
         assertEquals(130,FolderPreferences.tileHeight(48,true,false,2f))
         assertEquals(170,FolderPreferences.tileHeight(56,true,true,3f))
         assertEquals(98,FolderPreferences.tileHeight(48,true,false,Float.NaN))
-        assertEquals(2,FolderPreferences.effectiveColumns(5,260,1f))
-        assertEquals(3,FolderPreferences.effectiveColumns(5,300,1f))
-        assertEquals(1,FolderPreferences.effectiveColumns(5,300,2f))
+        assertEquals(3,FolderPreferences.effectiveColumns(5,260,1f))
+        assertEquals(5,FolderPreferences.effectiveColumns(5,344,1f))
+        assertEquals(2,FolderPreferences.effectiveColumns(5,300,2f))
     }
     @Test fun portablePreferencesRoundTrip(){
         val p=mapOf("page_count" to 1,"home" to a,"dock" to b,"hidden" to "",

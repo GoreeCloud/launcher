@@ -8,13 +8,20 @@ import org.junit.Assert.*
 import org.junit.Test
 class SettingsNavigationTest {
     private fun entry(title:String)=SettingEntry(title,""){}
-    @Test fun railFollowsTheSingleSettingsList(){
-        val groups=listOf(SettingGroup("Home screen",listOf(entry("a"),entry("b"))),SettingGroup("Dock",listOf(entry("c"))),SettingGroup("Folders",listOf(entry("d"))))
-        val starts=SettingsCatalog.starts(groups)
-        assertEquals(mapOf("Home screen" to 0,"Dock" to 3,"Folders" to 5),starts)
-        assertEquals("Home screen",SettingsCatalog.current(starts,2));assertEquals("Dock",SettingsCatalog.current(starts,3));assertEquals("Folders",SettingsCatalog.current(starts,99))
-        assertNull(SettingsCatalog.current(emptyMap(),0))
-        assertTrue(SettingsCatalog.categories.all{SettingsCatalog.short(it.title).isNotBlank()})
+    @Test fun aCategoryShowsTheUsualSettingsFirst(){
+        val all=listOf("Dock","Dock icon size","Dock icon labels","Manage dock apps").map(::entry)
+        val (first,later)=SettingsCatalog.split(all)
+        assertEquals(listOf("Dock","Manage dock apps"),first.map{it.title});assertEquals(listOf("Dock icon size","Dock icon labels"),later.map{it.title})
+        // One waiting setting is not worth another tap, and nothing may get lost.
+        assertEquals(3 to 0,SettingsCatalog.split(all.take(2)+entry("x")).let{it.first.size to it.second.size});assertEquals(2 to 0,SettingsCatalog.split(all.subList(1,3)).let{it.first.size to it.second.size})
+    }
+    @Test fun aSwitchDoesNotRepeatItself(){
+        assertNull(SettingsCatalog.detail(SettingEntry("Dock","Visible",true){}));assertEquals("Visible",SettingsCatalog.detail(SettingEntry("Dock","Visible"){}))
+        assertEquals("Find apps inside a folder",SettingsCatalog.detail(SettingEntry("Folder search","Find apps inside a folder",true){}))
+    }
+    @Test fun aiButtonPrefersTheMainApp(){
+        assertEquals(listOf(0,1,2),listOf("com.goreecloud.ai","com.goreecloud.ai.preview.connected","com.goreecloud.ai.preview").map(EcosystemApps::aiRank))
+        assertNull(EcosystemApps.aiRank("com.goreecloud.aide"));assertNull(EcosystemApps.aiRank("com.example.ai"))
     }
     @Test fun categoryColorsStayReadableInBothThemes(){
         fun contrast(a:Color,b:Color):Float{val x=maxOf(a.luminance(),b.luminance());val y=minOf(a.luminance(),b.luminance());return (x+.05f)/(y+.05f)}

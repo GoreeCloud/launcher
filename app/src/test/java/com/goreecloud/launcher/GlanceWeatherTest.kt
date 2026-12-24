@@ -103,6 +103,20 @@ class GlanceWeatherTest {
         assertEquals("Partly cloudy",reading.description());assertEquals("69°F",reading.temperature(true))
         for(raw in listOf(fixture.replace("20.5","\"20.5\""),fixture.replace("20.5","200"),fixture.replace("\"weather_code\":2","\"weather_code\":100"),fixture.replace("\"is_day\":1","\"is_day\":2"),fixture.replace("100000","1"),fixture.replace("°C","°F"),"{}","not json"))assertNull(GlanceWeather.parse(raw,100100))
     }
+    @Test fun todaysDetailsAreOptionalAndNeverHideTheTemperature(){
+        val base=""""current_units":{"temperature_2m":"°C"},"current":{"temperature_2m":20.5,"weather_code":2,"is_day":1,"time":100000}"""
+        fun daily(high:String,low:String,rain:String)="""{$base,"daily":{"temperature_2m_max":[$high],"temperature_2m_min":[$low],"precipitation_probability_max":[$rain],"sunrise":[90000],"sunset":[130000]}}"""
+        val reading=GlanceWeather.parse(daily("25.0","10.0","40"),100100)!!
+        assertEquals("H 77°  L 50°",reading.range(true));assertEquals("H 25°  L 10°",reading.range(false));assertEquals(40,reading.today.rain);assertEquals(130000L,reading.today.sunset)
+        for(raw in listOf("{$base}",daily("null","10.0","\"x\""),daily("5.0","10.0","400"))){val partial=GlanceWeather.parse(raw,100100)!!;assertEquals("69°F",partial.temperature(true));assertNull(partial.range(true));assertNull(partial.today.rain)}
+    }
+    @Test fun glanceShowsTheMostUsefulFactsFirst(){
+        val now=1_000_000_000L;val hour=3_600_000L;val time={at:Long->"T${(at-now)/hour}"}
+        val today=GlanceWeather.Today(rain=40,sunrise=(now-hour)/1000,sunset=(now+5*hour)/1000)
+        assertEquals(listOf("alarm" to "T3","drop" to "Rain 40%","sun" to "Sunset T5","battery" to "80%"),GlanceExtras.facts(80,false,now+3*hour,now,today,time).map{it.kind to it.text})
+        assertEquals("battery",GlanceExtras.facts(9,false,now+3*hour,now,today,time).first().kind);assertEquals(listOf("9% charging"),GlanceExtras.facts(9,true,null,now,null,time).map{it.text})
+        assertTrue(GlanceExtras.facts(-1,false,now+30*hour,now,GlanceWeather.Today(rain=5),time).isEmpty())
+    }
     private class FixtureConnection(private val waitForAbort:Boolean):HttpsURLConnection(URL("https://example.invalid")){
         val entered=CountDownLatch(1)
         val disconnected=CountDownLatch(1)

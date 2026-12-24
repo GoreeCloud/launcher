@@ -7,12 +7,14 @@ class HomeWallpaperTest {
     @Test fun updateKeepsTheAndroidWallpaperAndWorkStartsWithItsOwn(){
         assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(emptyMap<String,Any>(),false))
         assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(emptyMap<String,Any>(),true))
-        assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_WORK,true)>=0)
+        assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_WORK,true)>=0);assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_PERSONAL,false)>=0)
     }
     @Test fun aDesignOfTheOtherProfileIsNotAccepted(){
-        assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(mapOf("wallpaper" to "Obsidian Glass"),false))
-        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Blue Hour"),true))
-        assertEquals("Blue Hour",HomeWallpaper.choice(mapOf("wallpaper" to "Blue Hour"),false))
+        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Connected World"),false))
+        // Designs of earlier versions no longer exist.
+        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Blue Hour"),false));assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(mapOf("wallpaper" to HomeWallpaper.ANDROID),false))
+        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Full Moon"),true))
+        assertEquals("Full Moon",HomeWallpaper.choice(mapOf("wallpaper" to "Full Moon"),false))
         assertEquals(HomeWallpaper.PHOTO,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to HomeWallpaper.PHOTO),true))
     }
     @Test fun workChoiceIsErasedWithTheWorkHomeAndPersonalStays(){

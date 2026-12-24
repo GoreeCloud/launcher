@@ -1,6 +1,6 @@
 # Home item movement
 
-Each Home page is a grid with the chosen rows and columns. Shortcuts and folders use one cell. Widgets, At a glance and default folders use a rectangle of cells.
+Each Home page is a grid with the chosen rows and columns. Shortcuts and folders use one cell. Widgets, GoreeCloud Glance and default folders use a rectangle of cells.
 
 - **Drag:** hold an item, then move in any direction. Open positions are outlined and the landing position is highlighted. Hold at a side edge to continue on the next page.
 - **Without dragging:** Widget options has one-step Up, Down, Left and Right, plus Narrower, Wider, Shorter and Taller. App, folder and default-item menus can move an item to another page.

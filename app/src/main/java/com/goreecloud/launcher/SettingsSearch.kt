@@ -4,11 +4,18 @@ package com.goreecloud.launcher
 internal object SettingsSearch {
     // Exact row titles keep aliases scoped to the relevant action.
     private val aliases = mapOf(
+        "Work profile" to "work home two homes company",
+        "GoreeCloud Glance" to "clock time weather date widget at a glance",
+        "Work Brief" to "notifications waiting widget",
+        "Next Work meeting" to "calendar event",
+        "Home app selection" to "ranking most used recent manual",
+        "Wallpapers" to "background picture photo",
         "Setup Wizard" to "onboarding first run getting started",
         "Home grid" to "workspace layout density rows",
         "Home grid columns" to "workspace layout density width",
         "Dock apps per page" to "bottom bar capacity slots",
         "Manage dock apps" to "bottom bar pins shortcuts",
+        "Drawer background" to "app drawer transparency blurred blur frosted frost glass tinted transparent solid",
         "Dock appearance" to "bottom bar background glass transparency frosted frost dark tinted light solid clear",
         "Dock pages" to "bottom bar pagination overflow off on multiple",
         "Manage hidden apps" to "hide unhide reveal",
@@ -26,6 +33,13 @@ internal object SettingsSearch {
         "Privacy & about" to "version information telemetry",
         "Search presentation" to "search window floating immersive"
     )
+
+    /** Universal Search shows a setting only when every typed word starts a word of its name or its other names. */
+    fun starts(query:String,title:String):Boolean{
+        val words=(UniversalSearch.normalize(title)+" "+UniversalSearch.normalize(aliases[title].orEmpty())).split(' ')
+        val terms=UniversalSearch.normalize(query).split(' ').filter{it.isNotBlank()}
+        return terms.isNotEmpty()&&terms.all{term->words.any{it.startsWith(term)}}
+    }
 
     fun matches(query: String, group: String, title: String, detail: String): Boolean {
         val terms = UniversalSearch.normalize(query).split(' ').filter { it.isNotBlank() }

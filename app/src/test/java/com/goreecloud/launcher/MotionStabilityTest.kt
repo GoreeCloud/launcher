@@ -11,6 +11,10 @@ class MotionStabilityTest{
         assertTrue(1.05/(luminance+.05)>=4.5)
     }
     @Test fun reducedMotionAndContrast(){assertEquals(0,LauncherPresentation.drawerDuration(true,true));assertEquals(280,LauncherPresentation.drawerDuration(true,false));assertFalse(LauncherPresentation.darkStatusIcons(true,false,0f));assertTrue(LauncherPresentation.darkStatusIcons(true,false,1f));assertFalse(LauncherPresentation.darkStatusIcons(false,true,1f))}
+    @Test fun foldersOpenAtTheBottom(){
+        assertEquals(20 to 1_380,LauncherPresentation.folderPosition(1_080,2_000,1_040,600,20))
+        assertEquals("a full panel starts at the top",0,LauncherPresentation.folderPosition(1_080,2_000,1_080,2_000,20).second)
+    }
     @Test fun menuHeightIsBoundedByAvailableSpace(){
         assertEquals(560f,LauncherPresentation.menuMaxHeightDp(900f),0f)
         assertEquals(204f,LauncherPresentation.menuMaxHeightDp(220f),0f)

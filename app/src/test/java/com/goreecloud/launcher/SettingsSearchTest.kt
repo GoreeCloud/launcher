@@ -29,9 +29,14 @@ class SettingsSearchTest{
         val titles=SettingsCatalog.categories.map{it.title}
         assertEquals(titles.size,titles.distinct().size)
         val sections=SettingsCatalog.sections(titles.toSet())
-        assertEquals(listOf("Screens","Look & behavior","General"),sections.keys.toList())
+        assertEquals(listOf("Homes","Launcher-wide"),sections.keys.toList())
         assertEquals(titles.size,sections.values.flatten().size)
         assertEquals(listOf("Folders"),SettingsCatalog.sections(setOf("Folders","Unknown")).values.flatten().map{it.title})
         assertTrue(SettingsCatalog.sections(emptySet()).isEmpty())
+    }
+    @Test fun universalSearchShowsOnlySettingsWhoseWordsStartTheQuery(){
+        assertTrue(SettingsSearch.starts("icon lab","Icon labels"));assertTrue(SettingsSearch.starts("photo","Wallpapers"))
+        assertFalse(SettingsSearch.starts("cal","Local recovery copy"));assertFalse(SettingsSearch.starts("cal","Search keyboard automatically"))
+        assertFalse(SettingsSearch.starts("  ","Icon labels"))
     }
 }

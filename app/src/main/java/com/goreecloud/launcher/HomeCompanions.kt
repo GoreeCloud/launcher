@@ -5,7 +5,7 @@ internal object HomeCompanions {
     const val GC="home_default_goreecloud"
     const val PRODUCTIVITY="home_default_productivity"
     const val GLANCE="home_default_glance"
-    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "At a glance",WorkSpace.FOLDER to "GoreeCloud",WorkSpace.BRIEF to "Work Brief")
+    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "GoreeCloud Glance",WorkSpace.FOLDER to "GoreeCloud",WorkSpace.BRIEF to "Work Brief")
     /** Items a portable Personal layout may contain. */
     val portable=titles.keys-WorkSpace.items
     val folderKeys=listOf(GC,PRODUCTIVITY,WorkSpace.FOLDER)
@@ -24,7 +24,9 @@ internal object HomeCompanions {
         "com.microsoft.outlook","com.android.calendar","com.android.email",
         "org.tasks","com.simplemobiletools.notes.pro","com.philkes.notallyx"
     )
-    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key !in WorkSpace.items||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?: (key!=PRODUCTIVITY))
+    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key !in WorkSpace.items||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?:shownByDefault(prefs,key))
+    /** With a Work home the GoreeCloud folder starts there, and Personal starts without a folder. */
+    private fun shownByDefault(prefs:Map<String,*>,key:String)=key!=PRODUCTIVITY&&!(key==GC&&prefs[WorkSpace.ACTIVE]==true)
     fun folders(prefs:Map<String,*>)=folderKeys.filter{enabled(prefs,it)}
     fun pageKey(folder:String)="${folder}_page"
     fun cellKey(item:String)="${item}_cell"

@@ -9,6 +9,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from settings_route import next_tap
 
 PKG="com.goreecloud.launcher"
 FIXTURE="AAA Launcher QA"
@@ -79,6 +80,10 @@ def settings_item(label,click=True):
         if n is not None:
             if click:touch("tap",*center(n))
             return n
+        step=next_tap(nodes,label)
+        if step is not None:
+            touch("tap",*center(step));time.sleep(.6);previous=None;direction=1
+            continue
         signature=tuple((n.get("text"),n.get("bounds")) for n in nodes if n.get("text"))
         if signature==previous: direction=-direction
         previous=signature
@@ -88,6 +93,8 @@ def settings_item(label,click=True):
 def settings():
     workspace("up");find("Settings","content-desc");tap("Settings","content-desc");find("Launcher Settings")
 def leave_settings():
+    # A page of settings has its own way back; older versions had one list.
+    if any(n.get("content-desc")=="Back to all settings" for n in tree()):tap("Back to all settings","content-desc")
     tap("Back from settings","content-desc");find("Settings","content-desc");touch("keyevent","KEYCODE_BACK")
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
@@ -100,6 +107,10 @@ def installed_code():
 def search_settings():
     workspace("down")
     find("Universal Search query","content-desc")
+    # From Build 75 search has no settings button; its settings are in Launcher Settings.
+    if not any(n.get("content-desc")=="Universal Search Settings" for n in tree()):
+        tap("Close Universal Search","content-desc");find("Page 1 of 2","content-desc");settings()
+        return "home"
     tap("Universal Search Settings","content-desc")
     end=time.monotonic()+25
     while time.monotonic()<end:
@@ -140,6 +151,10 @@ def assert_vault_configured():
     find("Configured")
     tap("Back")
     find("Launcher Settings" if unified else "Universal Search Settings")
+    if unified=="home":
+        tap("Clear settings search","content-desc");find("Launcher Settings");leave_settings();find("Page 1 of 2","content-desc")
+        print("PASS encrypted synthetic OpenRouter configuration decrypts after restart or update",flush=True)
+        return
     if unified:
         tap("Clear settings search","content-desc")
         find("Launcher Settings")
