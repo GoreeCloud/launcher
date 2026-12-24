@@ -32,13 +32,21 @@ import kotlinx.coroutines.launch
 
 /** checked is non-null only for a direct on/off preference; such rows render and announce a switch. */
 internal data class SettingEntry(val title:String,val detail:String,val checked:Boolean?=null,val action:()->Unit)
-internal data class SettingGroup(val title:String,val entries:List<SettingEntry>)
+internal data class SettingGroup(val title:String,val entries:List<SettingEntry>,val scope:SettingScope=SettingScope.LAUNCHER)
+/** What a setting changes. Shown only while Personal and Work have their own homes. */
+internal enum class SettingScope(val label:String,val glyph:String,val detail:String){
+    LAUNCHER("Launcher-wide","layout","These apply to Personal and Work."),
+    PERSONAL("Personal","person","These change only your Personal home."),
+    WORK("Work","briefcase","These change only your Work home. Your organization's rules always come first.")
+}
 
 /** Stable category metadata; actions are still supplied by the owning settings controller. */
 internal object SettingsCatalog {
     data class Category(val title:String,val section:String,val detail:String,val glyph:String,val tone:Int)
     val categories=listOf(
         Category("Home screen","Screens","Layout, pages, dock and recommendations","home",0),
+        Category("Personal home","Screens","Apps, Glance, folders and wallpaper of Personal","person",0),
+        Category("Work home","Screens","Apps, Work Brief, folder and wallpaper of Work","briefcase",0),
         Category("Dock","Screens","Pinned apps, icon size and appearance","dock",0),
         Category("App drawer","Screens","Grid, sorting, hidden apps and favorites","category",1),
         Category("Folders","Screens","Previews, appearance and folder windows","folder",2),
@@ -49,7 +57,7 @@ internal object SettingsCatalog {
         Category("Privacy & recovery","General","Local data, backup, recovery and about","shield",2),
         Category("Getting started","General","Setup and gesture tips","spark",1)
     )
-    private val short=mapOf("Home screen" to "Home","App drawer" to "Drawer","Universal Search" to "Search","Gestures & interaction" to "Gestures",
+    private val short=mapOf("Home screen" to "Home","Personal home" to "Home","Work home" to "Home","App drawer" to "Drawer","Universal Search" to "Search","Gestures & interaction" to "Gestures",
         "Notification badges" to "Badges","Privacy & recovery" to "Privacy","Getting started" to "Start")
     fun short(title:String)=short[title]?:title
     /** First list index of every visible section: one heading followed by its entries. */
@@ -68,9 +76,14 @@ internal object SettingsCatalog {
 
 @Composable
 internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGlyph:@Composable ()->Unit,searchGlyph:@Composable ()->Unit,clearGlyph:@Composable ()->Unit,
-    categoryGlyph:@Composable (String,Color,Dp)->Unit,initialGroup:String?=null) {
-    var query by remember { mutableStateOf("") }
-    val visible=SettingsCatalog.ordered(groups).map{group->
+    categoryGlyph:@Composable (String,Color,Dp)->Unit,initialGroup:String?=null,initialQuery:String="",initialScope:SettingScope=SettingScope.LAUNCHER,onScope:(SettingScope)->Unit={}) {
+    var query by remember { mutableStateOf(initialQuery) }
+    val scopes=groups.map{it.scope}.distinct().sorted()
+    var scopeChoice by remember{mutableStateOf(initialScope)}
+    val scoped=scopes.size>1
+    val scopeNow=scopeChoice.takeIf{it in scopes}?:SettingScope.LAUNCHER
+    // Searching looks everywhere; each result then names its scope.
+    val visible=SettingsCatalog.ordered(groups).filter{!scoped||query.isNotBlank()||it.scope==scopeNow}.map{group->
         group.copy(entries=group.entries.filter{SettingsSearch.matches(query,group.title,it.title,it.detail)})
     }.filter{it.entries.isNotEmpty()}
     val listState=rememberLazyListState()
@@ -78,7 +91,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
     val scheme=MaterialTheme.colorScheme
     fun up(){keyboard?.hide();if(query.isNotBlank())query="" else back()}
     BackHandler(enabled=query.isNotBlank()){up()}
-    LaunchedEffect(query){
+    LaunchedEffect(query,scopeNow){
         if(visible.isNotEmpty()){
             val index=if(query.isBlank()&&initialGroup!=null)visible.takeWhile{it.title!=initialGroup}.sumOf{1+it.entries.size} else 0
             listState.scrollToItem(index.takeIf{it<visible.sumOf{1+it.entries.size}}?:0)
@@ -94,6 +107,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
             "Search settings",searchGlyph,
             {if(query.isNotEmpty())IconButton(onClick={query=""},modifier=Modifier.semantics{contentDescription="Clear settings search"}){clearGlyph()}},
             onSearch={keyboard?.hide()})
+        if(scoped&&query.isBlank())ScopeTabs(scopes,scopeNow,categoryGlyph){scopeChoice=it;onScope(it)}
         val starts=SettingsCatalog.starts(visible)
         val scope=rememberCoroutineScope()
         // The end of the list cannot scroll every short section to the top; keep an explicit choice until the user scrolls.
@@ -101,7 +115,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
         val dragging by listState.interactionSource.collectIsDraggedAsState()
         LaunchedEffect(dragging){if(dragging)chosen=null}
         val first by remember{derivedStateOf{listState.firstVisibleItemIndex}}
-        if(query.isBlank())SettingsRail(visible.map{it.title},chosen?:SettingsCatalog.current(starts,first),categoryGlyph){title->
+        if(query.isBlank()&&visible.size>1)SettingsRail(visible.map{it.title},chosen?:SettingsCatalog.current(starts,first),categoryGlyph){title->
             chosen=title;starts[title]?.let{target->scope.launch{
                 // Jump close first so a distant section settles as quickly as a neighboring one.
                 val distance=target-listState.firstVisibleItemIndex
@@ -125,7 +139,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
         LazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
             visible.forEach { group ->
                 item(key="group:"+group.title){
-                    SettingsSectionHeading(group.title,CategoryTones.of(group.title,scheme).ink)
+                    SettingsSectionHeading(group.title+if(scoped&&query.isNotBlank()&&group.scope==SettingScope.LAUNCHER)" · Launcher-wide" else "",CategoryTones.of(group.title,scheme).ink)
                 }
                 items(group.entries.size,key={j->group.title+":"+group.entries[j].title}){j->
                     val entry=group.entries[j]
@@ -137,7 +151,7 @@ internal fun LauncherSettingsPage(groups:List<SettingGroup>,back:()->Unit,backGl
 }
 
 private val settingGlyphs=mapOf(
-    "Setup Wizard" to "spark","Tips" to "touch","Home pages" to "pages","Work home" to "briefcase","Default Home items" to "home",
+    "Setup Wizard" to "spark","Tips" to "touch","Home pages" to "pages","Work home" to "briefcase","Work profile" to "briefcase","GoreeCloud Glance" to "cloud","Glance style" to "palette","Work Brief" to "briefcase","Work Brief style" to "palette","Next Work meeting" to "clock","GoreeCloud folder" to "folder","Productivity folder" to "folder","Personal wallpaper" to "wallpaper","Work wallpaper" to "wallpaper","Personal dock apps" to "pin","Work dock apps" to "pin","Personal app ranking" to "star","Work app ranking" to "star","Default Home items" to "home",
     "Glance weather" to "cloud","Lock home & dock editing" to "lock","Home grid" to "grid","Home grid columns" to "category","Reset home grid" to "reset",
     "Home app selection" to "star","Recommended layout" to "spark","Dock" to "dock","Dock apps per page" to "category","Manage dock apps" to "pin",
     "Dock appearance" to "palette","Dock icon size" to "size","Dock icon labels" to "label","Dock pages" to "pages","Drawer rows" to "sort",
@@ -151,6 +165,25 @@ private val settingGlyphs=mapOf(
     "Icon pack" to "category","Launcher theme" to "theme","Home gestures" to "touch","Set as default launcher" to "home","Request Android Home role" to "home",
     "Create folders by dragging (preview)" to "folder","Show notification badges" to "notification","Android notification access" to "shield",
     "Layout backup and restore" to "backup","Local recovery copy" to "clock","Clear launch history" to "trash","Privacy & about" to "info","Cancel unfinished widget" to "widgets")
+
+/** Which home a setting belongs to comes before everything else. */
+@Composable
+private fun ScopeTabs(scopes:List<SettingScope>,current:SettingScope,glyph:@Composable (String,Color,Dp)->Unit,select:(SettingScope)->Unit){
+    val scheme=MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=4.dp)){
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(scheme.surfaceContainerHigh).padding(4.dp).selectableGroup()){
+            scopes.forEach{scope->
+                val chosen=scope==current;val ink=if(chosen)scheme.onPrimary else scheme.onSurfaceVariant
+                Row(Modifier.weight(if(scope==SettingScope.LAUNCHER)1.35f else 1f).clip(CircleShape).background(if(chosen)scheme.primary else Color.Transparent)
+                    .selectable(selected=chosen,role=Role.Tab,onClick={select(scope)}).heightIn(min=44.dp).padding(horizontal=6.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)){
+                    glyph(scope.glyph,ink,17.dp);Text(scope.label,color=ink,style=MaterialTheme.typography.labelLarge,maxLines=1)
+                }
+            }
+        }
+        Text(current.detail,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant,modifier=Modifier.padding(start=12.dp,top=6.dp,end=12.dp))
+    }
+}
 
 /** Flat list row: the color-coded glyph carries the category, the trailing control shows what a tap does. */
 @Composable

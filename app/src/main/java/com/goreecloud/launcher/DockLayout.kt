@@ -4,16 +4,16 @@ internal object DockLayout {
     const val MAX_APPS=40
     const val MAX_PAGES=8
     const val DEFAULT_SLOTS=5
-    const val DEFAULT_STYLE="glass"
-    val styles=linkedMapOf("glass" to "Soft glass","frosted" to "Frosted","dark" to "Dark","tinted" to "Tinted",
+    const val DEFAULT_STYLE="frosted"
+    val styles=linkedMapOf("frosted" to "Frosted glass","glass" to "Dark glass","dark" to "Dark","tinted" to "Tinted",
         "clear_glass" to "Clear glass","light" to "Light","solid" to "Solid","transparent" to "Transparent")
     fun style(raw:String?)=raw?.takeIf{it in styles}?:DEFAULT_STYLE
     fun darkInk(raw:String?)=style(raw) in setOf("frosted","light")
     fun styleDetail(raw:String?)=when(style(raw)){
-        "frosted"->"Soft luminous translucent surface"
+        "frosted"->"Default · softened wallpaper under light glass"
         "dark"->"Deep translucent charcoal"
         "tinted"->"Translucent lagoon accent"
-        "glass"->"Default · original shaded glass"
+        "glass"->"Shaded glass"
         "clear_glass"->"Subtle highlight, more wallpaper"
         "light"->"Opaque light surface"
         "solid"->"Opaque dark surface"

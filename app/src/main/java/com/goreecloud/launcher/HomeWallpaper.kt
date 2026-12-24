@@ -33,17 +33,24 @@ import kotlinx.coroutines.withContext
 internal object HomeWallpaper {
     const val ANDROID="android"
     const val PHOTO="photo"
-    const val DEFAULT_WORK="Obsidian Glass"
+    const val DEFAULT_WORK="Blue Satin"
+    const val DEFAULT_PERSONAL="Evening Tide"
+    fun default(work:Boolean)=if(work)DEFAULT_WORK else DEFAULT_PERSONAL
     val dimRange=0..60
     fun key(work:Boolean)=if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"
     fun dimKey(work:Boolean)=key(work)+"_dim"
     fun versionKey(work:Boolean)=key(work)+"_version"
     fun photoFile(work:Boolean)=if(work)"wallpaper-work.jpg" else "wallpaper-personal.jpg"
     fun design(choice:String,work:Boolean)=WallpaperCollection.forProfile(work).firstOrNull{WallpaperCollection.designs[it].name==choice}?:-1
-    /** Personal keeps the Android wallpaper until the person chooses. Work always starts with its own. */
+    /** Personal keeps the Android wallpaper until the person chooses. Work always starts with its own.
+     * A design that no longer exists is replaced by the first one of the same home. */
     fun choice(raw:Map<String,*>,work:Boolean):String{
         val saved=raw[key(work)] as? String
-        return saved?.takeIf{it==ANDROID||it==PHOTO||design(it,work)>=0}?:if(work)DEFAULT_WORK else ANDROID
+        return when{
+            saved==ANDROID||saved==PHOTO->saved
+            saved!=null->if(design(saved,work)>=0)saved else default(work)
+            else->if(work)DEFAULT_WORK else ANDROID
+        }
     }
     fun dim(raw:Map<String,*>,work:Boolean)=((raw[dimKey(work)] as? Int)?:0).coerceIn(dimRange)/100f
     /** How much of the Work home is on screen, from 0 to 1, at a pager position. */
@@ -73,27 +80,15 @@ internal object WallpaperLoader {
     private val drawing=Any()
     /** Two homes and their cards ask for the same picture at once; only the first one draws it. */
     fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?=synchronized(drawing){loadOnce(context,choice,work,version,width,height)}
-    /** Reading a saved picture is much faster than drawing it again at every start. */
-    private fun drawn(context:Context,design:Int,width:Int,height:Int):Bitmap{
-        val build=runCatching{context.packageManager.getPackageInfo(context.packageName,0).lastUpdateTime}.getOrDefault(0L)
-        val name="wallpaper-$build-$design-${width}x$height.jpg";val file=File(context.cacheDir,name)
-        if(file.exists())BitmapFactory.decodeFile(file.path)?.takeIf{it.width==width&&it.height==height}?.let{return it}
-        val bitmap=WallpaperCollection.render(design,width,height)
-        runCatching{
-            val part=File(context.cacheDir,"$name.part")
-            part.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,96,it))};check(part.renameTo(file))
-            val saved=context.cacheDir.listFiles{f->f.name.startsWith("wallpaper-")&&f.name.endsWith(".jpg")}.orEmpty().sortedByDescending{it.lastModified()}
-            saved.drop(SAVED).forEach{it.delete()}
-        }
-        return bitmap
-    }
+    /** Earlier versions saved drawn wallpapers here. */
+    private fun clearEarlier(context:Context){context.cacheDir.listFiles{f->f.name.startsWith("wallpaper-")}.orEmpty().forEach{it.delete()}}
     private fun loadOnce(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?{
         if(choice==HomeWallpaper.ANDROID||width<=0||height<=0)return null
         val short=minOf(width,height).coerceAtMost(1440);val long=maxOf(width,height).coerceAtMost(3200)
         val key="$work|$choice|$version|$short|$long"
         cached(key)?.let{return it}
         val bitmap=if(choice==HomeWallpaper.PHOTO)BitmapFactory.decodeFile(File(context.filesDir,HomeWallpaper.photoFile(work)).path)
-            else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{drawn(context,it,short,long)}
+            else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{clearEarlier(context);WallpaperCollection.load(context,it,short,long)}
         return bitmap?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it)),soften(it).asImageBitmap()).also{loaded->keep(key,loaded)}}
     }
     /** Halving keeps every pixel's share, so the small copy is an even blur. */

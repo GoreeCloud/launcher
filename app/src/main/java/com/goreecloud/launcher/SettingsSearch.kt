@@ -4,6 +4,15 @@ package com.goreecloud.launcher
 internal object SettingsSearch {
     // Exact row titles keep aliases scoped to the relevant action.
     private val aliases = mapOf(
+        "Work profile" to "work home two homes company",
+        "GoreeCloud Glance" to "clock time weather date widget at a glance",
+        "Work Brief" to "notifications waiting widget",
+        "Next Work meeting" to "calendar event",
+        "Personal app ranking" to "most used recent manual home app selection",
+        "Work app ranking" to "most used recent manual home app selection",
+        "Wallpapers" to "background picture photo",
+        "Personal wallpaper" to "background picture photo",
+        "Work wallpaper" to "background picture photo",
         "Setup Wizard" to "onboarding first run getting started",
         "Home grid" to "workspace layout density rows",
         "Home grid columns" to "workspace layout density width",

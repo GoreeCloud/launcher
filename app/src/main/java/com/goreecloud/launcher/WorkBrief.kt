@@ -36,6 +36,8 @@ internal object WorkBrief {
         UsageRank.recommendations(keys.filter{it in records},emptySet(),records,"recent",SHOWN)
     /** Fills the free places with other Work apps, so the card is useful from the first day. */
     fun fill(recent:List<String>,keys:List<String>)=(recent+keys).distinct().take(SHOWN)
+    /** Apps with notifications first, then others, so the row has no empty places. */
+    fun row(waiting:List<Waiting>,others:List<String>)=(waiting+others.filter{key->waiting.none{it.key==key}}.map{Waiting(it,0)}).take(SHOWN)
     fun headline(access:Boolean,waiting:List<Waiting>):String{
         if(!access)return "Notification counts are off"
         val total=waiting.sumOf{it.count}
@@ -63,7 +65,7 @@ internal data class BriefApp(val key:String,val label:String,val icon:ImageBitma
             glyph("clock",ink);Text(meeting,color=ink,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         if(apps.isNotEmpty()){
-            if(openMeeting==null&&(meeting!=null||!waiting))Text(meeting?:if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
+            if(openMeeting==null)Text(meeting?:if(waiting)"Waiting first, then recent" else if(known)"Continue with" else "Work apps",color=ink.copy(alpha=.92f),style=MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 apps.forEach{app->
                     Row(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha=.10f)).clickable(role=Role.Button,onClick={launch(app.key)})

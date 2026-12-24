@@ -22,7 +22,7 @@ internal object SearchDiscovery {
             else listOf(words.take(split).joinToString(" "),words.drop(split).joinToString(" "))
     }
     const val WORK="Work"
-    const val STANDARD="Standard"
+    const val STANDARD="Personal"
     const val OTHER="Other profile"
     const val MANAGED_TYPE="android.os.usertype.profile.MANAGED"
     data class Entry(val key:String,val component:String,val profile:String,val changed:Long)

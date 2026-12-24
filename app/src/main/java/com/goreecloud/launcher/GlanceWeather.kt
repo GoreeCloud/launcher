@@ -35,8 +35,12 @@ internal object GlanceWeather {
     const val RETRY_MS=60_000L
     private const val MAX_BYTES=32768
     data class Config(val origin:String,val lat:Double,val lon:Double,val fahrenheit:Boolean)
-    data class Reading(val celsius:Double,val code:Int,val day:Boolean,val observed:Long){
-        fun temperature(fahrenheit:Boolean)=((if(fahrenheit)celsius*9/5+32 else celsius).roundToInt()).toString()+if(fahrenheit)"°F" else "°C"
+    /** Today's extremes, highest rain chance and sun times. Each is optional and never guessed. */
+    data class Today(val high:Double?=null,val low:Double?=null,val rain:Int?=null,val sunrise:Long?=null,val sunset:Long?=null)
+    fun degrees(celsius:Double,fahrenheit:Boolean)=((if(fahrenheit)celsius*9/5+32 else celsius).roundToInt()).toString()+"°"
+    data class Reading(val celsius:Double,val code:Int,val day:Boolean,val observed:Long,val today:Today=Today()){
+        fun temperature(fahrenheit:Boolean)=degrees(celsius,fahrenheit)+if(fahrenheit)"F" else "C"
+        fun range(fahrenheit:Boolean)=if(today.high==null||today.low==null)null else "H ${degrees(today.high,fahrenheit)}  L ${degrees(today.low,fahrenheit)}"
         fun description()=condition(code,day)
     }
     /** Main-thread-only memory cache: a request reserves its interval before I/O.
@@ -85,7 +89,7 @@ internal object GlanceWeather {
     fun url(config:Config):String{
         require(configuration(config.lat,config.lon,config.fahrenheit)==config)
         return PROVIDER+"/v1/forecast?latitude="+config.lat+"&longitude="+config.lon+
-            "&current=temperature_2m,weather_code,is_day&temperature_unit=celsius&timeformat=unixtime&timezone=GMT&forecast_days=1"
+            "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&temperature_unit=celsius&timeformat=unixtime&timezone=auto&forecast_days=1"
     }
     fun condition(code:Int,day:Boolean)=when(code){
         0->if(day)"Clear" else "Clear night"
@@ -97,6 +101,14 @@ internal object GlanceWeather {
         71,73,75,77,85,86->"Snow"
         95,96,99->"Thunderstorms"
         else->null
+    }
+    /** A missing or implausible detail is left out; it never hides the current weather. */
+    private fun today(root:JSONObject,now:Long):Today{
+        fun value(key:String,range:ClosedFloatingPointRange<Double>)=runCatching{(root.getJSONObject("daily").getJSONArray(key).get(0) as Number).toDouble().takeIf{it.isFinite()&&it in range}}.getOrNull()
+        val high=value("temperature_2m_max",-100.0..70.0);val low=value("temperature_2m_min",-100.0..70.0)
+        val near=(now-172_800).toDouble()..(now+172_800).toDouble()
+        return Today(high.takeIf{low!=null&&high!=null&&high>=low},low.takeIf{high!=null&&low!=null&&high>=low},value("precipitation_probability_max",0.0..100.0)?.roundToInt(),
+            value("sunrise",near)?.toLong(),value("sunset",near)?.toLong())
     }
     fun parse(raw:String,nowSeconds:Long):Reading?=runCatching{
         require(raw.length<=MAX_BYTES&&nowSeconds>0)
@@ -110,7 +122,7 @@ internal object GlanceWeather {
         require(code==code.toInt().toDouble()&&day in listOf(0.0,1.0)&&condition(code.toInt(),day==1.0)!=null)
         val observed=number("time")
         require(observed==observed.toLong().toDouble()&&observed in (nowSeconds-10800).toDouble()..(nowSeconds+3600).toDouble())
-        Reading(temp,code.toInt(),day==1.0,observed.toLong())
+        Reading(temp,code.toInt(),day==1.0,observed.toLong(),today(root,nowSeconds))
     }.getOrNull()
     /**
      * One active request, no queued requests. Cancellation releases the caller promptly

@@ -22,10 +22,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Shared dock material for the Home, editor preview and settings swatches.
- * Frost is a translucent material, not a wallpaper pixel capture or live backdrop blur. */
+ * Frost shows a softened copy of the launcher wallpaper, never a screen capture. */
 internal fun dockInk(style:String)=if(DockLayout.darkInk(style))Color(0xFF14222C) else Color.White
 
-internal fun Modifier.dockMaterial(radius:Dp,style:String,darkSurface:Color):Modifier{
+internal fun Modifier.dockMaterial(radius:Dp,style:String,darkSurface:Color,softened:Boolean=false):Modifier{
     val resolved=DockLayout.style(style)
     if(resolved=="transparent")return this
     val shape=RoundedCornerShape(radius)
@@ -33,7 +33,7 @@ internal fun Modifier.dockMaterial(radius:Dp,style:String,darkSurface:Color):Mod
     if(resolved=="solid")return clipped.background(darkSurface)
     if(resolved=="light")return clipped.background(Color(0xFFF5F7FA)).border(1.dp,Color.White,shape)
     val (colors,edge)=when(resolved){
-        "frosted"->listOf(Color(0xF2FFFFFF),Color(0xD9E3EDF2),Color(0xD9CAD8E0)) to listOf(Color.White.copy(alpha=.95f),Color.White.copy(alpha=.35f))
+        "frosted"->(if(softened)listOf(Color(0xA8F2F7FA),Color(0xA0DDE8EE)) else listOf(Color(0xD9F6F9FB),Color(0xCCDDE7EC))) to listOf(Color.White.copy(alpha=.95f),Color.White.copy(alpha=.35f))
         "dark"->listOf(Color(0xE91D2732),Color(0xF00E151D)) to listOf(Color.White.copy(alpha=.18f),Color.White.copy(alpha=.06f))
         "tinted"->listOf(Color(0xE3205260),Color(0xEB15343F)) to listOf(Color(0xB38EDBE8),Color(0x4068A9B8))
         "clear_glass"->listOf(Color.White.copy(alpha=.17f),darkSurface.copy(alpha=.12f)) to listOf(Color.White.copy(alpha=.46f),Color.White.copy(alpha=.12f))

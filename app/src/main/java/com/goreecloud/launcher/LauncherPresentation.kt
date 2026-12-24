@@ -95,7 +95,8 @@ internal object LauncherPresentation {
         else->label
     }
     fun menuGlyph(label:String)=when{
-        label=="Narrower"->"minus"
+        label=="Narrower"||label=="Shorter"->"minus"
+        label=="Taller"->"plus"
         label=="Wider"->"plus"
         label.startsWith("Columns")->"category"
         label.startsWith("Rows")->"grid"
