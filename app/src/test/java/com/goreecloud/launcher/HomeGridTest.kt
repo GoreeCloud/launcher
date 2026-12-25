@@ -124,6 +124,13 @@ class HomeGridTest {
         assertTrue(LayoutBackup.ownedKey(key));assertFalse(LayoutBackup.ownedKey(WidgetSlots.cellKey(0,0)))
         for(bad in listOf("x","0,0,0,0","01,0,1,1"))assertThrows(IllegalArgumentException::class.java){LayoutBackup.encode(base+(key to bad))}
     }
+    @Test fun weatherMovementEndsAfterSevenSecondsAndSkipsMostFrames(){
+        assertEquals(0f,WeatherMotion.phase(0f,0L),0f);assertEquals(0f,WeatherMotion.phase(0f,-5L),0f)
+        assertEquals(.5f,WeatherMotion.phase(0f,3_500_000_000L),.001f);assertEquals(1f,WeatherMotion.phase(0f,7_000_000_000L),0f)
+        assertEquals(1f,WeatherMotion.phase(.4f,60_000_000_000L),0f)
+        // A 90 Hz screen offers 630 frames in that time.
+        assertTrue(WeatherMotion.LENGTH_MS/WeatherMotion.STEP_MS<=240)
+    }
     @Test fun weatherScenesCoverEveryAcceptedCondition(){
         for(code in 0..99)if(GlanceWeather.condition(code,true)!=null)for(day in listOf(true,false)){
             val scene=WeatherScene.of(code,day)

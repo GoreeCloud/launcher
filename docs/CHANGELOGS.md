@@ -1,5 +1,10 @@
 # Changelogs
 
+## Unreleased — 0.20.31 (78) — a lighter weather picture
+
+- **Glance weather:** the picture still moves for seven seconds when the weather appears and then stands still. Until now every one of those frames drew the whole Home again, up to 90 times a second, and worked out the outlines of the clouds each time. Now only the weather picture is drawn again, about 30 times a second, and the outlines are prepared once. It looks the same.
+- No permission, data or setting changes.
+
 ## Unreleased — 0.20.30 (77) — two Android widgets
 
 - **Glance** and **Favorites** are now in the phone's widget list and work on any home screen, in wide, small and slim sizes, in light and dark, and with large text. The founder approved their drawings on December 24, 2026.
