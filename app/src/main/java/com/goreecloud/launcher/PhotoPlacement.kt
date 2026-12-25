@@ -108,7 +108,7 @@ internal data class PhotoPlace(val zoom:Float=1f,val x:Float=0f,val y:Float=0f){
             }
         }
         if(state.moving)Text(state.zoomText,Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom=20.dp).homeSurface("frosted",24.dp,state.picture.soft).padding(horizontal=20.dp,vertical=11.dp),color=ink,style=MaterialTheme.typography.titleMedium)
-        else MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(onSurface=ink,onSurfaceVariant=ink,primary=teal,onPrimary=Color.White,outline=ink.copy(alpha=.55f),surfaceContainerHighest=ink.copy(alpha=.22f),secondaryContainer=ink.copy(alpha=.24f)),typography=MaterialTheme.typography){
+        else MaterialTheme(colorScheme=MaterialTheme.colorScheme.copy(onSurface=ink,onSurfaceVariant=ink,primary=teal,onPrimary=Color.White,outline=ink.copy(alpha=.55f),outlineVariant=ink.copy(alpha=.42f),surfaceContainerHighest=ink.copy(alpha=.22f),secondaryContainer=ink.copy(alpha=.24f)),typography=MaterialTheme.typography){
             CompositionLocalProvider(LocalContentColor provides ink){
                 Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp).widthIn(max=520.dp).fillMaxWidth().homeSurface("frosted",30.dp,state.picture.soft)
                     .pointerInput(Unit){awaitEachGesture{awaitFirstDown(requireUnconsumed=false)}}.verticalScroll(rememberScrollState()).padding(start=18.dp,end=18.dp,top=12.dp,bottom=14.dp)){
