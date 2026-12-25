@@ -56,9 +56,13 @@ def capture_visual(state):
 
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
 def hierarchy():
+    # Android's own tool sometimes answers "null root node" while a window changes. Ask again; a screen that never comes still fails.
     try:
-        run("shell","uiautomator","dump",remote)
-        return run("exec-out","cat",remote)
+        for attempt in range(4):
+            run("shell","rm","-f",remote);run("shell","uiautomator","dump",remote);data=run("exec-out","cat",remote)
+            if data.lstrip().startswith("<"):break
+            time.sleep(1)
+        return data
     finally:
         run("shell","rm","-f",remote)
 def tree(all_packages=False):
@@ -1492,10 +1496,44 @@ def exercise_widgets():
     assert home()==original,"Default launcher changed"
     print("PASS fixture widget long press, cancel and confirmed removal",flush=True)
 
+def exercise_own_widgets():
+    """The two widgets this app adds to the phone's widget list, shown by the test app at the sizes of the approved drawings."""
+    qa=PKG+".qa";board=qa+"/.WidgetBoardActivity";fixture="AAA Launcher QA"
+    def resumed():
+        m=re.search(r"topResumedActivity=ActivityRecord\{\S+ u\d+ (\S+)",run("shell","dumpsys","activity","activities"));return m.group(1) if m else ""
+    def show(spec):
+        run("shell","am","force-stop",qa);run("shell","am","start","-W","-n",board,"--es","widgets","'"+spec+"'")
+    def on_board(label,key="text"):
+        # Android names the widget's own app, not the app that shows it, so the open screen is what proves where it is.
+        node=wait_for(label,key,timeout=45,all_packages=True);assert "WidgetBoardActivity" in resumed(),"Not on the widget board: "+label+" / "+resumed()
+        return node
+    listed=run("shell","dumpsys","appwidget")
+    names=set(re.findall(re.escape(PKG)+r"/(?:"+re.escape(PKG)+r")?\.(\w+)",listed))&{"GlanceWidget","FavoritesWidget"}
+    assert names=={"GlanceWidget","FavoritesWidget"},"The phone does not list both widgets: "+str(names)
+    run("shell","appwidget","grantbind","--package",qa,"--user","0")
+    try:
+        # Empty first: it leads to the list where favorites are chosen.
+        show("favorites:342x164,glance:342x164,glance:164x164,glance:342x72")
+        on_board("No favorites yet");battery=[n for n in tree(True) if re.fullmatch(r"(Battery \d+%|Alarm .+|Sun(rise|set) .+)",n.get("text") or "")]
+        assert battery,"Glance does not say what comes next"
+        touch("tap",*center(on_board("Choose apps")));wait_for("Choose the apps you open most.");tap(fixture);wait_for("1 chosen · shown in the app drawer and in the Favorites widget");tap("Done")
+        assert fixture.replace(" ","") and "favorites" in run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        show("favorites:342x164,favorites:164x164,favorites:342x72")
+        node=on_board("Open "+fixture,"content-desc");assert not any(n.get("text")=="No favorites yet" for n in tree(True)),"The widget still looks empty"
+        touch("tap",*center(node));deadline=time.monotonic()+20
+        while time.monotonic()<deadline and "FixtureActivity" not in resumed():time.sleep(.4)
+        assert "FixtureActivity" in resumed(),"The favorite did not open: "+resumed()
+        # Nobody else may use the screenless opener.
+        refused=subprocess.run(adb+["shell","am","start","-n",PKG+"/.WidgetLaunchActivity"],capture_output=True,text=True);assert "Permission Denial" in refused.stdout+refused.stderr or "not exported" in refused.stdout+refused.stderr,"The opener is reachable from outside"
+        print("PASS own Glance and Favorites widgets: listed, empty state, choosing, opening and a closed door for other apps",flush=True)
+    finally:
+        run("shell","am","force-stop",qa);run("shell","input","keyevent","HOME")
+
 if args.focused=="widgets":
     recommended_setup()
     exercise_centered_defaults()
     exercise_widgets()
+    exercise_own_widgets()
     print("PASS focused widget acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="setup":

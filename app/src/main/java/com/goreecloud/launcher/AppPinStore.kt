@@ -28,6 +28,9 @@ internal class AppPinStore(context:Context){
     private fun encode(b:ByteArray)=Base64.encodeToString(b,Base64.NO_WRAP)
     private fun decode(s:String)=Base64.decode(s,Base64.NO_WRAP)
     fun locked(pkg:String)=prefs.contains("pin:$pkg")
+    /** Tells that an app was locked or unlocked, never the PIN. */
+    fun watch(listener:android.content.SharedPreferences.OnSharedPreferenceChangeListener)=prefs.registerOnSharedPreferenceChangeListener(listener)
+    fun unwatch(listener:android.content.SharedPreferences.OnSharedPreferenceChangeListener)=prefs.unregisterOnSharedPreferenceChangeListener(listener)
     @Synchronized fun lock(pkg:String,pin:String):Boolean {
         if(!validPin(pin)||locked(pkg))return false
         return runCatching{

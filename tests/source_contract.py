@@ -626,6 +626,19 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(listed),5)
         self.assertIn("Modifier.requiredSize(size*1.5f)",(ROOT/"app/src/main/java/com/goreecloud/launcher/SetupWizard.kt").read_text())
         for digest,path in listed:self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(),digest,path)
+    def test_app_adds_one_to_five_safe_widgets(self):
+        manifest=ET.parse(ROOT/"app/src/main/AndroidManifest.xml").getroot();A="{http://schemas.android.com/apk/res/android}"
+        found=[r for r in manifest.iter("receiver") if any(m.get(A+"name")=="android.appwidget.provider" for m in r.iter("meta-data"))]
+        self.assertTrue(1<=len(found)<=5,len(found));self.assertEqual({r.get(A+"name") for r in found},{".GlanceWidget",".FavoritesWidget"})
+        for r in found:self.assertEqual(r.get(A+"exported"),"false")
+        launch=next(a for a in manifest.iter("activity") if a.get(A+"name")==".WidgetLaunchActivity");self.assertEqual(launch.get(A+"exported"),"false")
+        code=(ROOT/"app/src/main/java/com/goreecloud/launcher/LauncherWidgets.kt").read_text()
+        self.assertEqual(code.count("PendingIntent.get"),code.count("PendingIntent.FLAG_IMMUTABLE"))
+        for word in ("GlanceWeather.fetch","WeatherLocation.resolve","URL("):self.assertNotIn(word,code)
+        res=ROOT/"app/src/main/res"
+        for name in ("glance","favorites"):
+            info=ET.parse(res/f"xml/widget_{name}.xml").getroot();self.assertEqual(info.get(A+"previewImage"),f"@drawable/widget_preview_{name}")
+            for folder in ("drawable-nodpi","drawable-night-nodpi"):self.assertTrue((res/folder/f"widget_preview_{name}.webp").is_file())
     def test_empty_dock_offers_apps(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
         self.assertIn('if(dragSource==null&&list(dockKey()).isEmpty()&&homeApps().isNotEmpty())Row(',activity)

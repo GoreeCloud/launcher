@@ -10,6 +10,20 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <!-- The widgets this app adds to the phone's widget list: at least one and at most five. -->
+        <receiver android:name=".GlanceWidget" android:label="@string/widget_glance" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.LOCALE_CHANGED"/><action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_glance"/>
+        </receiver>
+        <receiver android:name=".FavoritesWidget" android:label="@string/widget_favorites" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.LOCALE_CHANGED"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_favorites"/>
+        </receiver>
+        <activity android:name=".WidgetLaunchActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay"/>
         <service android:name=".BadgeNotificationListener" android:label="GoreeCloud notification badges" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>

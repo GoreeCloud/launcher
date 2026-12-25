@@ -3,6 +3,7 @@
     <!-- One synthetic meeting on a disposable emulator. -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <queries><package android:name="com.goreecloud.launcher"/></queries>
     <application android:label="AAA Launcher QA" android:icon="@drawable/qa_icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".FixtureActivity" android:exported="true">
             <intent-filter>
@@ -10,6 +11,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Shows the launcher's own Android widgets on a disposable emulator. -->
+        <activity android:name=".WidgetBoardActivity" android:taskAffinity="com.goreecloud.launcher.qa.board" android:label="Launcher QA widget board" android:exported="true" android:launchMode="singleTop"/>
         <!-- Test APK only; activity itself rejects non-synthetic document IDs. -->
         <activity android:name=".FixtureDocumentActivity" android:label="Launcher QA document" android:exported="true">
             <intent-filter>

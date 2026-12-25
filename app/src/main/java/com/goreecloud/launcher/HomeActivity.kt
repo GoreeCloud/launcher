@@ -389,8 +389,10 @@ class HomeActivity : ComponentActivity() {
                                 try{result=GlanceWeather.fetch(config)}
                                 finally{
                                     // Also runs when leaving Home cancels the request, so it cannot hold the full interval.
-                                    if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity)))
+                                    if(GlanceWeather.authorized(prefs.all,WeatherLocation.granted(this@HomeActivity))){
                                         weatherSession.finish(ticket,result,android.os.SystemClock.elapsedRealtime())
+                                        result?.let{WidgetWeather.save(this@HomeActivity,it)}
+                                    }
                                     else weatherSession.clear()
                                 }
                             }
@@ -638,6 +640,8 @@ class HomeActivity : ComponentActivity() {
         workSerial=WorkSpace.serial(rawPrefs.all)
         if(rawPrefs.getBoolean(WorkSpace.REMOVED,false))workPrompt="removed"
         recoveryAvailable=recoveryFile.baseFile.exists()
+        rawPrefs.registerOnSharedPreferenceChangeListener(widgetPrefs);pinStore.watch(widgetPrefs)
+        if(savedInstanceState==null)widgetRequest=fromWidget(intent)
         loadApps()
         setContent { Launcher() }
     }
@@ -660,9 +664,24 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         if(profileCallbackRegistered)runCatching{getSystemService(android.content.pm.LauncherApps::class.java).unregisterCallback(profileCallback)}
+        rawPrefs.unregisterOnSharedPreferenceChangeListener(widgetPrefs);pinStore.unwatch(widgetPrefs)
         unregisterReceiver(profileChanges);unregisterReceiver(changes);super.onDestroy()
     }
-    override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; homeRequest++ }
+    override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; widgetRequest=fromWidget(intent); homeRequest++ }
+    /** What one of our Android widgets asked for, once. Any app can start this screen, so an app key counts only for a visible favorite. */
+    private var widgetRequest:Pair<String,String>?=null
+    private fun fromWidget(intent:Intent?):Pair<String,String>?{
+        val action=intent?.action?.takeIf{it in LauncherWidgets.requests}?:return null
+        val key=intent.getStringExtra(LauncherWidgets.KEY).orEmpty()
+        intent.setAction(Intent.ACTION_MAIN)
+        return if(action==LauncherWidgets.PIN&&key !in LauncherWidgets.favorites(this,rawPrefs.all))null else action to key
+    }
+    /** Keeps our Android widgets in step with favorites, hidden apps, icons, names, app PINs and weather settings. */
+    private val widgetPrefs=android.content.SharedPreferences.OnSharedPreferenceChangeListener{changed,key->
+        // A null key means that everything was cleared.
+        if(key==null||key.startsWith("pin:")||WidgetFacts.shows(key))LauncherWidgets.refresh(this)
+        if(key in GlanceWeather.keys&&!GlanceWeather.authorized(rawPrefs.all,WeatherLocation.granted(this)))WidgetWeather.forget(this)
+    }
     private fun reconcileRemovedPackage(packageName:String,serial:Long?){
         // System package-removal callback, independent of the user-facing edit lock.
         // Never infer an uninstall from a failed or incomplete catalog query.
@@ -1908,7 +1927,15 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) } }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
+                val asked=widgetRequest;widgetRequest=null
+                if(asked!=null&&!onboarding)when(asked.first){
+                    LauncherWidgets.FAVORITES->{favoritesOnly=true;drawer=true}
+                    LauncherWidgets.CHOOSE->dialog="favorites"
+                    LauncherWidgets.WEATHER->dialog="glanceWeather"
+                    LauncherWidgets.PIN->launchApp(asked.second)
+                }
+            }
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(homeTarget(defaultHomePage)) } }
             }
@@ -2715,7 +2742,9 @@ class HomeActivity : ComponentActivity() {
                     }
                 }},confirmButton={TextButton(onClick={dialog=""}){Text("Close")}})
                 "clearHistory" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Clear launch history?")},text={Text("Remove all local launch counts and timestamps. Your selected recommendation mode remains unchanged.")},confirmButton={TextButton(onClick={val saved=prefs.edit().remove("local_launch_history").remove(SearchDiscovery.HISTORY_KEY).commit();revision++;if(saved){dialog="";toast("Launch history cleared")}else toast("Could not clear launch history; retry")}){Text("Clear")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
-                "favorites" -> Menu("Manage favorites",{dialog=""},favorites.map{k->(app(k)?.label?:"Unavailable app") to {put("favorites",favorites-k)}})
+                "favorites" -> FavoritesPicker(favorites,apps.filter{it.key !in hidden}.map{DockChoice(it.key,it.label)},{k->app(k)?.label?:"Unavailable app"},{Glyph(it,glassColors.onSurface)},{dialog=""}){next->
+                    if(next.size>DrawerOrganization.FAVORITES_LIMIT)toast("Favorites limit reached") else put("favorites",next)
+                }
                 "hidden" -> Menu("Restore hidden apps",{dialog=""},hidden.map{k->(app(k)?.label?:k) to {put("hidden",hidden-k);dialog=""}})
                 "about" -> GlassDialog(onDismissRequest={dialog=""},title={
                     val installedVersion=remember{runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()}

@@ -16,10 +16,11 @@ internal object HomeGrid {
         val cellRows:Int get()=cells.size/columns
         val totalRows:Int get()=(lead+cellRows+tail).coerceAtLeast(1)
         fun row(index:Int)=lead+index/columns
-        /** Lines at the top that hold only widgets, not shortcuts or folders. */
+        /** Lines at the top that hold only widgets, not shortcuts or folders. The free space below them never cuts through a widget, which would stretch it. */
         val topBlockRows:Int get(){
             val widgets=blocks.filterKeys{it !in HomeCompanions.folderKeys}.values
-            return (0 until totalRows).takeWhile{r->widgets.any{r>=it.row&&r<it.row+it.h}&&blocks.values.none{it !in widgets&&r>=it.row&&r<it.row+it.h}&&cells.indices.none{cells[it]!=null&&row(it)==r}}.size
+            var split=(0 until totalRows).takeWhile{r->widgets.any{r>=it.row&&r<it.row+it.h}&&blocks.values.none{it !in widgets&&r>=it.row&&r<it.row+it.h}&&cells.indices.none{cells[it]!=null&&row(it)==r}}.size
+            while(true)split=blocks.values.filter{it.row<split&&it.row+it.h>split}.minOfOrNull{it.row}?:return split
         }
         /** Closest shortcut position to a display row. */
         fun index(row:Int,col:Int)=(row-lead).coerceIn(0,(cellRows-1).coerceAtLeast(0))*columns+col.coerceIn(0,columns-1)
