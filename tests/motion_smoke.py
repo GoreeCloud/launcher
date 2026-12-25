@@ -1586,12 +1586,12 @@ def exercise_added_icons():
     assert "pinned_shortcuts" not in prefs_now() and pages(prefs_now())==before,"Cancel added something"
     ask("ask");wait_for("Add to Home?");tap("Add");wait_saved(pinned,"The icon was not saved on Home")
     now=pages(prefs_now());assert all(now.get(k,"").startswith(v) for k,v in before.items()),"Adding an icon changed other icons"
-    home();tap("QA Recipes","content-desc");wait_for("Opened by the QA shortcut")
+    home();tap("QA Recipes","content-desc");wait_for("Opened by the QA shortcut",all_packages=True)
     ask("ask");wait_for("It is already on your Home.");tap("Close")
     ask("rename");home();wait_for("QA Dinner","content-desc")
     run("shell","am","force-stop",PKG);home();wait_for("QA Dinner","content-desc")
-    ask("disable");home();time.sleep(2);tap("QA Dinner","content-desc");time.sleep(1)
-    assert not any(n.get("text")=="Opened by the QA shortcut" for n in tree()),"A shortcut that its app turned off was opened"
+    ask("disable");home();time.sleep(2);tap("QA Dinner","content-desc");time.sleep(3)
+    wait_for("Home workspace","content-desc");assert not any(n.get("text")=="Opened by the QA shortcut" for n in tree(True)),"A shortcut that its app turned off was opened"
     ask("enable");home();time.sleep(2)
     x,y=center(wait_for("QA Dinner","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Move shortcut")
     assert not any(n.get("text") in ("Personalize app","Hide from drawer","Add to favorites","Lock") for n in tree()),"The menu offers app actions for a shortcut"

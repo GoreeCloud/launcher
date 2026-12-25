@@ -8,6 +8,7 @@
 - When the last copy of such an icon is removed, its record and picture are deleted and Android is told. Removing the app removes its icons. A saved layout file never contains them, because they work on this phone only; the same holds for the copy made before a layout is imported.
 - The question can be opened by any app, as Android requires. It accepts only what Android itself confirms as a real request.
 - No permission is added. Asking to add a widget is not supported yet.
+- The steps for [moving from v0.20.3](MIGRATING-FROM-0.20.3.md) were tried from start to end with the public file and corrected.
 
 ## Unreleased — 0.20.31 (78) — new wallpapers and your own photo in place
 
