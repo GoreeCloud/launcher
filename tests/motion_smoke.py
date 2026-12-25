@@ -56,9 +56,13 @@ def capture_visual(state):
 
 remote="/data/local/tmp/launcher-motion-"+uuid.uuid4().hex+".xml"
 def hierarchy():
+    # Android's own tool sometimes answers "null root node" while a window changes. Ask again; a screen that never comes still fails.
     try:
-        run("shell","uiautomator","dump",remote)
-        return run("exec-out","cat",remote)
+        for attempt in range(4):
+            run("shell","rm","-f",remote);run("shell","uiautomator","dump",remote);data=run("exec-out","cat",remote)
+            if data.lstrip().startswith("<"):break
+            time.sleep(1)
+        return data
     finally:
         run("shell","rm","-f",remote)
 def tree(all_packages=False):
@@ -1496,11 +1500,12 @@ def exercise_own_widgets():
     """The two widgets this app adds to the phone's widget list, shown by the test app at the sizes of the approved drawings."""
     qa=PKG+".qa";board=qa+"/.WidgetBoardActivity";fixture="AAA Launcher QA"
     def resumed():
-        m=re.search(r"topResumedActivity=\S+ \S+ u\d+ (\S+)",run("shell","dumpsys","activity","activities"));return m.group(1) if m else ""
+        m=re.search(r"topResumedActivity=ActivityRecord\{\S+ u\d+ (\S+)",run("shell","dumpsys","activity","activities"));return m.group(1) if m else ""
     def show(spec):
         run("shell","am","force-stop",qa);run("shell","am","start","-W","-n",board,"--es","widgets","'"+spec+"'")
     def on_board(label,key="text"):
-        node=wait_for(label,key,timeout=45,all_packages=True);assert node.get("package")==qa,"Not on the widget board: "+label
+        # Android names the widget's own app, not the app that shows it, so the open screen is what proves where it is.
+        node=wait_for(label,key,timeout=45,all_packages=True);assert "WidgetBoardActivity" in resumed(),"Not on the widget board: "+label+" / "+resumed()
         return node
     listed=run("shell","dumpsys","appwidget")
     names=set(re.findall(re.escape(PKG)+r"/(?:"+re.escape(PKG)+r")?\.(\w+)",listed))&{"GlanceWidget","FavoritesWidget"}
@@ -1509,7 +1514,7 @@ def exercise_own_widgets():
     try:
         # Empty first: it leads to the list where favorites are chosen.
         show("favorites:342x164,glance:342x164,glance:164x164,glance:342x72")
-        on_board("No favorites yet");battery=[n for n in tree(True) if n.get("package")==qa and re.fullmatch(r"(Battery \d+%|Alarm .+|Sun(rise|set) .+)",n.get("text") or "")]
+        on_board("No favorites yet");battery=[n for n in tree(True) if re.fullmatch(r"(Battery \d+%|Alarm .+|Sun(rise|set) .+)",n.get("text") or "")]
         assert battery,"Glance does not say what comes next"
         touch("tap",*center(on_board("Choose apps")));wait_for("Choose the apps you open most.");tap(fixture);wait_for("1 chosen · shown in the app drawer and in the Favorites widget");tap("Done")
         assert fixture.replace(" ","") and "favorites" in run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
