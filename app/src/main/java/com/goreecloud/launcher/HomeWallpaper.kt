@@ -33,13 +33,16 @@ import kotlinx.coroutines.withContext
 internal object HomeWallpaper {
     const val ANDROID="android"
     const val PHOTO="photo"
-    const val DEFAULT_WORK="Connected World"
-    const val DEFAULT_PERSONAL="Evening Tide"
+    const val DEFAULT_WORK="Doorways"
+    const val DEFAULT_PERSONAL="Homeward"
     fun default(work:Boolean)=if(work)DEFAULT_WORK else DEFAULT_PERSONAL
     val dimRange=0..60
     fun key(work:Boolean)=if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"
     fun dimKey(work:Boolean)=key(work)+"_dim"
     fun versionKey(work:Boolean)=key(work)+"_version"
+    fun placeKey(work:Boolean)=key(work)+"_place"
+    /** A new photo waits here until the person uses it. */
+    fun draftFile(work:Boolean)="new-"+photoFile(work)
     fun photoFile(work:Boolean)=if(work)"wallpaper-work.jpg" else "wallpaper-personal.jpg"
     fun design(choice:String,work:Boolean)=WallpaperCollection.forProfile(work).firstOrNull{WallpaperCollection.designs[it].name==choice}?:-1
     /** Personal keeps the Android wallpaper until the person chooses. Work always starts with its own.
@@ -79,17 +82,30 @@ internal object WallpaperLoader {
     }
     private val drawing=Any()
     /** Two homes and their cards ask for the same picture at once; only the first one draws it. */
-    fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?=synchronized(drawing){loadOnce(context,choice,work,version,width,height)}
+    fun load(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int,place:PhotoPlace=PhotoPlace()):LoadedWallpaper?=synchronized(drawing){loadOnce(context,choice,work,version,width,height,place)}
+    /** The whole photo, for placing it. */
+    fun whole(context:Context,work:Boolean,draft:Boolean):LoadedWallpaper?{
+        val file=File(context.filesDir,if(draft)HomeWallpaper.draftFile(work) else HomeWallpaper.photoFile(work)).path
+        return BitmapFactory.decodeFile(file)?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it)),soften(it).asImageBitmap())}
+    }
     /** Earlier versions saved drawn wallpapers here. */
     private fun clearEarlier(context:Context){context.cacheDir.listFiles{f->f.name.startsWith("wallpaper-")}.orEmpty().forEach{it.delete()}}
-    private fun loadOnce(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int):LoadedWallpaper?{
+    private fun loadOnce(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int,place:PhotoPlace):LoadedWallpaper?{
         if(choice==HomeWallpaper.ANDROID||width<=0||height<=0)return null
         val short=minOf(width,height).coerceAtMost(1440);val long=maxOf(width,height).coerceAtMost(3200)
-        val key="$work|$choice|$version|$short|$long"
+        val placed=choice==HomeWallpaper.PHOTO&&place!=PhotoPlace()
+        val key="$work|$choice|$version|$short|$long"+if(placed)"|"+place.encode() else ""
         cached(key)?.let{return it}
-        val bitmap=if(choice==HomeWallpaper.PHOTO)BitmapFactory.decodeFile(File(context.filesDir,HomeWallpaper.photoFile(work)).path)
+        val bitmap=if(choice==HomeWallpaper.PHOTO)BitmapFactory.decodeFile(File(context.filesDir,HomeWallpaper.photoFile(work)).path)?.let{if(placed)place(it,place,width,height) else it}
             else HomeWallpaper.design(choice,work).takeIf{it>=0}?.let{clearEarlier(context);WallpaperCollection.load(context,it,short,long)}
         return bitmap?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it)),soften(it).asImageBitmap()).also{loaded->keep(key,loaded)}}
+    }
+    /** Only the chosen part of the photo, at the size of the screen. */
+    private fun place(photo:Bitmap,place:PhotoPlace,width:Int,height:Int):Bitmap{
+        val shrink=minOf(1f,3200f/maxOf(width,height));val w=(width*shrink).toInt().coerceAtLeast(1);val h=(height*shrink).toInt().coerceAtLeast(1)
+        val part=place.part(photo.width,photo.height,w,h);val scale=w/part.width;val target=androidx.core.graphics.createBitmap(w,h)
+        android.graphics.Canvas(target).drawBitmap(photo,android.graphics.Matrix().apply{setTranslate(-part.left,-part.top);postScale(scale,scale)},android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+        photo.recycle();return target
     }
     /** Halving keeps every pixel's share, so the small copy is an even blur. */
     private fun soften(bitmap:Bitmap):Bitmap{
@@ -104,7 +120,7 @@ internal object WallpaperLoader {
         if(small!==bitmap)small.recycle()
         return sum/256f
     }
-    /** Copies a chosen photo into private launcher storage, no larger than the screen needs. */
+    /** Copies a chosen photo into private launcher storage, no larger than the screen needs and without its hidden details. The photo in use stays until this one is used. */
     fun savePhoto(context:Context,uri:Uri,work:Boolean){
         val limit=3200
         val bitmap=if(Build.VERSION.SDK_INT>=28)ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver,uri)){decoder,info,_->
@@ -118,7 +134,7 @@ internal object WallpaperLoader {
             context.contentResolver.openInputStream(uri).use{BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply{inSampleSize=sample})}
         }
         checkNotNull(bitmap){"Unreadable image"}
-        val target=File(context.filesDir,HomeWallpaper.photoFile(work));val part=File(context.filesDir,target.name+".part")
+        val target=File(context.filesDir,HomeWallpaper.draftFile(work));val part=File(context.filesDir,target.name+".part")
         try{
             part.outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,92,it))}
             check(part.renameTo(target))
@@ -127,9 +143,9 @@ internal object WallpaperLoader {
 }
 
 @Composable internal fun loadedWallpaper(context:Context,raw:Map<String,*>,work:Boolean,width:Int,height:Int):LoadedWallpaper?{
-    val choice=HomeWallpaper.choice(raw,work);val version=(raw[HomeWallpaper.versionKey(work)] as? Int)?:0
-    val loaded by produceState<LoadedWallpaper?>(null,choice,version,width,height){
-        value=withContext(Dispatchers.Default){runCatching{WallpaperLoader.load(context,choice,work,version,width,height)}.getOrNull()}
+    val choice=HomeWallpaper.choice(raw,work);val version=(raw[HomeWallpaper.versionKey(work)] as? Int)?:0;val place=if(choice==HomeWallpaper.PHOTO)PhotoPlace.parse(raw[HomeWallpaper.placeKey(work)] as? String) else PhotoPlace()
+    val loaded by produceState<LoadedWallpaper?>(null,choice,version,width,height,place){
+        value=withContext(Dispatchers.Default){runCatching{WallpaperLoader.load(context,choice,work,version,width,height,place)}.getOrNull()}
     }
     return loaded
 }

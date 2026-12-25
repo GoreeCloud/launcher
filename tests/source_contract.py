@@ -226,6 +226,10 @@ class ManifestTests(unittest.TestCase):
         # The Work picture is Work data: same key prefix as the rest, and the file goes with the home.
         self.assertIn('if(work)WorkSpace.PREFIX+"wallpaper" else "wallpaper"',wallpaper)
         self.assertIn("File(filesDir,HomeWallpaper.photoFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
+        self.assertIn("File(filesDir,HomeWallpaper.draftFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
+        # A picked photo waits in its own file, is saved only by the button, and never outlives a restart.
+        self.assertIn('fun placeKey(work:Boolean)=key(work)+"_place"',wallpaper);self.assertIn("File(context.filesDir,HomeWallpaper.draftFile(work));val part=",wallpaper)
+        self.assertEqual(activity.count("HomeWallpaper.placeKey("),3);self.assertIn("for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()",activity)
     def test_work_brief_counts_notifications_without_reading_them(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();brief=(base/"WorkBrief.kt").read_text();badges=(base/"NotificationBadges.kt").read_text()

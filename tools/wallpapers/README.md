@@ -1,9 +1,9 @@
-# Wallpaper renderer
+# Launcher World
 
-`render.c` draws the launcher's built-in wallpapers from formulas. `scene.h` holds the shared math, `nature.h`, `tech.h` and `hex.h` hold scenes. Personal gets the ten nature scenes, Work the ten technology scenes.
+The launcher's own wallpapers. `lw.py` holds the shared parts, all built in code from the launcher icon: the home, the app tile, the water, the hills and its colors. `scenes.py` holds twenty scenes, ten for each home.
 
-    gcc -O3 -march=native -ffast-math -fopenmp render.c -o render -lm
+Needs Blender 4.5 LTS. It runs without a window and uses the processor only.
 
-    ./render ocean 1080 2400
+    blender -b --factory-startup -P scenes.py -- homeward homeward.png 1080 72
 
-The arguments are the scene name (or `all`), width, height and an optional sample multiplier. The output is `<scene>.ppm`. Saving as WebP at quality 93 and reducing noise in the noisier scenes is done afterwards.
+The arguments are the scene, the picture to write, its width (the height is 20/9 of that) and the samples for each pixel. The pictures are saved as WebP at quality 93 in `app/src/main/assets/wallpapers` under the name of the scene; `WallpaperCollection.kt` gives each its title.

@@ -1,9 +1,11 @@
 # Changelogs
 
-## Unreleased — 0.20.31 (78) — a lighter weather picture
+## Unreleased — 0.20.31 (78) — new wallpapers and your own photo in place
 
+- **Wallpapers:** all twenty are new artwork made for this launcher, from the world inside its icon: the home, the sunset, the water, the hills and the floating app tiles, in the icon's own colors. Ten warm ones for Personal and ten at midnight for Work. The founder approved them on December 25, 2026. A chosen wallpaper of an earlier version is replaced by the first new one of the same home.
+- **Your photo:** a photo can be moved and zoomed on the real Home, with the apps on top or hidden, by finger, with a slider, or with a screen reader. It can be adjusted again later. Nothing changes until it is used, and a photo that is not used is deleted.
 - **Glance weather:** the picture still moves for seven seconds when the weather appears and then stands still. Until now every one of those frames drew the whole Home again, up to 90 times a second, and worked out the outlines of the clouds each time. Now only the weather picture is drawn again, about 30 times a second, and the outlines are prepared once. It looks the same.
-- No permission, data or setting changes.
+- No permission changes. The position of an own photo is saved with it and is removed with the photo or the Work home.
 
 ## Unreleased — 0.20.30 (77) — two Android widgets
 
