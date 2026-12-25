@@ -116,7 +116,7 @@ try:
     expect(f"Page {count} of {count}","content-desc")
     gesture("Home workspace");expect("Home Editor")
     tap("Wallpapers");expect("10 originals")
-    expect("Violet Range");tap("Violet Range");expect("Use on Home")
+    expect("Open Home");tap("Open Home");expect("Use on Home")
     # Preview only: never change the user's wallpaper.
     tap("Choose another")
     tap("Back","content-desc");expect("Home Editor")

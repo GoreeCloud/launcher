@@ -10,15 +10,17 @@ class HomeWallpaperTest {
         assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_WORK,true)>=0);assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_PERSONAL,false)>=0)
     }
     @Test fun aDesignOfTheOtherProfileIsNotAccepted(){
-        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Connected World"),false))
+        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Doorways"),false))
         // Designs of earlier versions no longer exist.
         assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Blue Hour"),false));assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(mapOf("wallpaper" to HomeWallpaper.ANDROID),false))
-        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Full Moon"),true))
-        assertEquals("Full Moon",HomeWallpaper.choice(mapOf("wallpaper" to "Full Moon"),false))
+        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "First Snow"),true))
+        assertEquals("First Snow",HomeWallpaper.choice(mapOf("wallpaper" to "First Snow"),false))
+        for(old in listOf("Evening Tide","Violet Range","Full Moon"))assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to old),false))
+        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Connected World"),true))
         assertEquals(HomeWallpaper.PHOTO,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to HomeWallpaper.PHOTO),true))
     }
     @Test fun workChoiceIsErasedWithTheWorkHomeAndPersonalStays(){
-        val raw=mapOf(WorkSpace.SERIAL to 10L,"wallpaper" to "Blue Hour","wallpaper_dim" to 20,HomeWallpaper.key(true) to "Jade Silk",HomeWallpaper.dimKey(true) to 30,HomeWallpaper.versionKey(true) to 2)
+        val raw=mapOf(WorkSpace.SERIAL to 10L,"wallpaper" to "Blue Hour","wallpaper_dim" to 20,HomeWallpaper.key(true) to "Jade Silk",HomeWallpaper.dimKey(true) to 30,HomeWallpaper.versionKey(true) to 2,HomeWallpaper.placeKey(true) to "2,0,0")
         val change=WorkSpace.erase(raw,10);val left=raw-change.remove
         assertEquals(setOf("wallpaper","wallpaper_dim"),left.keys)
     }

@@ -256,8 +256,8 @@ def exercise_setup(expected_pins=None):
     tap("Get started")
     step("Your homes")
     wait_for("Pick a wallpaper")
-    tap("Wallpaper Green Leaf","content-desc");wait_for("Green Leaf")
-    assert prefs_now().get("wallpaper")!="Green Leaf","Setup applied a wallpaper before it was finished"
+    tap("Wallpaper Open Home","content-desc");wait_for("Open Home")
+    assert prefs_now().get("wallpaper")!="Open Home","Setup applied a wallpaper before it was finished"
     tap("Continue")
     wait_for("Your apps");tap("Manual");tap("Continue")
     wait_for("Look")
@@ -267,15 +267,15 @@ def exercise_setup(expected_pins=None):
     tap("Continue")
     step("At a glance")
     step("Try the gestures")
-    wait_for("Ready");settings_item("Green Leaf",click=False)
+    wait_for("Ready");settings_item("Open Home",click=False)
     tap("Set as default launcher")
     choice=system_home_choice()
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     assert next(n.get("value") for n in root if n.get("name")=="dock_slots")=="6"
     if pins_before_setup is not None:assert dock_keys()==pins_before_setup,"Onboarding changed existing dock pins"
     deadline=time.monotonic()+10
-    while prefs_now().get("wallpaper")!="Green Leaf" and time.monotonic()<deadline:time.sleep(.3)
-    assert prefs_now().get("wallpaper")=="Green Leaf","Chosen wallpaper was not applied"
+    while prefs_now().get("wallpaper")!="Open Home" and time.monotonic()<deadline:time.sleep(.3)
+    assert prefs_now().get("wallpaper")=="Open Home","Chosen wallpaper was not applied"
     assert prefs_now().get("home_mode")=="manual" and {k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}==weather_before,"Setup saved something that was not chosen"
     print("PASS setup steps, dock selector, wallpaper applied only at the end and preserved pins",flush=True)
     try:
@@ -595,9 +595,9 @@ def exercise_work_home():
         # Each home has its own wallpaper; choosing one leaves the other and Android alone.
         start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
-        wait_for("Connected World · in use");assert not any(n.get("text")=="Violet Range" for n in tree()),"Work offers a Personal design"
-        tap("Personal");wait_for("Evening Tide · in use");tap("Violet Range");tap("Use for Personal");wait_for("Violet Range · in use")
-        wait_saved(lambda p:p.get("wallpaper")=="Violet Range" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
+        wait_for("Doorways · in use");assert not any(n.get("text")=="Open Home" for n in tree()),"Work offers a Personal design"
+        tap("Personal");wait_for("Homeward · in use");tap("Open Home");tap("Use for Personal");wait_for("Open Home · in use")
+        wait_saved(lambda p:p.get("wallpaper")=="Open Home" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
         print("PASS separate Personal and Work wallpapers",flush=True)
         # Settings say what they change. A Work choice leaves Personal alone, whichever home is on screen.
         tap("Back","content-desc");wait_for("Home Editor");tap("Settings");wait_for("Your homes");wait_for("Launcher-wide")
@@ -1529,11 +1529,50 @@ def exercise_own_widgets():
     finally:
         run("shell","am","force-stop",qa);run("shell","input","keyevent","HOME")
 
+def exercise_photo():
+    """An own photo is moved and zoomed on Home, saved only when used, and shown exactly there."""
+    import zlib
+    def chunk(kind,data):return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+    w,h=600,1200;red,green,blue,yellow=b"\xc8\x1e\x1e",b"\x1e\xa0\x32",b"\x1e\x3c\xc8",b"\xd2\xb4\x1e"
+    rows=(b"\0"+red*(w//2)+green*(w//2))*(h//2)+(b"\0"+blue*(w//2)+yellow*(w//2))*(h//2)
+    png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b"")
+    def store(name,data):
+        import tempfile
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(data);f.flush();there="/data/local/tmp/launcher-photo-"+uuid.uuid4().hex
+            run("push",f.name,there);run("shell","chmod","644",there)
+            try:run("shell","run-as",PKG,"cp",there,name)
+            finally:run("shell","rm","-f",there)
+    run("shell","am","force-stop",PKG)
+    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    for n in [n for n in root if n.get("name") in ("wallpaper","wallpaper_place","wallpaper_dim")]:root.remove(n)
+    ET.SubElement(root,"string",name="wallpaper").text="photo"
+    store("files/wallpaper-personal.jpg",png);store("shared_prefs/local_home.xml",ET.tostring(root,encoding="utf-8",xml_declaration=True))
+    run("shell","am","start","-W","-n",PKG+"/.HomeActivity");x,y=center(wait_for("Home workspace","content-desc",timeout=45))
+    touch("swipe",x,y,x,y,900);wait_for("Home Editor");tap("Wallpapers");wait_for("Your photo · in use");tap("Adjust")
+    wait_for("Place your photo");photo=wait_for("Your photo","content-desc");l,t,r,b=bounds(photo)
+    assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"Home can still be used below the photo screen"
+    # Leaving without using it changes nothing.
+    tap("Zoom in","content-desc");tap("Cancel");wait_for("Your photo · in use");assert "wallpaper_place" not in prefs_now(),"Cancel saved a position"
+    tap("Adjust");wait_for("Place your photo")
+    for _ in range(4):tap("Zoom in","content-desc")
+    for _ in range(4):touch("swipe",l+(r-l)//5,t+(b-t)//6,l+(r-l)*9//10,t+(b-t)*11//20,350)
+    wait_for("Place your photo");tap("Use on Home");wait_for("Home workspace","content-desc")
+    deadline=time.monotonic()+10
+    while time.monotonic()<deadline and "wallpaper_place" not in prefs_now():time.sleep(.3)
+    zoom,px,py=(float(v) for v in prefs_now().get("wallpaper_place","1,0,0").split(","));assert zoom>2 and px<-.95 and py<-.95,"Unexpected position: "+str((zoom,px,py))
+    time.sleep(2);raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35);sw,sh,_=struct.unpack_from("<III",raw);offset=len(raw)-sw*sh*4
+    for fx,fy in ((.02,.40),(.98,.40),(.02,.62)):
+        i=offset+(int(sh*fy)*sw+int(sw*fx))*4;c=raw[i:i+3];assert c[0]>c[1]*2 and c[0]>c[2]*2,"Home does not show the chosen corner: "+str((fx,fy,tuple(c)))
+    left=run("exec-out","run-as",PKG,"ls","files");assert "new-wallpaper" not in left,"An unused photo was kept"
+    print("PASS own photo: moved, zoomed, cancelled without a trace and shown exactly as placed",flush=True)
+
 if args.focused=="widgets":
     recommended_setup()
     exercise_centered_defaults()
     exercise_widgets()
     exercise_own_widgets()
+    exercise_photo()
     print("PASS focused widget acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="setup":
@@ -1785,19 +1824,19 @@ print("PASS explicit edit mode; preview, Done and Back return to clean home",flu
 open_editor()
 tap("Wallpapers")
 wait_for("10 originals")
-wait_for("Your photo");wait_for("Android wallpaper");wait_for("Evening Tide · in use")
-wait_for("Violet Range")
-assert not any(n.get("text")=="Connected World" for n in tree()),"Personal offers a Work design"
+wait_for("Your photo");wait_for("Android wallpaper");wait_for("Homeward · in use")
+wait_for("Open Home")
+assert not any(n.get("text")=="Doorways" for n in tree()),"Personal offers a Work design"
 if args.visual_evidence is not None:
-    wait_for("Violet Range","content-desc")
+    wait_for("Open Home","content-desc")
     capture_visual("wallpaper-collection")
-tap("Violet Range")
+tap("Open Home")
 wait_for("Use on Home")
 if args.visual_evidence is not None:
-    wait_for("Violet Range","content-desc")
+    wait_for("Open Home","content-desc")
     capture_visual("wallpaper-preview")
 tap("Choose another")
-wait_for("Evening Tide · in use")
+wait_for("Homeward · in use")
 tap("Back","content-desc")
 wait_for("Home Editor")
 tap("Close Home Editor","content-desc")

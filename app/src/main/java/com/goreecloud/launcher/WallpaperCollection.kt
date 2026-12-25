@@ -8,30 +8,30 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 
-/** Original pictures rendered for this launcher by tools/wallpapers. Ten from nature for Personal, ten from technology for Work. */
+/** Original artwork made for this launcher by tools/wallpapers: the world inside its icon. Ten warm scenes for Personal, ten at midnight for Work. */
 internal object WallpaperCollection {
     data class Design(val name:String,val file:String,val category:String)
     val designs=listOf(
-        Design("Evening Tide","ocean","Nature"),
-        Design("Violet Range","alpine","Nature"),
-        Design("Misty Pines","pines","Nature"),
-        Design("Green Leaf","leaf","Nature"),
-        Design("Amber Dunes","dunes","Nature"),
-        Design("Northern Sky","aurora","Nature"),
-        Design("Above the Clouds","clouds","Nature"),
-        Design("Deep Water","deepsea","Nature"),
-        Design("Full Moon","moon","Nature"),
-        Design("Blossom","bloom","Nature"),
-        Design("Connected World","globe","Technology"),
-        Design("Circuit","circuit","Technology"),
-        Design("Processor","processor","Technology"),
-        Design("Data Hall","datahall","Technology"),
-        Design("Fiber Light","fiber","Technology"),
-        Design("Silicon Wafer","wafer","Technology"),
-        Design("Night City","city","Technology"),
-        Design("Hex Core","hexcore","Technology"),
-        Design("Signal Field","particles","Technology"),
-        Design("Camera Lens","lens","Technology")
+        Design("Homeward","homeward","Warm"),
+        Design("Open Home","open_home","Warm"),
+        Design("Northern Lights","aurora","Warm"),
+        Design("Cloud Home","cloud_home","Warm"),
+        Design("Sky Islands","islands","Warm"),
+        Design("Stepping Stones","stepping","Warm"),
+        Design("Evening Village","village","Warm"),
+        Design("Tide Line","tide","Warm"),
+        Design("First Snow","snow","Warm"),
+        Design("Morning Flight","balloons","Warm"),
+        Design("Doorways","corridor","Midnight"),
+        Design("Tile Sea","tilefield","Midnight"),
+        Design("Clear View","glass","Midnight"),
+        Design("Tile City","skyline","Midnight"),
+        Design("Ascent","ascent","Midnight"),
+        Design("Orbit","orbit","Midnight"),
+        Design("Pathways","links","Midnight"),
+        Design("Layers","layers","Midnight"),
+        Design("One Home","relief","Midnight"),
+        Design("Liftoff","liftoff","Midnight")
     )
     const val PER_HOME=10
     val personal=(0 until PER_HOME).toList()

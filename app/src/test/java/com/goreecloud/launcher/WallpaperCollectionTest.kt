@@ -10,8 +10,8 @@ class WallpaperCollectionTest {
         assertEquals(WallpaperCollection.designs.indices.toList(),WallpaperCollection.personal+WallpaperCollection.work)
         assertEquals(20,WallpaperCollection.designs.map{it.name}.toSet().size);assertEquals(20,WallpaperCollection.designs.map{it.file}.toSet().size)
     }
-    @Test fun personalIsNatureAndWorkIsTechnology(){
-        assertEquals(setOf("Nature"),WallpaperCollection.personal.map{WallpaperCollection.designs[it].category}.toSet());assertEquals(setOf("Technology"),WallpaperCollection.work.map{WallpaperCollection.designs[it].category}.toSet())
+    @Test fun personalIsWarmAndWorkIsMidnight(){
+        assertEquals(setOf("Warm"),WallpaperCollection.personal.map{WallpaperCollection.designs[it].category}.toSet());assertEquals(setOf("Midnight"),WallpaperCollection.work.map{WallpaperCollection.designs[it].category}.toSet())
     }
     @Test fun everyDesignHasAPictureAndNoPictureIsLeftOver(){
         val folder=File("src/main/assets/wallpapers")

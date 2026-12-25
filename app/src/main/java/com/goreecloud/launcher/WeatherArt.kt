@@ -1,20 +1,21 @@
 package com.goreecloud.launcher
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /** Original weather drawings. No images, network or location; only the reading already shown. */
 internal enum class WeatherScene{CLEAR,NIGHT,PARTLY,PARTLY_NIGHT,CLOUDY,FOG,DRIZZLE,RAIN,SNOW,STORM;
@@ -51,13 +52,14 @@ private val cloud=Color(0xFFF1F6FA)
 private val drop=Color(0xFF9AD5FF)
 private val bolt=Color(0xFFFFD75E)
 
-private fun DrawScope.puff(center:Offset,width:Float,color:Color){
+private fun DrawScope.puff(center:Offset,width:Float,color:Color)=drawPath(cloudPath(center,width),color)
+private fun cloudPath(center:Offset,width:Float):Path{
     val h=width*.52f
     // One outline, so a translucent cloud has no visible seams.
     fun round(c:Offset,r:Float)=Path().apply{addOval(androidx.compose.ui.geometry.Rect(c,r))}
     val base=Path().apply{addRoundRect(androidx.compose.ui.geometry.RoundRect(center.x-width/2,center.y,center.x+width/2,center.y+h*.62f,androidx.compose.ui.geometry.CornerRadius(h*.31f)))}
     val top=Path.combine(PathOperation.Union,round(Offset(center.x-width*.16f,center.y),h*.44f),round(Offset(center.x+width*.19f,center.y+h*.06f),h*.32f))
-    drawPath(Path.combine(PathOperation.Union,base,top),color)
+    return Path.combine(PathOperation.Union,base,top)
 }
 private fun DrawScope.sunAt(c:Offset,r:Float,turn:Float){
     drawCircle(sun,r,c)
@@ -100,13 +102,32 @@ internal fun DrawScope.weatherIcon(scene:WeatherScene){
     }
 }
 
-/** A short, bounded effect each time the reading appears, then a still scene: no continuous redraw or battery cost. */
+/** The picture moves for seven seconds and is still after that. Its slow movement needs no more than [STEP_MS] between two steps. */
+internal object WeatherMotion{
+    const val LENGTH_MS=7_000L
+    const val STEP_MS=30L
+    fun phase(from:Float,elapsedNanos:Long)=(from+elapsedNanos.coerceAtLeast(0L)/(LENGTH_MS*1_000_000f)).coerceIn(0f,1f)
+}
+
+/** A short, bounded effect each time the reading appears, then a still scene. Only this picture is drawn again for a step, never the Home around it. */
 @Composable internal fun WeatherBackdrop(scene:WeatherScene,animate:Boolean,modifier:Modifier){
-    val phase=remember(scene){Animatable(if(animate)0f else 1f)}
-    LaunchedEffect(scene,animate){if(animate&&phase.value<1f)phase.animateTo(1f,tween(7_000,easing=LinearEasing)) else phase.snapTo(1f)}
-    Canvas(modifier.clearAndSetSemantics{}){
-        val p=phase.value;val w=size.width;val h=size.height
-        drawRect(Brush.linearGradient(scene.sky,Offset.Zero,Offset(w,h)))
+    var phase by remember(scene){mutableFloatStateOf(if(animate)0f else 1f)}
+    LaunchedEffect(scene,animate){
+        if(!animate){phase=1f;return@LaunchedEffect}
+        val from=phase;val start=withFrameNanos{it}
+        while(phase<1f){delay(WeatherMotion.STEP_MS);phase=WeatherMotion.phase(from,withFrameNanos{it}-start)}
+    }
+    Box(modifier.clearAndSetSemantics{}.graphicsLayer{}.drawWithCache{
+        // Everything that does not change from one step to the next is prepared once.
+        val w=size.width;val h=size.height
+        val sky=Brush.linearGradient(scene.sky,Offset.Zero,Offset(w,h))
+        val glowAt=Offset(w*.88f,h*.05f)
+        val glowBrush=Brush.radialGradient(listOf(sun.copy(alpha=.20f),sun.copy(alpha=0f)),glowAt,h*1.3f)
+        val clouds=if(scene in setOf(WeatherScene.PARTLY,WeatherScene.PARTLY_NIGHT,WeatherScene.CLOUDY,WeatherScene.STORM))
+            cloudPath(Offset(w*.3f,h*.72f),h*1.25f) to cloudPath(Offset(w*.68f,h*.16f),h*1.05f) else null
+        onDrawBehind{
+        val p=phase
+        drawRect(sky)
         val turn=(p*2*PI).toFloat()
         when(scene){
             WeatherScene.CLEAR->{
@@ -118,13 +139,13 @@ internal fun DrawScope.weatherIcon(scene:WeatherScene){
                 val x=w*((i*37%100)/100f);val y=h*((i*53%88+6)/100f)
                 drawCircle(Color.White.copy(alpha=.22f+.2f*(1f+sin(turn*3+i))/2f),h*(if(i%4==0).022f else .013f),Offset(x,y))
             }
-            WeatherScene.PARTLY->Offset(w*.88f,h*.05f).let{c->drawCircle(Brush.radialGradient(listOf(sun.copy(alpha=.20f),sun.copy(alpha=0f)),c,h*1.3f),h*1.3f,c)}
+            WeatherScene.PARTLY->drawCircle(glowBrush,h*1.3f,glowAt)
             else->Unit
         }
-        if(scene in setOf(WeatherScene.PARTLY,WeatherScene.PARTLY_NIGHT,WeatherScene.CLOUDY,WeatherScene.STORM)){
+        if(clouds!=null){
             val drift=w*.05f*p
-            puff(Offset(w*.3f+drift,h*.72f),h*1.25f,Color.White.copy(alpha=.06f))
-            puff(Offset(w*.68f-drift,h*.16f),h*1.05f,Color.White.copy(alpha=.07f))
+            translate(drift){drawPath(clouds.first,Color.White.copy(alpha=.06f))}
+            translate(-drift){drawPath(clouds.second,Color.White.copy(alpha=.07f))}
         }
         if(scene==WeatherScene.FOG)for(i in 0 until 4){
             val shift=w*.06f*sin(turn+i)
@@ -144,5 +165,6 @@ internal fun DrawScope.weatherIcon(scene:WeatherScene){
             if(glow>0f)drawRect(Color.White.copy(alpha=.10f*glow))
         }
         drawRoundRect(Color.White.copy(alpha=.14f),style=Stroke(1.5f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(18f*density))
-    }
+        }
+    })
 }

@@ -336,7 +336,8 @@ class HomeActivity : ComponentActivity() {
         val before=rawPrefs.all;val erased=WorkSpace.erase(before,serial)
         val change=if(gone)erased else WorkSpace.Change(erased.put-WorkSpace.REMOVED+(WorkSpace.ASKED to true),erased.remove-WorkSpace.ASKED+WorkSpace.REMOVED)
         if(!applyWork(change)){toast("Could not remove the Work home");return}
-        java.io.File(filesDir,HomeWallpaper.photoFile(true)).delete()
+        java.io.File(filesDir,HomeWallpaper.photoFile(true)).delete();java.io.File(filesDir,HomeWallpaper.draftFile(true)).delete()
+        if(photoPlacing?.work==true)photoPlacing=null
         WorkSpace.widgetIds(before).forEach{runCatching{widgetHost.deleteAppWidgetId(it)}}
         workSerial=null;activeWork=false;profileRevision++;revision++
         if(gone)workPrompt="removed"
@@ -453,13 +454,27 @@ class HomeActivity : ComponentActivity() {
     private val wallpaperPicker=registerForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
         if(uri!=null){val work=wallpaperPhotoWork;lifecycleScope.launch{
             val saved=runCatching{withContext(Dispatchers.IO){WallpaperLoader.savePhoto(this@HomeActivity,uri,work)}}.isSuccess
-            if(saved)useWallpaper(HomeWallpaper.PHOTO,work) else toast("Could not use that photo")
+            if(!saved||!placePhoto(work,true))toast("Could not use that photo")
         }}
     }
+    private var photoPlacing by mutableStateOf<PhotoPlacing?>(null)
+    /** Opens the photo on its own home, to move and zoom it. [fresh] is a photo that was just picked. */
+    private suspend fun placePhoto(work:Boolean,fresh:Boolean):Boolean{
+        val picture=runCatching{withContext(Dispatchers.IO){WallpaperLoader.whole(this@HomeActivity,work,fresh)}}.getOrNull()?:return false
+        if(work&&!twoHomes())return false
+        photoPlacing=PhotoPlacing(work,fresh,picture,if(fresh)PhotoPlace() else PhotoPlace.parse(rawPrefs.getString(HomeWallpaper.placeKey(work),null)));return true
+    }
+    private fun usePlacedPhoto(placing:PhotoPlacing){
+        val draft=java.io.File(filesDir,HomeWallpaper.draftFile(placing.work))
+        if(placing.fresh&&!draft.renameTo(java.io.File(filesDir,HomeWallpaper.photoFile(placing.work)))){toast("Could not use that photo");return}
+        rawPrefs.edit{putString(HomeWallpaper.placeKey(placing.work),placing.place.encode())}
+        useWallpaper(HomeWallpaper.PHOTO,placing.work);photoPlacing=null
+    }
+    private fun leavePhoto(){photoPlacing?.let{if(it.fresh)java.io.File(filesDir,HomeWallpaper.draftFile(it.work)).delete()};photoPlacing=null}
     private fun useWallpaper(choice:String,work:Boolean,quiet:Boolean=false){
         if(work&&!twoHomes())return
         val version=rawPrefs.getInt(HomeWallpaper.versionKey(work),0)
-        rawPrefs.edit{putString(HomeWallpaper.key(work),choice);if(choice==HomeWallpaper.PHOTO)putInt(HomeWallpaper.versionKey(work),version+1)}
+        rawPrefs.edit{putString(HomeWallpaper.key(work),choice);if(choice==HomeWallpaper.PHOTO)putInt(HomeWallpaper.versionKey(work),version+1) else remove(HomeWallpaper.placeKey(work))}
         if(choice!=HomeWallpaper.PHOTO)java.io.File(filesDir,HomeWallpaper.photoFile(work)).delete()
         revision++;if(!quiet)toast(if(!twoHomes())"Wallpaper changed" else if(work)"Work wallpaper changed" else "Personal wallpaper changed")
     }
@@ -642,6 +657,8 @@ class HomeActivity : ComponentActivity() {
         recoveryAvailable=recoveryFile.baseFile.exists()
         rawPrefs.registerOnSharedPreferenceChangeListener(widgetPrefs);pinStore.watch(widgetPrefs)
         if(savedInstanceState==null)widgetRequest=fromWidget(intent)
+        // A photo that was never used does not stay on the phone.
+        for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()
         loadApps()
         setContent { Launcher() }
     }
@@ -1927,7 +1944,7 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { leavePhoto();requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
                 val asked=widgetRequest;widgetRequest=null
                 if(asked!=null&&!onboarding)when(asked.first){
                     LauncherWidgets.FAVORITES->{favoritesOnly=true;drawer=true}
@@ -1939,6 +1956,9 @@ class HomeActivity : ComponentActivity() {
             BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(homeTarget(defaultHomePage)) } }
             }
+            val placing=photoPlacing
+            LaunchedEffect(placing){if(placing!=null){settingsOpen=false;wallpapersOpen=false;overview=false;editing=false;dialog="";searchOverlay=null;closeDrawer();pager.scrollToPage(homeTarget(if(twoHomes()&&placing.work)WorkSpace.PAGE else if(twoHomes())WorkSpace.PERSONAL_PAGE else defaultHomePage))}}
+            BackHandler(placing!=null){leavePhoto();wallpapersOpen=true}
             val drawerTransition=updateTransition(drawer,label="Drawer transition")
             val drawerProgress by drawerTransition.animateFloat(transitionSpec={
                 tween(LauncherPresentation.drawerDuration(targetState,reducedMotion),easing=FastOutSlowInEasing)
@@ -2154,8 +2174,9 @@ class HomeActivity : ComponentActivity() {
             val androidBehind=softened||drawerBlur>0f
             LaunchedEffect(androidBehind){window.softenBehind(androidBehind,resources.displayMetrics.density)}
             if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager,if(softened)Modifier.blur(24.dp) else if(drawerBlur>0f)Modifier.blur(drawerBlur.dp) else Modifier)
+            if(placing!=null)PlacedPhoto(placing,HomeWallpaper.dim(rawPrefs.all,placing.work))
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(Brush.verticalGradient(backdropColors))) {
-                Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder")Modifier.clearAndSetSemantics{} else Modifier)) {
+                Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder"||placing!=null)Modifier.clearAndSetSemantics{} else Modifier).graphicsLayer{alpha=if(placing!=null&&(placing.moving||!placing.apps))0f else 1f}) {
                     if(onboarding){
                         Unit // Setup covers the whole window and is drawn below.
                     }else if(tipsOpen){
@@ -2415,7 +2436,7 @@ class HomeActivity : ComponentActivity() {
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned{dropBounds["surface:dock"]=it.boundsInWindow()}.then(swipeModifier).dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().graphicsLayer{alpha=if(placing!=null)0f else 1f}.onGloballyPositioned{dropBounds["surface:dock"]=it.boundsInWindow()}.then(swipeModifier).dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=dockShown()
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
@@ -2476,6 +2497,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
+                if(placing!=null)PhotoPlacementLayer(placing,if(!twoHomes())"Use on Home" else if(placing.work)"Use for Work" else "Use for Personal",{kind,ink->Glyph(kind,ink)},{leavePhoto();scopeWork=placing.work;wallpapersOpen=true}){usePlacedPhoto(placing)}
                 if(onboarding){
                     val candidate=remember{workCandidate()}
                     SetupWizard(SetupOptions.from(prefs.all),SetupState(SetupOptions.fresh(prefs.all),isDefaultHome(),candidate!=null||twoHomes(),twoHomes(),candidate?.certain!=false,
@@ -3707,11 +3729,13 @@ class HomeActivity : ComponentActivity() {
                 val grid=rememberLazyGridState()
                 LaunchedEffect(work){grid.scrollToItem(0)}
                 LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),state=grid,horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=10.dp)){
-                    item{WallpaperOption("Your photo","photo",current==HomeWallpaper.PHOTO){
+                    fun pick(){
                         wallpaperPhotoWork=work
                         runCatching{wallpaperPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure{toast("Photo picker unavailable")}
-                    }}
-                    item{WallpaperOption("Android wallpaper","device",current==HomeWallpaper.ANDROID){useWallpaper(HomeWallpaper.ANDROID,work)}}
+                    }
+                    val photo=current==HomeWallpaper.PHOTO;val wide:(androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.()->GridItemSpan)?=if(photo){{GridItemSpan(maxLineSpan)}} else null
+                    item(key="photo",span=wide){if(photo)PhotoInUse(work,{lifecycleScope.launch{if(!placePhoto(work,false))toast("Could not open that photo")}},{pick()}) else WallpaperOption("Your photo","photo",false){pick()}}
+                    item(key="android",span=wide){WallpaperOption("Android wallpaper","device",current==HomeWallpaper.ANDROID){useWallpaper(HomeWallpaper.ANDROID,work)}}
                     items(indices.size,key={indices[it]}){position->
                         val i=indices[position];val name=WallpaperCollection.designs[i].name
                         val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,i){value=withContext(Dispatchers.Default){WallpaperCollection.load(this@HomeActivity,i,320,704).asImageBitmap()}}
@@ -3738,6 +3762,18 @@ class HomeActivity : ComponentActivity() {
                 Text(name,style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(vertical=8.dp))
                 Button(onClick={useWallpaper(name,work);show(-1)},modifier=Modifier.fillMaxWidth()){Text(if(!two)"Use on Home" else if(work)"Use for Work" else "Use for Personal")}
                 TextButton(onClick={show(-1)},modifier=Modifier.fillMaxWidth()){Text("Choose another")}
+            }
+        }
+    }
+    /** The own photo of this home, as it is placed now. */
+    @Composable private fun PhotoInUse(work:Boolean,adjust:()->Unit,change:()->Unit){
+        val scheme=MaterialTheme.colorScheme;val root=androidx.compose.ui.platform.LocalView.current.rootView
+        val picture=loadedWallpaper(this,rawPrefs.all,work,root.width,root.height)
+        Surface(shape=RoundedCornerShape(24.dp),color=scheme.surfaceContainerHigh,border=BorderStroke(3.dp,scheme.primary)){
+            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Box(Modifier.size(62.dp,96.dp).clip(RoundedCornerShape(15.dp)).background(scheme.surfaceContainerHighest)){picture?.let{Image(it.image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)}}
+                Column(Modifier.weight(1f)){Text("Your photo · in use",style=MaterialTheme.typography.titleSmall);Text("Only on this phone",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
+                Column(horizontalAlignment=Alignment.CenterHorizontally){Button(adjust){Text("Adjust")};TextButton(change){Text("Change")}}
             }
         }
     }
