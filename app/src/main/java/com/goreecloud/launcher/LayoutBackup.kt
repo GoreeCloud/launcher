@@ -16,7 +16,10 @@ internal object LayoutBackup {
     private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, HomeLayout.GAP_KEY to HomeLayout.gapRange, HomeLayout.ROW_GAP_KEY to HomeLayout.gapRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56,FolderPreferences.COLUMNS to FolderPreferences.columnRange,FolderPreferences.OPACITY to FolderPreferences.opacityRange,FolderPreferences.ROWS to FolderPreferences.rowRange)+HomeCompanions.placementKeys.associateWith{0 until Workspace.MAX_PAGES}
     private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")+HomeCompanions.portable+FolderPreferences.bools+SearchConversions.preferenceKeys
     private val enums = mapOf(HomeSurface.GLANCE_KEY to HomeSurface.glance.keys, "icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, DrawerSurface.KEY to DrawerSurface.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)+FolderPreferences.enums
-    private fun allowedApp(s:String) = s.length <= 300 && component.matches(s)
+    private fun allowedApp(s:String) = s.length <= 300 && component.matches(s) && !PinnedShortcuts.isPin(s)
+    /** Work apps and shortcuts that other apps added mean something on this phone only. */
+    private fun stays(s:String) = ProfileHomePins.valid(s) || PinnedShortcuts.isPin(s)
+    private fun portable(s:Any?) = (s as? String ?: "").let{list->if(list.isEmpty())list else list.split("\n").filterNot(::stays).joinToString("\n")}
     private fun entries(s:String, limit:Int, predicate:(String)->Boolean): List<String> {
         if(s.isEmpty()) return emptyList()
         val list=s.split("\n")
@@ -31,14 +34,14 @@ internal object LayoutBackup {
         val folders=mutableSetOf<String>()
         for(i in 0 until count) {
             val key=Workspace.pageKey(i)
-            val original=entries(prefs[key] as? String ?: "",Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)||ProfileHomePins.valid(it)}
-            val kept=original.filterNot(ProfileHomePins::valid)
+            val original=entries(prefs[key] as? String ?: "",Workspace.MAX_TILES){allowedApp(it)||folderId.matches(it)||stays(it)}
+            val kept=original.filterNot(::stays)
             val value=kept.joinToString("\n")
             p.setProperty(key,value)
             (prefs[HomePageSettings.nameKey(i)] as? String)?.let{p.setProperty(HomePageSettings.nameKey(i),it)}
             (prefs[WorkspaceSlots.key(i)] as? String)?.let{raw->
                 val indices=WorkspaceSlots.indices(raw,original.size)?:error("Invalid shortcut positions")
-                p.setProperty(WorkspaceSlots.key(i),indices.filterIndexed{index,_->!ProfileHomePins.valid(original[index])}.joinToString(","))
+                p.setProperty(WorkspaceSlots.key(i),indices.filterIndexed{index,_->!stays(original[index])}.joinToString(","))
             }
             folders += value.lineSequence().filter { folderId.matches(it) }.toList()
         }
@@ -46,9 +49,9 @@ internal object LayoutBackup {
             val value=prefs[key]?:if(HomeDefaults.freshWorkspace(prefs))HomeDefaults.primaryPage(prefs) else null
             value?.let{p.setProperty(key,it.toString())}
         }
-        for(key in listOf("dock","hidden")) p.setProperty(key,prefs[key] as? String ?: "")
+        for(key in listOf("dock","hidden")) p.setProperty(key,portable(prefs[key]))
         (prefs["favorites"] as? String)?.let { p.setProperty("favorites",it) }
-        for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,prefs[prefix+id] as? String ?: "")
+        for(id in folders) for(prefix in listOf("name_","members_")) p.setProperty(prefix+id,if(prefix=="members_")portable(prefs[prefix+id]) else prefs[prefix+id] as? String ?: "")
         for(key in (ints.keys+bools+enums.keys+HomeCompanions.cellKeys)-"page_count") prefs[key]?.let { p.setProperty(key,it.toString()) }
         (prefs["icon_pack"] as? String)?.let { p.setProperty("icon_pack",it) }
         prefs.filterKeys(Personalization::owns).forEach { (key,value) ->
