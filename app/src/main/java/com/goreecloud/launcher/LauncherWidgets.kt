@@ -224,8 +224,8 @@ internal object LauncherWidgets{
             }else{
                 // One fact fits: a low battery or a near alarm, else the weather, else what comes next.
                 val instead=weather==null||WidgetFacts.replacesWeather(next,alarm,now)
-                val textSize=if(large)28f else if(form==WidgetArt.Form.SLIM)(if(instead)16f else 22f) else 16f*look.grow
-                val iconSize=if(large)(if(instead)30f else 36f) else if(form==WidgetArt.Form.SLIM)(if(instead)22f else 32f) else if(instead)20f else 24f
+                val textSize=if(large)28f else if(form==WidgetArt.Form.SLIM)(if(instead)16f else if(old)18f else 22f) else 16f*look.grow
+                val iconSize=if(large)(if(instead)30f else 36f) else if(form==WidgetArt.Form.SLIM)(if(instead)22f else if(old)24f else 32f) else if(instead)20f else 24f
                 views.show(R.id.widget_next,next!=null||!instead);views.show(R.id.widget_read,!instead&&old&&!large)
                 if(!instead&&weather!=null&&scene!=null){
                     views.setImageViewBitmap(R.id.widget_next_icon,WidgetArt.weather(scene,iconSize,look.density));views.text(R.id.widget_next_text,GlanceWeather.degrees(weather.celsius,fahrenheit),textSize)
@@ -241,7 +241,8 @@ internal object LauncherWidgets{
 
     // ---- Favorites
     fun component(key:String)=if(key.startsWith("profile:"))null else ComponentName.unflattenFromString(key)
-    fun installed(context:Context,key:String)=component(key)?.let{runCatching{context.packageManager.getActivityInfo(it,0).let{info->info.isEnabled&&info.exported}}.getOrDefault(false)}==true
+    /** Android answers only for a screen that is switched on now, whatever the app's own file said at first. */
+    fun installed(context:Context,key:String)=component(key)?.let{runCatching{context.packageManager.getActivityInfo(it,0).exported}.getOrDefault(false)}==true
     fun favorites(context:Context,prefs:Map<String,*>)=WidgetFacts.favorites(prefs["favorites"] as? String?:"",(prefs["hidden"] as? String).orEmpty().lineSequence().filter{it.isNotBlank()}.toSet()){installed(context,it)}
     private fun favorites(context:Context):(Float,Float)->RemoteViews{
         val look=Look(context);val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).all
