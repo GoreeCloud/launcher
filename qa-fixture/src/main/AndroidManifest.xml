@@ -12,7 +12,7 @@
             </intent-filter>
         </activity>
         <!-- Shows the launcher's own Android widgets on a disposable emulator. -->
-        <activity android:name=".WidgetBoardActivity" android:label="Launcher QA widget board" android:exported="true" android:launchMode="singleTop"/>
+        <activity android:name=".WidgetBoardActivity" android:taskAffinity="com.goreecloud.launcher.qa.board" android:label="Launcher QA widget board" android:exported="true" android:launchMode="singleTop"/>
         <!-- Test APK only; activity itself rejects non-synthetic document IDs. -->
         <activity android:name=".FixtureDocumentActivity" android:label="Launcher QA document" android:exported="true">
             <intent-filter>

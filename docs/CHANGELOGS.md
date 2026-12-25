@@ -7,6 +7,7 @@
 - **Favorites** opens the favorite apps. An app with a Launcher PIN shows a lock and still asks for it. Hidden apps, Work apps and removed apps never show.
 - **Favorites** in Launcher Settings is now one list with a search field where apps can be added as well as removed.
 - The last weather reading is kept on the phone for the widget, without any place. Sunrise and sunset stay in memory only. Turning weather off removes the reading.
+- **Fixed:** the free space of a home could run through the middle of a widget and stretch it, when an app or folder stood beside its lower row. A widget now always gets exactly the rows it asks for.
 - No permission is added. The Glance and Work Brief that the launcher draws itself are unchanged.
 
 ## Unreleased — 0.20.29 (76) — new app icon

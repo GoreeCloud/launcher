@@ -14,6 +14,18 @@ class HomeGridTest {
         assertEquals(HomeGrid.Span(3,0,1,1),page.blocks["folder"])
         assertEquals(6,page.totalRows)
     }
+    @Test fun freeSpaceNeverStretchesAWidget(){
+        // Found with the Favorites widget: Glance on top, a 4 x 2 widget below it and a folder beside its second row.
+        fun page(vararg blocks:Pair<String,HomeGrid.Span>)=HomeGrid.Page(5,cells(20 to "a",25 to "b"),mapOf(*blocks))
+        val mine=HomeGrid.Span(2,1,4,2)
+        val beside=page(HomeCompanions.GLANCE to HomeGrid.Span(0,0,5,2),"widget:7" to mine,HomeCompanions.GC to HomeGrid.Span(3,0,1,1))
+        assertEquals(2,beside.topBlockRows)
+        val lines=HomeLayout.rows(700f,6,48,1f,HomeLayout.DEFAULT_ROW_GAP,beside.topBlockRows)
+        assertTrue(lines.slack>0f);assertEquals(2*lines.height,lines.height(mine.row,mine.h),.01f)
+        assertEquals(4,page(HomeCompanions.GLANCE to HomeGrid.Span(0,0,5,2),"widget:7" to mine).topBlockRows)
+        // A chain of widgets that overlap each other's rows moves the space above all of them.
+        assertEquals(0,page("widget:7" to HomeGrid.Span(0,0,2,2),"widget:8" to HomeGrid.Span(1,2,2,2),HomeCompanions.GC to HomeGrid.Span(2,4,1,1)).topBlockRows)
+    }
     @Test fun newShortcutNeverMovesAnythingElse(){
         // Reported: dropping an app from the drawer shifted items that were not close to it.
         val before=HomeGrid.arrange(5,cells(20 to "a",21 to "b",25 to "c"),listOf(glance,folder))
