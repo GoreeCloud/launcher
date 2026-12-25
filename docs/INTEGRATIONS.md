@@ -1,6 +1,6 @@
 # Integrations
 
-Reviewed December 25, 2026, for the development candidate v0.20.32 (79). The launcher works completely without any connected service. Listed as connected is only what is in the code today.
+Reviewed December 25, 2026, for the development candidate v0.20.33 (80). The launcher works completely without any connected service. Listed as connected is only what is in the code today.
 
 ## Platform and providers
 

@@ -9,7 +9,7 @@ A home screen for Android phones: private, native and open source. No account, n
 | | Version |
 | --- | --- |
 | Published | [v0.20.3](https://github.com/GoreeCloud/launcher/releases/tag/v0.20.3) (Build 50) |
-| In development | v0.20.32 (Build 79), not published |
+| In development | v0.20.33 (Build 80), not published |
 
 Newer builds are signed with a new key, so v0.20.3 cannot update to them directly. The [way to move with your layout](docs/MIGRATING-FROM-0.20.3.md) was tried from start to end on an emulator.
 
@@ -52,6 +52,6 @@ Install the debug build on a test phone or emulator, and choose GoreeCloud Launc
 
 ## More
 
-[Where artwork, colors and libraries come from](docs/PROVENANCE.md) · [Connected services](docs/INTEGRATIONS.md) · [How a build is checked](docs/CI-QUALIFICATION.md) · [Notes on early versions](docs/HISTORY-BEFORE-0.20.18.md)
+[Where artwork, colors and libraries come from](docs/PROVENANCE.md) · [Connected services](docs/INTEGRATIONS.md) · [For contributors](CONTRIBUTING.md) · [How a build is checked](docs/CI-QUALIFICATION.md) · [Notes on early versions](docs/HISTORY-BEFORE-0.20.18.md)
 
 Other libraries keep their own licenses.

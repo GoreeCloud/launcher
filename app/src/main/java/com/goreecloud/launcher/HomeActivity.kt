@@ -31,6 +31,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -327,6 +328,7 @@ class HomeActivity : ComponentActivity() {
             val available=found.entries.map{it.entry.key}.filter{WorkSpace.owns(it,candidate.serial)}
             val saved=!twoHomes()&&applyWork(WorkSpace.create(rawPrefs.all,candidate.serial,available,WorkSpace.preferredDock(available),prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS)))
             if(!saved){toast("Could not set up the Work home");return@launch}
+            rawPrefs.edit{putString(TipGuide.WAITING,TipGuide.with(rawPrefs.getString(TipGuide.WAITING,null),Tip.WORK))}
             workSerial=candidate.serial;workAvailable=true;profileRevision++;revision++;done()
         }
     }
@@ -1065,6 +1067,8 @@ class HomeActivity : ComponentActivity() {
         val snapshot=prefs.all
         val editor=prefs.edit()
         options?.values()?.forEach{(key,value)->when(value){is String->editor.putString(key,value);is Boolean->editor.putBoolean(key,value);is Int->editor.putInt(key,value)}}
+        // The tips follow the first setup. Going through setup again, or an update, does not bring them back.
+        if(snapshot["home_onboarding_done"]!=true)editor.putString(TipGuide.WAITING,TipGuide.encode(TipGuide.series(options?.up?:prefs.getString("swipe_up","drawer")!!,options?.down?:prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN)!!)))
         if(!editor.putBoolean("home_onboarding_done",true).commit()){toast("Could not save setup; try again");return false}
         if(SetupOptions.fresh(snapshot))seed()
         revision++
@@ -1724,6 +1728,9 @@ class HomeActivity : ComponentActivity() {
             var deleteTarget by remember { mutableIntStateOf(-1) }
             var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
             var tipsOpen by rememberSaveable { mutableStateOf(false) }
+            /** A tip asked for in Settings; it stands alone. */
+            var askedTip by rememberSaveable { mutableStateOf<String?>(null) }
+            var readyTip by remember { mutableStateOf<Tip?>(null) }
             var draftMode by remember { mutableStateOf(homeMode()) }
             val personalBadges=prefs.getBoolean("search_standard_badges",false)
             var temporarySearch by remember { mutableStateOf(false) }
@@ -1955,7 +1962,7 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { leavePhoto();requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { leavePhoto();requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false;askedTip=null; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
                 val asked=widgetRequest;widgetRequest=null
                 if(asked!=null&&!onboarding)when(asked.first){
                     LauncherWidgets.FAVORITES->{favoritesOnly=true;drawer=true}
@@ -2008,6 +2015,22 @@ class HomeActivity : ComponentActivity() {
                 }
             }else Modifier
             val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
+            // A tip waits until Home is at rest and nothing else asks for attention.
+            val tipPlace=TipGuide.Place(up,down,dragTargets.values.any{it.source=="page:$page"&&app(it.key)!=null},layoutLocked,twoHomes(),isWorkPage(page))
+            val tipRest=!opaqueOverlay&&!drawer&&!overview&&!editing&&dialog.isBlank()&&searchOverlay==null&&placing==null&&dragSource==null&&pinRequest==null&&workPrompt.isBlank()&&rankingExit==null&&importCandidate==null&&
+                hasPersonalCatalog&&!appsLoading&&settled&&!pager.isScrollInProgress
+            val nextTip=if(!tipRest)null else askedTip?.let{id->Tip.entries.firstOrNull{it.id==id}}?.takeIf{TipGuide.possible(it,tipPlace)}
+                ?:TipGuide.next(rawPrefs.getString(TipGuide.WAITING,null),rawPrefs.getBoolean(TipGuide.ENABLED,true),tipPlace)
+            LaunchedEffect(nextTip){readyTip=null;if(nextTip!=null){delay(if(askedTip!=null)250 else 700);readyTip=nextTip}}
+            val tip=readyTip.takeIf{it==nextTip}
+            val tipIcons=remember(tip,page,rev){if(tip!=Tip.ICON&&tip!=Tip.FOLDER)emptyList() else dragTargets.values.filter{it.source=="page:$page"&&app(it.key)!=null}
+                .let{all->val lowest=all.maxOfOrNull{it.bounds.center.y}?:0f;val row=all.filter{kotlin.math.abs(it.bounds.center.y-(all.map{t->t.bounds.center.y}.filter{y->y<lowest-8f}.maxOrNull()?:lowest))<8f};row.sortedBy{it.bounds.center.x}}}
+            fun endTip(all:Boolean){
+                if(askedTip!=null)askedTip=null
+                else rawPrefs.edit{if(all)putString(TipGuide.WAITING,TipGuide.encode(TipGuide.decode(rawPrefs.getString(TipGuide.WAITING,null)).filter{it==Tip.WORK&&tip!=Tip.WORK})) else tip?.let{putString(TipGuide.WAITING,TipGuide.without(rawPrefs.getString(TipGuide.WAITING,null),it))}}
+                readyTip=null;revision++
+            }
+            BackHandler(tip!=null){endTip(true)}
             val weatherEnabled=GlanceWeather.enabled(prefs.all)
             val weatherGranted=WeatherLocation.granted(this@HomeActivity)
             val weatherAuthorized=GlanceWeather.authorized(prefs.all,weatherGranted)
@@ -2018,13 +2041,13 @@ class HomeActivity : ComponentActivity() {
 
             SideEffect{
                 dragHooks=DragHooks(
-                    accepts={source->settled&&!opaqueOverlay&&!overview&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
+                    accepts={source->tip==null&&settled&&!opaqueOverlay&&!overview&&searchOverlay==null&&pinRequest==null&&dragSource==null&&
                         if(dialog=="folder")!layoutLocked&&!drawer&&selectedPage==logicalPage()&&source=="member:$selected"
                         else (dialog.isBlank()||((dialog=="app"||dialog=="folderMenu"||dialog=="companionOptions")&&iconHoldActive))&&
                             (if(drawer)source=="drawer" else source=="dock"||source=="page:${logicalPage()}")},
                     start={key,source,point,bounds->dialog="";startIconDrag(key,source,point,bounds);if(drawer){keyboard?.hide();closeDrawer()}},
                     move={dragPoint=it;val hit=folderTarget(it);if(!folderGate.observe(hit,hit!=null,android.os.SystemClock.uptimeMillis()))folderReady=null},end={finishIconDrag()},cancel={if(iconHoldActive&&(dialog=="app"||dialog=="folderMenu"||dialog=="companionOptions"))dialog="";cancelIconDrag()},
-                    acceptsSwipe={source->settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${logicalPage()}")})
+                    acceptsSwipe={source->tip==null&&settled&&!drawer&&!editing&&!opaqueOverlay&&!overview&&dialog.isBlank()&&searchOverlay==null&&pinRequest==null&&dragSource==null&&(source=="dock"||source=="page:${logicalPage()}")})
             }
             DisposableEffect(Unit){onDispose{dragHooks=null;dragTargets.clear();folderGate.cancel()}}
             val hoveredFolder=if(dragSource!=null)folderTarget(dragPoint)else null
@@ -2076,7 +2099,7 @@ class HomeActivity : ComponentActivity() {
                 return listOfNotNull(
                     SettingGroup("Getting started",listOf(
                         item("Setup Wizard","Go through the setup again"){if(allowLayoutEdit())onboarding=true},
-                        item("Tips","Practice the gestures"){tipsOpen=true})),
+                        item("Tips","See them again on the real screen"){tipsOpen=true})),
                     SettingGroup("Home screen",listOfNotNull(
                         if(twoHomes())null
                         else item("Home pages","$count pages · default: ${pageName(defaultHomePage)}"){if(allowLayoutEdit())dialog="pageSettings"},
@@ -2188,11 +2211,21 @@ class HomeActivity : ComponentActivity() {
             if(!opaqueOverlay)HomeWallpaperLayer(this@HomeActivity,rawPrefs.all,twoHomes(),count,pager,if(softened)Modifier.blur(24.dp) else if(drawerBlur>0f)Modifier.blur(drawerBlur.dp) else Modifier)
             if(placing!=null)PlacedPhoto(placing,HomeWallpaper.dim(rawPrefs.all,placing.work))
             Box(Modifier.fillMaxSize().onGloballyPositioned{dragRoot=it.positionInWindow()}.background(Color.Black.copy(alpha=LauncherPresentation.wallpaperScrimAlpha(overview,opaqueOverlay))).background(Brush.verticalGradient(backdropColors))) {
-                Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder"||placing!=null)Modifier.clearAndSetSemantics{} else Modifier).graphicsLayer{alpha=if(placing!=null&&(placing.moving||!placing.apps))0f else 1f}) {
+                Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder"||placing!=null||tip!=null)Modifier.clearAndSetSemantics{} else Modifier).graphicsLayer{alpha=if(placing!=null&&(placing.moving||!placing.apps))0f else 1f}) {
                     if(onboarding){
                         Unit // Setup covers the whole window and is drawn below.
                     }else if(tipsOpen){
-                        TipsPage{tipsOpen=false}
+                        fun again(which:Tip){askedTip=which.id;tipsOpen=false;settingsOpen=false;overview=false;closeDrawer();requestedPage=if(twoHomes())WorkSpace.PERSONAL_PAGE else primaryHomePage()}
+                        val folderDropsOn=prefs.getBoolean("folder_drop_enabled",false)
+                        TipsPage(listOfNotNull(
+                            if(up=="drawer")TipRow("tip-up","All your apps","Swipe up"){again(Tip.APPS)} else null,
+                            if(down=="search")TipRow("tip-down","Find anything","Swipe down"){again(Tip.SEARCH)} else null,
+                            TipRow("tip-hold","More for an icon","Hold it"){again(Tip.ICON)},
+                            if(!layoutLocked)TipRow("grid","Change your Home","Hold a free spot"){again(Tip.EDIT)} else null,
+                            if(folderDropsOn)TipRow("folder","Make a folder","Drop one icon on another"){again(Tip.FOLDER)} else TipRow("folder","Make a folder","Turn on Folder drops, then drop one icon on another","Turn on"){tipsOpen=false;settingsQuery="Folder drops";settingsOpen=true},
+                            if(twoHomes())TipRow("tip-side","Personal and Work","Swipe sideways"){again(Tip.WORK)} else null,
+                            TipRow("image","Place your own photo","In Wallpapers","Open"){tipsOpen=false;scopeWork=if(twoHomes())false else null;wallpapersOpen=true;wallpaperChoice=-1}
+                        ),rawPrefs.getBoolean(TipGuide.ENABLED,true),{rawPrefs.edit{putBoolean(TipGuide.ENABLED,it)};revision++},{tipsOpen=false}){kind,ink,size->Glyph(kind,ink,size)}
                     }else if(wallpapersOpen){
                         WallpaperPage(wallpaperChoice,{wallpaperChoice=it}){wallpapersOpen=false}
                     }else if(settingsOpen){
@@ -2420,7 +2453,8 @@ class HomeActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.height(4.dp))
                         }
-                        HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().onGloballyPositioned{pageArea=it.boundsInWindow()},userScrollEnabled=count>1&&!editing&&!drawer&&dragSource==null) { virtualIndex ->
+                        val tipFade by animateFloatAsState(if(tip==null)1f else if(tip==Tip.ICON||tip==Tip.FOLDER).75f else 0f,if(reducedMotion)androidx.compose.animation.core.snap() else tween(320),label="Tip fade")
+                        CompositionLocalProvider(LocalTipFade provides tipFade){HorizontalPager(pager,modifier=Modifier.weight(1f).fillMaxWidth().onGloballyPositioned{pageArea=it.boundsInWindow()},userScrollEnabled=count>1&&!editing&&!drawer&&dragSource==null) { virtualIndex ->
                             val index=LoopingHomePages.logical(count,virtualIndex)
                             val cells=workspaceCells[index]
                             BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
@@ -2441,14 +2475,14 @@ class HomeActivity : ComponentActivity() {
                                     openBlock={block,route,anchor->companionTarget=block;menuAnchor=anchor;dialog=route},
                                     openWidget={slot,id->widgetOptions(index,slot,id)})
                             }
-                        }
-                        Row(Modifier.fillMaxWidth().height(30.dp).then(swipeModifier).semantics{contentDescription="Page ${page+1} of $count";stateDescription="Page ${page+1} of $count";customActions=listOf(CustomAccessibilityAction("Home Editor"){openEditor();true})+(0 until count).map{dot->CustomAccessibilityAction("Go to page ${dot+1}"){scope.launch{pager.animateScrollToPage(homeTarget(dot))};true}}},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                        }}
+                        Row(Modifier.fillMaxWidth().height(30.dp).graphicsLayer{alpha=if(tip!=null)0f else 1f}.then(swipeModifier).semantics{contentDescription="Page ${page+1} of $count";stateDescription="Page ${page+1} of $count";customActions=listOf(CustomAccessibilityAction("Home Editor"){openEditor();true})+(0 until count).map{dot->CustomAccessibilityAction("Go to page ${dot+1}"){scope.launch{pager.animateScrollToPage(homeTarget(dot))};true}}},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                             Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha=.18f)).padding(horizontal=7.dp,vertical=5.dp).combinedClickable(onClick={scope.launch{pager.animateScrollToPage(homeTarget((page+1)%count))}},onLongClick={openEditor()}),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically){
                                 repeat(count){dot->Box(Modifier.width(if(dot==page)15.dp else 5.dp).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha=if(dot==page).98f else .46f)))}
                             }
                         }
                         if(showDock) {
-                            BoxWithConstraints(Modifier.fillMaxWidth().graphicsLayer{alpha=if(placing!=null)0f else 1f}.onGloballyPositioned{dropBounds["surface:dock"]=it.boundsInWindow()}.then(swipeModifier).dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)){
+                            BoxWithConstraints(Modifier.fillMaxWidth().graphicsLayer{alpha=if(placing!=null||tip!=null)0f else 1f}.onGloballyPositioned{dropBounds["surface:dock"]=it.boundsInWindow()}.then(swipeModifier).dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)){
                                 val dockItems=dockShown()
                                 val dockWidth=maxWidth
                                 val capacity=DockLayout.visibleSlots(dockWidth.value.toInt(),dockSlots)
@@ -2508,6 +2542,30 @@ class HomeActivity : ComponentActivity() {
                         }
                         }
                     }
+                }
+                if(tip!=null){
+                    val spots=tipIcons.map{it.bounds.translate(-dragRoot)}
+                    val middle=spots.lastIndex.coerceAtLeast(0)/2
+                    val scene=when(tip){
+                        Tip.APPS->TipScene(tip,"Swipe up for\nall your apps","Try it now, anywhere on the screen.","Open all apps",TipGuide.step(tip,tipPlace))
+                        Tip.SEARCH->TipScene(tip,"Swipe down\nto find anything","Apps, people, files, settings and the web.","Open search",TipGuide.step(tip,tipPlace))
+                        Tip.ICON->TipScene(tip,"Hold an icon\nfor more","Move it, lock it, give it a new name or picture.","Open its menu",TipGuide.step(tip,tipPlace),spots.getOrNull(middle),iconSize=iconSize.dp)
+                        Tip.EDIT->TipScene(tip,"Hold a free spot\nto change your Home","Wallpapers, widgets, pages and settings.","Open Home Editor",TipGuide.step(tip,tipPlace))
+                        Tip.WORK->TipScene(tip,"Swipe sideways\nto Work","Its apps, dock and wallpaper are its own.","Go to Work",null)
+                        Tip.FOLDER->TipScene(tip,"Drop one icon on another\nfor a folder","Hold it first, then move it there and wait a moment.",null,null,spots.getOrNull((middle-1).coerceAtLeast(0)),spots.getOrNull(minOf(middle+1,spots.lastIndex)))
+                    }.let{if(askedTip!=null)it.copy(step=null) else it}
+                    val picture=tipIcons.getOrNull(middle)?.let{app(it.key)?.icon}
+                    TipLayer(scene,remember(picture){picture?.let{runCatching{it.toBitmap(168,168).asImageBitmap()}.getOrNull()}},reducedMotion,act={
+                        val spot=tipIcons.getOrNull(middle);endTip(false)
+                        when(tip){
+                            Tip.APPS->currentGesture(up,false)
+                            Tip.SEARCH->currentGesture(down,true)
+                            Tip.ICON->if(spot!=null){selected=spot.key;selectedPage=page;selectedSource=spot.source;menuAnchor=spot.bounds;dialog="app"}
+                            Tip.EDIT->openEditor()
+                            Tip.WORK->requestedPage=WorkSpace.PAGE
+                            Tip.FOLDER->{}
+                        }
+                    }){endTip(true)}
                 }
                 if(placing!=null)PhotoPlacementLayer(placing,if(!twoHomes())"Use on Home" else if(placing.work)"Use for Work" else "Use for Personal",{kind,ink->Glyph(kind,ink)},{leavePhoto();scopeWork=placing.work;wallpapersOpen=true}){usePlacedPhoto(placing)}
                 if(onboarding){
@@ -3052,6 +3110,7 @@ class HomeActivity : ComponentActivity() {
         val conversion=remember(query,conversionsEnabled){if(conversionsEnabled)SearchConversions.convert(query) else null}
         var calculatorEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_calculator_enabled",true))}
         var actionsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_actions_enabled",true))}
+        var searchTip by remember{mutableStateOf(rawPrefs.getBoolean(TipGuide.ENABLED,true)&&!rawPrefs.getBoolean(TipGuide.SEARCH_SEEN,false))}
         val calculation=remember(query,calculatorEnabled){if(calculatorEnabled)UniversalSearch.calculate(query) else null}
         val actions=remember(query,actionsEnabled){if(actionsEnabled)UniversalSearch.matchingActions(query) else emptyList()}
         val launcherSettings=if(actionsEnabled&&query.trim().length>=3)settings.flatMap{group->group.entries.filter{SettingsSearch.starts(query,it.title)}.map{group to it}} else emptyList()
@@ -3263,6 +3322,7 @@ class HomeActivity : ComponentActivity() {
                             "extras"->{
                                 if(query.isNotBlank()&&(calculation!=null||conversion!=null||actions.isNotEmpty()))item{
                                     SearchExtras(calculation,conversion,actions){action->keyboard?.hide();onAction(action)}
+                                    if(calculation!=null&&searchTip)SearchTip({rawPrefs.edit{putBoolean(TipGuide.SEARCH_SEEN,true)};searchTip=false;query="5 miles in km"}){rawPrefs.edit{putBoolean(TipGuide.SEARCH_SEEN,true)};searchTip=false}
                                 }
                             }
                             "settings"->{
@@ -3881,10 +3941,11 @@ class HomeActivity : ComponentActivity() {
                         val card=block !in HomeCompanions.folderKeys
                         val options={openBlock(block,"companionOptions",if(card)null else blockAnchor)}
                         val open={if(card)options() else openBlock(block,"companionFolder",blockAnchor)}
+                        val fade=LocalTipFade.current.let{if(card)maxOf(it,.5f) else it}
                         val interaction=Modifier.onGloballyPositioned{
                             blockAnchor=it.boundsInWindow()
                             if(current)dragTargets[registration]=DragTarget(block,"page:$index",it.boundsInWindow())
-                        }.graphicsLayer{alpha=if(held).15f else 1f}.then(iconHoldModifier(open,options)).semantics{onClick{open();true};onLongClick{options();true}}
+                        }.graphicsLayer{alpha=if(held).15f else fade}.then(iconHoldModifier(open,options)).semantics{onClick{open();true};onLongClick{options();true}}
                         if(block==HomeCompanions.GLANCE)glance(minOf(rowHeight*span.h,if(span.h>1)112f*fontScale.coerceIn(1f,2f)+56f else maxOf(94f,52f*fontScale.coerceIn(.8f,3f)+34f)).toInt(),interaction)
                         else if(block==WorkSpace.BRIEF)WorkBriefRoute(interaction){openBlock(block,"notificationBadges",null)}
                         else CompanionFolderTile(block,companionMembers(block),interaction)
@@ -3895,7 +3956,8 @@ class HomeActivity : ComponentActivity() {
                 val folderHighlighted=folderSlot==i
                 val tileHeight=rowHeight.dp
                 Cell(HomeGrid.Span(grid.row(i),i%columns)){
-                    Box(Modifier.fillMaxSize().then(if(folderHighlighted)Modifier.border(2.dp,scheme.primary,RoundedCornerShape(12.dp)) else Modifier),contentAlignment=Alignment.Center){
+                    val fade=LocalTipFade.current
+                    Box(Modifier.fillMaxSize().graphicsLayer{alpha=fade}.then(if(folderHighlighted)Modifier.border(2.dp,scheme.primary,RoundedCornerShape(12.dp)) else Modifier),contentAlignment=Alignment.Center){
                         var anchor by remember(k){mutableStateOf<Rect?>(null)}
                         val menu={openItem(k,"page:$index",if(k.startsWith("folder:"))"folder" else "app",anchor)}
                         val tileModifier=Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.graphicsLayer{alpha=if(dragSource=="page:$index"&&dragKey==k).15f else 1f}

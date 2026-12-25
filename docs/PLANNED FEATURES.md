@@ -1,6 +1,6 @@
 # Planned features
 
-Reviewed December 25, 2026. Current published stable: v0.20.3 (50). v0.20.32 (79) is the development candidate, not a published release. Earlier candidates since v0.20.18 (65) are integrated on main; the signed ones were signed for migration qualification only, and v0.20.28 (75) was never distributed because its icon was replaced. [Changelogs](CHANGELOGS.md) has each one. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 25, 2026. Current published stable: v0.20.3 (50). v0.20.33 (80) is the development candidate, not a published release. Earlier candidates since v0.20.18 (65) are integrated on main; the signed ones were signed for migration qualification only, and v0.20.28 (75) was never distributed because its icon was replaced. [Changelogs](CHANGELOGS.md) has each one. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 ## Release-blocking priorities
 
