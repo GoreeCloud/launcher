@@ -71,7 +71,7 @@ internal object LauncherPresentation {
         label.startsWith("Move dock icon ")->"Dock "+label.removePrefix("Move dock icon ")
         label=="Move earlier"->"Earlier"
         label=="Move later"->"Later"
-        label=="Move app"->"Move"
+        label=="Move app"||label=="Move shortcut"->"Move"
         label.startsWith("Remove ")&&!label.contains("favorites")->"Remove"
         label=="Pin to dock"->"To dock"
         label.startsWith("Pin to page ")->"To page "+label.removePrefix("Pin to page ")

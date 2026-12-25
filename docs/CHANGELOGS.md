@@ -1,5 +1,15 @@
 # Changelogs
 
+## Unreleased — 0.20.32 (79) — icons from other apps
+
+- **Add to Home:** when another app asks to add an icon, such as a website in a browser, the launcher now asks “Add to Home?” with the icon, its name, the app that asks and the place. Nothing is added without **Add**. The founder approved the drawing on December 25, 2026. Until now the launcher could not do this in any app (issue 98).
+- The icon takes the first free place and nothing else moves. With several pages, **Change** chooses another one. It can be moved, put into a folder or the dock, and removed like an app. An icon of a Work app goes to Work only.
+- Its name and picture follow the app that made it. An icon that its app turned off or no longer offers turns gray and says why when tapped. An app with a Launcher PIN asks for it here too.
+- When the last copy of such an icon is removed, its record and picture are deleted and Android is told. Removing the app removes its icons. A saved layout file never contains them, because they work on this phone only; the same holds for the copy made before a layout is imported.
+- The question can be opened by any app, as Android requires. It accepts only what Android itself confirms as a real request.
+- No permission is added. Asking to add a widget is not supported yet.
+- The steps for [moving from v0.20.3](MIGRATING-FROM-0.20.3.md) were tried from start to end with the public file and corrected.
+
 ## Unreleased — 0.20.31 (78) — new wallpapers and your own photo in place
 
 - **Wallpapers:** all twenty are new artwork made for this launcher, from the world inside its icon: the home, the sunset, the water, the hills and the floating app tiles, in the icon's own colors. Ten warm ones for Personal and ten at midnight for Work. The founder approved them on December 25, 2026. A chosen wallpaper of an earlier version is replaced by the first new one of the same home.

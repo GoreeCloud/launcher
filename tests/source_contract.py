@@ -174,6 +174,16 @@ class ManifestTests(unittest.TestCase):
     def test_home_role(self):
         filters = self.m.findall("./application/activity/intent-filter")
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))
+    def test_icons_from_other_apps_are_asked_for_and_confirmed_by_android(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        ask=(base/"PinRequestActivity.kt").read_text();pins=(base/"PinnedShortcuts.kt").read_text()
+        activity=next(x for x in self.m.findall("./application/activity") if x.get(NS+"name")==".PinRequestActivity")
+        self.assertEqual({x.get(NS+"name") for x in activity.iter("action")},{"android.content.pm.action.CONFIRM_PIN_SHORTCUT"})
+        # Everything that is open to other apps: Home, this question and the notification listener that only Android may bind.
+        self.assertEqual({x.get(NS+"name") for x in self.m.find("application") if x.get(NS+"exported")=="true"},{".HomeActivity",".PinRequestActivity",".BadgeNotificationListener"})
+        self.assertEqual(ask.count("PinnedShortcuts.add("),1);self.assertIn("Button({add(place)}",ask);self.assertNotIn(".accept()",ask)
+        self.assertEqual(pins.count(".accept()"),1)
+        self.assertLess(pins.index("?:return Result.EXPIRED"),pins.index("if(editor.commit())return Result.ADDED"))
     def test_narrow_package_visibility(self):
         q = self.m.find("queries")
         self.assertEqual(len(q), 10)
@@ -238,7 +248,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("val access=badgeEnabled()&&NotificationBadges.connected.value&&NotificationBadges.granted(this)",activity)
         self.assertIn("if(access)WorkBrief.waiting(NotificationBadges.counts.value,serial,keys) else emptyList()",activity)
         # The brief exists only on the Work home and its settings are Work data.
-        self.assertIn("if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))",activity)
+        self.assertIn("if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))",(base/"HomePages.kt").read_text())
         self.assertIn('BRIEF_KEY=WorkSpace.BRIEF+"_surface"',(base/"HomeSurface.kt").read_text())
         # A picture is prepared for the blur style only.
         self.assertIn('if(style !in HomeSurface.sampled)return null',activity)

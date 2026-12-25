@@ -1567,12 +1567,49 @@ def exercise_photo():
     left=run("exec-out","run-as",PKG,"ls","files");assert "new-wallpaper" not in left,"An unused photo was kept"
     print("PASS own photo: moved, zoomed, cancelled without a trace and shown exactly as placed",flush=True)
 
+def exercise_added_icons():
+    """Another app asks for an icon: nothing without Add, then it opens, follows its app and leaves without a trace."""
+    fixture=PKG+".qa/.FixtureActivity"
+    def ask(what):run("shell","am","start","-W","--activity-clear-task","-n",fixture,"--es","pin_action",what)
+    def home():run("shell","input","keyevent","HOME");wait_for("Home workspace","content-desc",timeout=45)
+    def wait_saved(check,message):
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            if check(prefs_now()):return
+            time.sleep(.4)
+        raise AssertionError(message)
+    run("shell","cmd","package","set-home-activity",PKG+"/.HomeActivity");home()
+    def pages(p):return {k:v for k,v in p.items() if k=="home" or k.startswith("home_page_") and k[-1].isdigit()}
+    def pinned(p):return any("/pin$" in v for v in pages(p).values())
+    before=pages(prefs_now());mode=prefs_now().get("home_mode")
+    ask("ask");wait_for("Add to Home?");wait_for("QA Recipes");wait_for("Asked by AAA Launcher QA");tap("Cancel");time.sleep(2)
+    assert "pinned_shortcuts" not in prefs_now() and pages(prefs_now())==before,"Cancel added something"
+    ask("ask");wait_for("Add to Home?");tap("Add");wait_saved(pinned,"The icon was not saved on Home")
+    now=pages(prefs_now());assert all(now.get(k,"").startswith(v) for k,v in before.items()),"Adding an icon changed other icons"
+    home();tap("QA Recipes","content-desc");wait_for("Opened by the QA shortcut",all_packages=True)
+    ask("ask");wait_for("It is already on your Home.");tap("Close")
+    ask("rename");home();wait_for("QA Dinner","content-desc")
+    run("shell","am","force-stop",PKG);home();wait_for("QA Dinner","content-desc")
+    ask("disable");home();time.sleep(2);tap("QA Dinner","content-desc");time.sleep(3)
+    wait_for("Home workspace","content-desc");assert not any(n.get("text")=="Opened by the QA shortcut" for n in tree(True)),"A shortcut that its app turned off was opened"
+    ask("enable");home();time.sleep(2)
+    x,y=center(wait_for("QA Dinner","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Move shortcut")
+    assert not any(n.get("text") in ("Personalize app","Hide from drawer","Add to favorites","Lock") for n in tree()),"The menu offers app actions for a shortcut"
+    tap("Remove from page");wait_saved(lambda p:not pinned(p),"The icon was not removed");assert prefs_now().get("home_mode")==mode,"Removing an added icon ended the ranking"
+    run("shell","am","force-stop",PKG);home();wait_saved(lambda p:"pinned_shortcuts" not in p,"A removed icon left its record")
+    assert ".png" not in run("shell","run-as",PKG,"ls","-R","files"),"A removed icon left its picture"
+    # The screen is open to every app, so a start without a real request must do nothing.
+    run("shell","am","start","-W","-n",PKG+"/.PinRequestActivity","-a","android.content.pm.action.CONFIRM_PIN_SHORTCUT");time.sleep(2)
+    assert not any(n.get("text")=="Add" for n in tree()) and "pinned_shortcuts" not in prefs_now(),"A start without a request was accepted"
+    print("PASS icons from other apps: asked, cancelled, added, opened, renamed, turned off and removed without a trace",flush=True)
+
 if args.focused=="widgets":
     recommended_setup()
     exercise_centered_defaults()
     exercise_widgets()
     exercise_own_widgets()
     exercise_photo()
+    exercise_added_icons()
     print("PASS focused widget acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="setup":

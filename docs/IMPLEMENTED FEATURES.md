@@ -1,12 +1,13 @@
 # Implemented features
 
-Reviewed December 25, 2026. Current published stable: v0.20.3 (50). v0.20.31 (78) is the development candidate, not a published release; v0.20.30 (77) and v0.20.29 (76) are integrated on main and signed for migration qualification only; v0.20.28 (75) is integrated on main and was signed but not distributed, because its icon was replaced; v0.20.27 (74) is integrated on main and signed for migration qualification only; v0.20.26 (73) is integrated on main and signed for migration qualification only; v0.20.22 (69) is integrated on main and signed for migration qualification only; v0.20.21 (68) is integrated on main and signed for migration qualification only; v0.20.20 (67) is integrated on main and signed for migration qualification only; v0.20.18 (65) is integrated on main and signed for migration qualification only. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 25, 2026. Current published stable: v0.20.3 (50). v0.20.32 (79) is the development candidate, not a published release. Earlier candidates since v0.20.18 (65) are integrated on main; the signed ones were signed for migration qualification only, and v0.20.28 (75) was never distributed because its icon was replaced. [Changelogs](CHANGELOGS.md) has each one. Exact-revision hosted checks, compatible signing and physical-device qualification remain required before release. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
 
 Android 8/API 26 minimum; Kotlin and Jetpack Compose. Target SDK 35; native Home role. The candidate's automated profile matrix covers API 34, 35 and 36, not every supported device.
 
 | Area | Implemented scope |
 | --- | --- |
 | Workspace | Configurable grid, multiple pages, app/folder management, default page and page names, local edit lock |
+| Icons from other apps | A question before each icon, first free place or a chosen page, own profile only, follows its app, removed without a trace; not in layout files |
 | Dock | Configurable capacity and pages, occupied-slot sizing, icon size/labels, draft editing and appearance |
 | Drawer and discovery | Local search, labels/categories, favorites, hidden-app filtering, accessible related-profile tabs |
 | Work profiles | Explicit device-local related-profile pins; managed Work on API 35+, neutral Other on older versions; unavailable placeholder and removal; exact profile launch |

@@ -108,6 +108,7 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import android.util.AtomicFile
@@ -604,6 +605,7 @@ class HomeActivity : ComponentActivity() {
         }
         override fun onPackageChanged(packageName:String,user:android.os.UserHandle)=changed(user)
         override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
+        override fun onShortcutsChanged(packageName:String,shortcuts:MutableList<android.content.pm.ShortcutInfo>,user:android.os.UserHandle){if(pins.orEmpty().any{it.record.pkg==packageName})loadPins()}
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean)=changed(user)
     }
     private val profileChanges=object:BroadcastReceiver(){
@@ -665,7 +667,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
     override fun onStop() { cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
-        super.onResume()
+        super.onResume();loadPins()
         if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,hasPersonalCatalog,appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps()
         revision++
         val scope=resumeProfileScope()
@@ -788,7 +790,7 @@ class HomeActivity : ComponentActivity() {
     private fun homeIconSize()=prefs.getInt("icon_size",48).coerceIn(40,56)
     private fun homeCapacity()=prefs.getInt("rows",HomeDefaults.ROWS).coerceIn(HomeDefaults.rowRange)*homeColumns()
     private fun orderedFolderMembers(members:List<String>):List<String> =
-        FolderPreferences.visible(members,(apps+workIndex.values).associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
+        FolderPreferences.visible(members,(apps+workIndex.values+pinIndex.values).associate{it.key to it.label},list("hidden").toSet(),localUsageRecords(),FolderPreferences.from(prefs.all).sort)
     private fun companionMembers(folder:String):List<String> =
         if(folder==WorkSpace.FOLDER)list("hidden").toSet().let{hidden->workIndex.keys.filter{HomeCompanions.native(SearchDiscovery.component(it).substringBefore('/'))&&it !in hidden}}
         else HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
@@ -824,7 +826,7 @@ class HomeActivity : ComponentActivity() {
         // Keep explicit folders/profile pins, but never substitute manual app shortcuts
         // while the automatic catalog is still being admitted. Leave the saved manual list intact.
         val visibleProfiles=if(twoHomes())emptySet() else SearchDiscovery.visible(currentRelated()?.entries.orEmpty().map{it.entry},list("hidden").toSet()).map{it.key}.toSet()
-        val pinned=manual.filter{it.startsWith("folder:")||(ProfileHomePins.valid(it)&&it in visibleProfiles)}
+        val pinned=manual.filter{it.startsWith("folder:")||PinnedShortcuts.isPin(it)||(ProfileHomePins.valid(it)&&it in visibleProfiles)}
         if(!rankingReady(page))return pinned
         return (rankedHome(columns,pinned.toSet(),page)+pinned).take(Workspace.MAX_TILES)
     }
@@ -899,26 +901,11 @@ class HomeActivity : ComponentActivity() {
         val cells=WorkspaceSlots.arrange(tiles,raw,prefs.getInt("rows",HomeDefaults.ROWS),homeColumns())
         return if(autoPage(page))HomeGrid.flow(tiles,cells,homeColumns(),homeBlocks(page).mapNotNull{it.saved}) else cells
     }
-    private fun widgetBlock(slot:Int)="widget:$slot"
-    private fun blockSlot(key:String)=key.takeIf{it.startsWith("widget:")}?.split(':')?.getOrNull(1)?.toIntOrNull()?.takeIf{it in 0 until WidgetSlots.CAPACITY}
+    private fun widgetBlock(slot:Int)=HomePages.widgetBlock(slot)
+    private fun blockSlot(key:String)=HomePages.blockSlot(key)
     private fun isBlock(key:String)=key.startsWith("widget:")||key in HomeCompanions.titles
-    private fun blockPref(page:Int,key:String)=blockSlot(key)?.let{WidgetSlots.cellKey(page,it)}?:HomeCompanions.cellKey(key)
-    /** Everything on a page besides shortcuts, in the order it claims a starting position. */
-    private fun homeBlocks(page:Int):List<HomeGrid.Block> {
-        val all=prefs.all;val columns=homeColumns()
-        fun saved(key:String)=HomeGrid.parse(all[blockPref(page,key)] as? String)
-        return buildList{
-            if(HomeCompanions.enabled(all,HomeCompanions.GLANCE)&&HomeCompanions.page(all,HomeCompanions.GLANCE)==page)
-                add(HomeGrid.Block(HomeCompanions.GLANCE,saved(HomeCompanions.GLANCE),columns,2,HomeGrid.Near.TOP))
-            if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))add(HomeGrid.Block(WorkSpace.BRIEF,saved(WorkSpace.BRIEF),columns,2,HomeGrid.Near.TOP))
-            for(slot in 0 until WidgetSlots.CAPACITY)if((all[WidgetSlots.idKey(page,slot)] as? Int?:-1)>=0){
-                val bottom=WidgetSlots.bottom(slot,all["widget_bottom_$page"] as? Boolean?:false)
-                add(HomeGrid.Block(widgetBlock(slot),saved(widgetBlock(slot)),columns,HomeGrid.rowsFor(all[WidgetSlots.heightKey(page,slot)] as? Int?:120),
-                    if(bottom)HomeGrid.Near.BOTTOM else HomeGrid.Near.TOP))
-            }
-            HomeCompanions.folders(all,page).forEach{add(HomeGrid.Block(it,saved(it),1,1,HomeGrid.Near.ABOVE_APPS))}
-        }
-    }
+    private fun blockPref(page:Int,key:String)=HomePages.blockKey(page,key)
+    private fun homeBlocks(page:Int):List<HomeGrid.Block> =HomePages.blocks(prefs.all,page)
     private fun homeGrid(page:Int)=HomeGrid.arrange(homeColumns(),pageCells(page),homeBlocks(page))
     /** Record where everything already is, so an edit cannot shift an item nobody touched. */
     private fun keepBlocks(editor:SharedPreferences.Editor,page:Int){
@@ -990,6 +977,12 @@ class HomeActivity : ComponentActivity() {
         if(!allowLayoutEdit()||!allowAutomaticPageEdit(page){editPage(page,tiles)})return
         val automatic=autoPage(page)
         val editor=prefs.edit();finishManualEdit(editor,page,tiles);editor.apply();revision++
+    }
+    /** An added icon stands on a ranked page beside the ranked apps, so taking it away does not end the ranking. */
+    private fun removeAdded(page:Int,key:String){
+        if(!allowLayoutEdit())return
+        val editor=prefs.edit();HomePages.remove(prefs.all,page,key).forEach{(name,value)->editor.putString(name,value)}
+        if(editor.commit())revision++ else toast("Could not save Home")
     }
     private fun togglePage(page:Int,item:String){
         if(crossesHome(item,null,page))return
@@ -1078,7 +1071,23 @@ class HomeActivity : ComponentActivity() {
         return true
     }
     private fun toast(message: String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
-    private fun app(key: String) = appIndex[key]?:workIndex[key]
+    private fun app(key: String) = appIndex[key]?:workIndex[key]?:pinIndex[key]
+    /** Icons that other apps added with the person's agreement. Null until they were read once. */
+    private var pins by mutableStateOf<List<PinnedShortcuts.Shown>?>(null)
+    private val pinIndex by derivedStateOf{pins.orEmpty().associate{it.record.key to InstalledApp(it.record.key,it.record.label,it.icon?.toDrawable(resources)?:packageManager.defaultActivityIcon,it.record.label,"")}}
+    private var pinLoad:Job?=null
+    private fun loadPins(){
+        pinLoad?.cancel()
+        pinLoad=lifecycleScope.launch{val read=withContext(Dispatchers.IO){PinnedShortcuts.load(applicationContext,rawPrefs)};ensureActive();if(read!=pins)pins=read}
+    }
+    private fun launchPin(key:String){
+        val pin=pins.orEmpty().firstOrNull{it.record.key==key}
+        when{
+            pin==null->toast("Shortcut is unavailable")
+            pin.off!=null->toast(pin.off)
+            !PinnedShortcuts.start(this,pin.record)->{toast(if(isDefaultHome())"Shortcut is unavailable" else "Make GoreeCloud Launcher your home app to open this shortcut");loadPins()}
+        }
+    }
     /** Icons the measured dock width can hold; only narrow displays lower it. */
     private var dockWidthFit=DockLayout.MAX_APPS
     private fun dockRoom()=DockLayout.room(prefs.getInt("dock_pages",1),minOf(DockLayout.slots(prefs.getInt("dock_slots",DockLayout.DEFAULT_SLOTS)),dockWidthFit))
@@ -1210,6 +1219,7 @@ class HomeActivity : ComponentActivity() {
         launchVerified(key)
     }
     private fun launchVerified(key: String) {
+        if(PinnedShortcuts.isPin(key)){launchPin(key);return}
         val component = ComponentName.unflattenFromString(SearchDiscovery.component(key)) ?: return
         try {
             if(key.startsWith("profile:")){
@@ -1295,7 +1305,7 @@ class HomeActivity : ComponentActivity() {
         // must invalidate the badge after permission is restored in Android.
         val connected=NotificationBadges.connected.value
         val counts=NotificationBadges.counts.value
-        if(!badgeEnabled()||!connected||!NotificationBadges.granted(this))return 0
+        if(!badgeEnabled()||!connected||!NotificationBadges.granted(this)||PinnedShortcuts.isPin(key))return 0
         val pkg=packageOf(key)?:return 0
         val serial=SearchDiscovery.serial(key)?:runCatching{
             getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(android.os.Process.myUserHandle())
@@ -1903,7 +1913,8 @@ class HomeActivity : ComponentActivity() {
             val drawerColumns=prefs.getInt("drawer_columns",HomeDefaults.COLUMNS).coerceIn(HomeDefaults.columnRange)
             // Materialize current preference-derived cells outside the lazy pager.
             val workspaceCells=remember(rev,apps,appsLoading,appsLoadFailed,count,columns,rows,related,profileRevision,hasPersonalCatalog,relatedCatalogRevision,editing){
-                val available=apps.map{it.key}.toSet()
+                // An added shortcut keeps its place while its name and picture are read.
+                val available=apps.map{it.key}.toSet()+PinnedShortcuts.records(rawPrefs.all).map{it.key}
                 (0 until count).map{RemovedApps.visibleCells(pageCells(it),!editing&&hasPersonalCatalog&&!AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed),available)}
             }
             val drawerSort=DrawerOrganization.effectiveSort(prefs.getString("drawer_sort","ascending"))
@@ -2144,14 +2155,15 @@ class HomeActivity : ComponentActivity() {
             fun appMenuOptions():List<Pair<String,()->Unit>>{
                 val k=selected;val p=selectedPage;val tiles=pageTiles(p);val i=tiles.indexOf(k)
                 val options=mutableListOf<Pair<String,()->Unit>>()
-                val workItem=twoHomes()&&WorkSpace.isWork(k)
+                // A shortcut is not an app: it has no place in the drawer and keeps the name and picture its app gave it.
+                val workItem=twoHomes()&&WorkSpace.isWork(k);val shortcut=PinnedShortcuts.isPin(k)
                 if(app(k)!=null){
                     // An app lock covers the package in every profile, so it is offered on Personal only.
-                    if(!workItem)options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
-                    if(!layoutLocked)options+="Move app" to {dialog="moveShortcut"}
+                    if(!workItem&&!shortcut)options+=(if(appLocked(k))"Unlock" else "Lock") to {dialog="";pinRequest=PinRequest(k,if(appLocked(k))"unlock" else "lock")}
+                    if(!layoutLocked)options+=(if(shortcut)"Move shortcut" else "Move app") to {dialog="moveShortcut"}
                 }
                 if(!layoutLocked){
-                options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")) to {togglePage(p,k);dialog=""}
+                options += ((if(k in tiles)"Remove from page" else "Pin to page ${p+1}")) to {if(shortcut&&k in tiles&&autoPage(p))removeAdded(p,k) else togglePage(p,k);dialog=""}
                 val dockItems=dockShown();val di=dockItems.indexOf(k)
                 fun saveDock(next:List<String>){put(dockKey(),DockLayout.merge(list(dockKey()),dockItems,next))}
                 options += (if(k in dockItems)"Remove from dock" else "Pin to dock") to {if(k in list(dockKey())||dockAccepts(k))toggle(dockKey(),k,DockLayout.MAX_APPS);dialog=""}
@@ -2161,9 +2173,9 @@ class HomeActivity : ComponentActivity() {
                 if(i>=0&&i<tiles.lastIndex)options+="Move later" to {editPage(p,Workspace.move(tiles,i,i+1));dialog=""}
                 if(i>=0&&shareCount>1)options+="Move to another page" to {dialog="movePage"}
                 }
-                if(!workItem)options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
-                if(k !in hidden)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
-                if(app(k)!=null&&!workItem)options+="Personalize app" to {dialog="personalize"}
+                if(!workItem&&!shortcut)options+=(if(k in favorites)"Remove from favorites" else "Add to favorites") to {val next=DrawerOrganization.toggle(favorites,k);if(next==favorites)toast("Favorites limit reached") else put("favorites",next);dialog=""}
+                if(k !in hidden&&!shortcut)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
+                if(app(k)!=null&&!workItem&&!shortcut)options+="Personalize app" to {dialog="personalize"}
                 options+="App info" to {dialog="";appInfo(k)}
                 return options
             }
@@ -2682,7 +2694,7 @@ class HomeActivity : ComponentActivity() {
                     ("$n apps"+if(n==dockSlots)" (selected)" else "") to {prefs.edit{putInt("dock_slots",n)};revision++;dialog="settings"}})
                 "dockPages" -> Menu("Dock pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
                     ((if(n==1)"Off" else "$n pages")+if(n==prefs.getInt("dock_pages",1).coerceIn(1,DockLayout.MAX_PAGES))" (selected)" else "") to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
-                "moveShortcut" -> Menu("Move app",{dialog="app"},
+                "moveShortcut" -> Menu(if(PinnedShortcuts.isPin(selected))"Move shortcut" else "Move app",{dialog="app"},
                     (0 until count).filter{!twoHomes()||it==activePage()}.map{p->(if(twoHomes())"${pageName(p)} home" else "Home page ${p+1}") to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))
                 "searchServer" -> SearchServerEditor(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).orEmpty(),{dialog=""}){raw->
@@ -3465,7 +3477,7 @@ class HomeActivity : ComponentActivity() {
     @Composable private fun AppContextMenu(a:InstalledApp?,anchor:Rect?,close:()->Unit,options:List<Pair<String,()->Unit>>,holding:Boolean,header:String?=null,folder:Boolean=false,note:String?=null,headerGlyph:String="folder"){
         val pkg=a?.key?.let{packageOf(it)}
         val menuTitle=if(folder)"Folder shortcuts" else "App shortcuts"
-        val allowed=if(pkg!=null&&a!=null&&!a.key.startsWith("profile:")&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
+        val allowed=if(pkg!=null&&a!=null&&!PinnedShortcuts.isPin(a.key)&&!a.key.startsWith("profile:")&&!appLocked(a.key)&&pkg !in list("hidden").mapNotNull{packageOf(it)})setOf(pkg) else emptySet()
         // Wait briefly for local shortcuts so the anchored panel opens at its final size.
         val nativeActions by produceState<List<NativeSearchSources.Shortcut>?>(if(allowed.isEmpty())emptyList() else null,allowed,revision){
             if(allowed.isEmpty()){value=emptyList();return@produceState}
@@ -3895,7 +3907,7 @@ class HomeActivity : ComponentActivity() {
                             else Text(ProfileHomePins.unavailableLabel(Build.VERSION.SDK_INT),color=Color.White,modifier=tileModifier.clickable(onClick=editWork),fontSize=10.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }
                         else app(k)?.let{a->AppTile(a,iconSize,labels,Color.White,if(editing)menu else {{launchApp(k)}},menu,tileModifier,editing,iconShape=shape,tileHeight=tileHeight,stableHome=true,dragOrigin="page:$index")}
-                            ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)||(isWorkPage(index)&&currentRelated()==null))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            ?:if(AppRefreshPolicy.pendingCatalog(appsLoading,appsLoadFailed)||(isWorkPage(index)&&currentRelated()==null)||(pins==null&&PinnedShortcuts.isPin(k)))Box(tileModifier.fillMaxSize(),contentAlignment=Alignment.Center){Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.12f)))} else Text("Unavailable",color=Color.White,modifier=tileModifier.clickable(onClick=menu),fontSize=10.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }}
@@ -4146,7 +4158,7 @@ class HomeActivity : ComponentActivity() {
         val settings=FolderPreferences.from(prefs.all)
         val scheme=MaterialTheme.colorScheme
         val visible=orderedFolderMembers(members)
-        val names=(apps+workIndex.values).associate{it.key to it.label}
+        val names=(apps+workIndex.values+pinIndex.values).associate{it.key to it.label}
         var query by remember(name){mutableStateOf("")}
         val filtered=if(settings.search)FolderPreferences.filtered(visible,names,query) else visible
         val expanded=settings.window=="expanded"
