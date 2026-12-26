@@ -59,13 +59,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -97,6 +96,10 @@ private class TipLight(val scrim:Color,val tail:Color,val middle:Color,val head:
         val PERSONAL=TipLight(Color(0xFF1C0F3C),Color(0xFFFF7C7C),Color(0xFFFFB45E),Color(0xFFFFE3A6),Color(0xFFFFE9BE))
         val WORK=TipLight(Color(0xFF040A24),Color(0xFF6B63FF),Color(0xFF3FD6F2),Color(0xFFD9F7FF),Color(0xFFBDF2FF))
     }
+}
+private object TipColors{
+    /** Color between three stops, 0 to 1. */
+    fun along(a:Color,b:Color,c:Color,t:Float)=if(t<.5f)lerp(a,b,t*2) else lerp(b,c,t*2-1)
 }
 /** One tip on the real screen. [from] and [to] are places of real icons, in the coordinates of this layer. */
 internal data class TipScene(val tip:Tip,val title:String,val detail:String,val doIt:String?,val step:Pair<Int,Int>?,val from:Rect?=null,val to:Rect?=null,val iconSize:Dp=48.dp)
@@ -185,18 +188,24 @@ internal data class TipScene(val tip:Tip,val title:String,val detail:String,val 
         Text(scene.detail,color=Color.White.copy(alpha=.95f),textAlign=TextAlign.Center,style=TextStyle(fontSize=16.sp,lineHeight=23.sp,shadow=soft))
     }
 }
+/** The light is a row of plain dots that grow and brighten toward the finger. A gradient along a path would be shorter to write, but it crashes the
+ * software graphics of some emulators, and this looks the same. */
 private fun DrawScope.trail(light:TipLight,from:Offset,to:Offset,bend:Offset,grown:Float,fade:Float){
     if(fade<=0f)return
-    val whole=Path().apply{moveTo(from.x,from.y);val a=from+(to-from)/3f-bend;val b=from+(to-from)*(2/3f)+bend;cubicTo(a.x,a.y,b.x,b.y,to.x,to.y)}
-    val measure=PathMeasure().apply{setPath(whole,false)};val end=measure.length*grown.coerceIn(.02f,1f)
-    val part=Path();measure.getSegment(0f,end,part,true);val head=measure.getPosition(end)
-    fun brush(alpha:Float)=Brush.linearGradient(listOf(light.tail.copy(alpha=0f),light.tail.copy(alpha=alpha),light.middle.copy(alpha=alpha),light.head.copy(alpha=alpha)),from,head)
-    for((width,alpha) in listOf(40f to .05f,30f to .07f,21f to .11f,13f to .20f,7f to 1f))drawPath(part,brush(alpha*fade),style=Stroke(width.dp.toPx(),cap=StrokeCap.Round))
-    dot(light,head,fade)
+    val end=grown.coerceIn(0f,1f);val a=from+(to-from)/3f-bend;val b=from+(to-from)*(2/3f)+bend
+    fun at(t:Float):Offset{val u=1-t;return from*(u*u*u)+a*(3*u*u*t)+b*(3*u*t*t)+to*(t*t*t)}
+    val count=((to-from).getDistance()*end/1.6f.dp.toPx()).toInt().coerceIn(1,220)
+    for(i in 0 until count){
+        val q=i/count.toFloat();val color=TipColors.along(light.tail,light.middle,light.head,q);val strength=(q/.35f).coerceAtMost(1f)*fade;val place=at(q*end)
+        // Wide, faint dots overlap into a glow; the bright core lies on top.
+        drawCircle(color.copy(alpha=.035f*strength),13.dp.toPx(),place)
+        drawCircle(color.copy(alpha=.055f*strength),8.dp.toPx(),place)
+    }
+    for(i in 0 until count){val q=i/count.toFloat();drawCircle(TipColors.along(light.tail,light.middle,light.head,q).copy(alpha=(q/.35f).coerceAtMost(1f)*fade),3.5f.dp.toPx(),at(q*end))}
+    dot(light,at(end),fade)
 }
 private fun DrawScope.dot(light:TipLight,at:Offset,fade:Float){
-    val glow=36.dp.toPx()
-    drawCircle(Brush.radialGradient(0f to light.edge.copy(alpha=.95f*fade),.42f to light.edge.copy(alpha=.60f*fade),1f to light.middle.copy(alpha=0f),center=at,radius=glow),glow,at)
+    for(ring in 12 downTo 1){val q=ring/12f;drawCircle(TipColors.along(light.edge,light.edge,light.middle,q).copy(alpha=.115f*(1f-q*.55f)*fade),(8+28*q).dp.toPx(),at)}
     drawCircle(Color.White.copy(alpha=fade),10.5f.dp.toPx(),at)
 }
 /** A finger that stays: the light rests while rings leave it. */
