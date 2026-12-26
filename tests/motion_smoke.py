@@ -633,7 +633,9 @@ def exercise_work_home():
         tap(fixture,"content-desc");assert resumed_user()==profile,"Work home opened the wrong profile"
         print("PASS Work home setup moves only Work pins and opens Work apps without badges",flush=True)
         # Each home has its own wallpaper; choosing one leaves the other and Android alone.
-        start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+        # Back on Personal, one tip shows where Work is. It goes away for good.
+        start();words("Swipe sideways");tap("Got it");wait_saved(lambda p:"work" not in p.get("tips_waiting",""),"The Work tip was not remembered as seen")
+        wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
         wait_for("Doorways · in use");assert not any(n.get("text")=="Open Home" for n in tree()),"Work offers a Personal design"
         tap("Personal");wait_for("Homeward · in use");tap("Open Home");tap("Use for Personal");wait_for("Open Home · in use")
