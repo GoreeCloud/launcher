@@ -438,7 +438,7 @@ class HomeActivity : ComponentActivity() {
     }
     private val homeRoleRequest=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
         revision++
-        toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose GoreeCloud Launcher in Android Settings → Default apps → Home app.")
+        toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Choose Launcher in Android Settings → Default apps → Home app.")
     }
     private var importCandidate by mutableStateOf<Map<String,Any>?>(null)
     private var exportBytes: ByteArray? = null
@@ -678,7 +678,7 @@ class HomeActivity : ComponentActivity() {
         NotificationBadges.refreshBinding(this,prefs.getBoolean(NotificationBadges.ENABLED,false))
         if(homeSettingsPending){
             homeSettingsPending=false
-            toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select GoreeCloud Launcher in Home app settings.")
+            toast(if(isDefaultHome())"GoreeCloud Launcher is your default home" else "Default home unchanged. Select Launcher in Home app settings.")
         }
     }
     override fun onDestroy() {
@@ -1329,7 +1329,7 @@ class HomeActivity : ComponentActivity() {
             homeSettingsPending=true
             true
         }.getOrDefault(false)
-        if(opened){toast("Select GoreeCloud Launcher as your Home app");return}
+        if(opened){toast("Select Launcher as your Home app");return}
         if(Build.VERSION.SDK_INT>=29&&!isDefaultHome()){
             val requested=runCatching {
                 val roles=getSystemService(RoleManager::class.java)
@@ -1342,10 +1342,10 @@ class HomeActivity : ComponentActivity() {
         runCatching{
             startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             homeSettingsPending=true
-            toast("Choose Home app → GoreeCloud Launcher")
+            toast("Choose Home app → Launcher")
         }.onFailure{
             runCatching{startActivity(Intent(Settings.ACTION_SETTINGS))}
-            toast("Open Android Settings → Apps → Default apps → Home app and choose GoreeCloud Launcher")
+            toast("Open Android Settings → Apps → Default apps → Home app and choose Launcher")
         }
     }
     private fun toggle(key: String, item: String, cap: Int) {
@@ -2760,8 +2760,8 @@ class HomeActivity : ComponentActivity() {
                     Text("Android must approve access before badges can appear. GoreeCloud keeps only active notification counts in memory.")
                     if(Build.VERSION.SDK_INT>=33){
                         Text("Switch disabled or controlled by restricted settings?",style=MaterialTheme.typography.titleSmall)
-                        Text("Open App info, use the three-dot menu to allow restricted settings for GoreeCloud Launcher if you trust it, then return here and open notification access. Android may require authentication. Menu availability varies by device.")
-                        OutlinedButton(onClick={runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}.onFailure{toast("Open Android Settings → Apps → GoreeCloud Launcher")}},modifier=Modifier.fillMaxWidth()){Text("Open App info")}
+                        Text("Open App info, use the three-dot menu to allow restricted settings for Launcher if you trust it, then return here and open notification access. Android may require authentication. Menu availability varies by device.")
+                        OutlinedButton(onClick={runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}.onFailure{toast("Open Android Settings → Apps → Launcher")}},modifier=Modifier.fillMaxWidth()){Text("Open App info")}
                     }
                 }},confirmButton={TextButton(onClick={dialog="";openNotificationAccess()}){Text("Open notification access")}},dismissButton={TextButton(onClick={dialog=""}){Text("Cancel")}})
                 "notificationBadges" -> GlassDialog(onDismissRequest={dialog=""},title={Text("Notification badges")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
