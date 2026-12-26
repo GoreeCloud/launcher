@@ -777,7 +777,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",activity)
         self.assertIn("Settings.ACTION_APPLICATION_DETAILS_SETTINGS",activity)
         self.assertIn("notificationAccessHelp",activity)
-        self.assertIn("allow restricted settings for GoreeCloud Launcher",activity)
+        self.assertIn("allow restricted settings for Launcher",activity)
         self.assertIn("getBoolean(NotificationBadges.ENABLED,false)",listener)
         self.assertIn("r.canShowBadge()",listener)
         self.assertIn("users.getSerialNumberForUser(user)",listener)

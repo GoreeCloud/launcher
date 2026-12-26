@@ -226,12 +226,12 @@ def system_home_choice():
     deadline=time.monotonic()+35
     while time.monotonic()<deadline:
         try:
-            found=next((n for n in tree(True) if n.get("text")=="GoreeCloud Launcher"
+            found=next((n for n in tree(True) if n.get("text")=="Launcher"
                         and ("permissioncontroller" in n.get("package","") or n.get("package")=="com.android.settings")),None)
             if found is not None: return found
         except (subprocess.SubprocessError,ET.ParseError): pass
         time.sleep(.5)
-    raise AssertionError("Android Home app chooser did not show GoreeCloud Launcher")
+    raise AssertionError("Android Home app chooser did not show Launcher")
 
 def dock_keys():
     data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
