@@ -1,6 +1,6 @@
 # Integrations
 
-Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0.20.5 (52) is the next corrective candidate, not a published release. The prior Build 51 runtime source c2183d4017cf6b17eec2ae3f85ddec056b029d9e passed automated acceptance. Build 52 changes version metadata only and requires exact-build qualification. This repository documents implementation evidence; governing project decisions remain in OpenCloud. No credentials or private operational records are included.
+Reviewed December 25, 2026, for the development candidate v0.20.33 (80). The launcher works completely without any connected service. Listed as connected is only what is in the code today.
 
 ## Platform and providers
 
@@ -12,13 +12,14 @@ Reviewed December 7, 2026. Current published stable: v0.20.3 (50). Integrated v0
 
 | System | Current implementation / boundary |
 | --- | --- |
-| GoreeCloud UI | Token subset pinned in [provenance](PROVENANCE.md); native compact UI, approved Focus Grid artwork per README; visual acceptance pending |
+| GoreeCloud UI | Built in: its colors, components and glyphs from a [pinned version](PROVENANCE.md), and the approved launcher icon |
 | GoreeShield | Local-first privacy controls, opt-in history and source access, consent and backup exclusions; full formal integration unqualified |
 | Wardveil | Scoped Android permissions, PIN scope limitation, signed release gates and protected custody requirements; full formal integration unqualified |
 | GoreeCloud Mesh | Planned scoped integration; no live contract qualification claimed |
 | GoreeCloud Identity | No account needed for local launcher; authenticated integration requirements remain planned |
+| Open Sync | Not connected. Work data and Personal data are stored apart, so that Work can stay out of it later |
 
-GitHub is source/CI/release authority, OpenCloud is governing documentation and artifact authority, Vikunja is task authority and Plane is project authority. No secret material in repository documents. Evidence: [Android verification](https://github.com/GoreeCloud/launcher/actions/runs/47653593229), [focused acceptance](https://github.com/GoreeCloud/launcher/actions/runs/47653593135), [synthetic upgrade](https://github.com/GoreeCloud/launcher/actions/runs/47653593209), [full motion](https://github.com/GoreeCloud/launcher/actions/runs/47653593152). All eight jobs passed.
+GitHub holds the source, the checks and releases; OpenCloud holds the documents, records and tasks. No secrets are in repository documents. Every build runs nine checks; their results are at its pull request.
 
 
 ## Current owner directive — December 7, 2026

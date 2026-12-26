@@ -247,6 +247,47 @@ def recommended_setup():
     tap("Manual")
     for title in ("Look","At a glance","Try the gestures","Ready"):tap("Continue");wait_for(title)
     tap("Finish setup without changing default")
+    # The tips follow the first setup. They have their own test; here they are skipped like a person would.
+    tap("Skip tips");wait_for("Home workspace","content-desc")
+def words(first):
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        for n in tree():
+            if (n.get("text") or "").replace("\n"," ").startswith(first):return n
+        time.sleep(.4)
+    raise AssertionError("Missing tip "+first)
+
+def exercise_tips():
+    """After the first setup each tip waits for the real gesture, opens the real screen, comes once, and can be seen again."""
+    waiting=lambda:[x for x in prefs_now().get("tips_waiting","").split(",") if x]
+    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    words("Swipe up for");assert waiting()==["apps","search","icon","edit"],"Unexpected series "+str(waiting())
+    assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"Home below a tip is still announced"
+    l,t,r,b=bounds(next(n for n in tree() if n.get("package")==PKG));w,h=r-l,b-t
+    # A tap or the wrong direction opens nothing.
+    touch("tap",w//2,h*7//10);touch("swipe",w//2,h*3//10,w//2,h*6//10,250);time.sleep(1);words("Swipe up for")
+    touch("swipe",w//2,h*3//4,w//2,h*4//10,250);time.sleep(2)
+    assert waiting()==["search","icon","edit"],"The first tip did not end with the gesture"
+    run("shell","input","keyevent","BACK");words("Swipe down")
+    touch("swipe",w//2,h*3//10,w//2,h*6//10,250);wait_for("Universal Search query","content-desc");assert waiting()==["icon","edit"]
+    run("shell","am","start","-W","--user","0","-a","android.intent.action.MAIN","-c","android.intent.category.HOME","-n",PKG+"/.HomeActivity")
+    words("Hold an icon")
+    # Holding next to the icon does nothing; holding the icon opens its own menu.
+    touch("swipe",w//2,h*3//20,w//2,h*3//20,900);time.sleep(1);assert waiting()==["icon","edit"]
+    for y in range(h*55//100,h*80//100,h//50):
+        for x in (w//2,w*3//10,w*7//10):
+            if waiting()!=["icon","edit"]:break
+            touch("swipe",x,y,x,y,800)
+        if waiting()!=["icon","edit"]:break
+    wait_for("Close app shortcuts","content-desc");assert waiting()==["edit"];tap("Close app shortcuts","content-desc")
+    words("Hold a free spot");touch("swipe",w//2,h*55//100,w//2,h*55//100,900);wait_for("Home Editor");assert waiting()==[]
+    run("shell","input","keyevent","BACK");wait_for("Home workspace","content-desc");time.sleep(2)
+    assert not any("Skip tips"==n.get("text") for n in tree()),"A tip came back"
+    run("shell","am","force-stop",PKG);run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc",timeout=45);time.sleep(2)
+    assert not any("Skip tips"==n.get("text") for n in tree()),"The tips started again after a restart"
+    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Home Editor");tap("Settings");settings_item("Tips");wait_for("Show tips when they help")
+    tap("All your apps");words("Swipe up for");tap("Got it");wait_for("Home workspace","content-desc")
+    print("PASS tips: four in a row on the real screens, once, skippable by gesture and shown again from Settings",flush=True)
 def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
     weather_before={k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}
@@ -593,7 +634,9 @@ def exercise_work_home():
         tap(fixture,"content-desc");assert resumed_user()==profile,"Work home opened the wrong profile"
         print("PASS Work home setup moves only Work pins and opens Work apps without badges",flush=True)
         # Each home has its own wallpaper; choosing one leaves the other and Android alone.
-        start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+        # Back on Personal, one tip shows where Work is. It goes away for good.
+        start();words("Swipe sideways");tap("Got it");wait_saved(lambda p:"work" not in p.get("tips_waiting",""),"The Work tip was not remembered as seen")
+        wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
         wait_for("Doorways · in use");assert not any(n.get("text")=="Open Home" for n in tree()),"Work offers a Personal design"
         tap("Personal");wait_for("Homeward · in use");tap("Open Home");tap("Use for Personal");wait_for("Open Home · in use")
@@ -1614,6 +1657,7 @@ if args.focused=="widgets":
     raise SystemExit(0)
 if args.focused=="setup":
     exercise_setup()
+    exercise_tips()
     print("PASS focused onboarding acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="interactions":

@@ -174,6 +174,16 @@ class ManifestTests(unittest.TestCase):
     def test_home_role(self):
         filters = self.m.findall("./application/activity/intent-filter")
         self.assertTrue(any("android.intent.category.HOME" in {x.get(NS+"name") for x in f.findall("category")} and "android.intent.category.DEFAULT" in {x.get(NS+"name") for x in f.findall("category")} for f in filters))
+    def test_tips_come_once_after_setup_and_use_the_real_screens(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();tips=(base/"Tips.kt").read_text();backup=(base/"LayoutBackup.kt").read_text()
+        # Only the first setup starts them; an update or a second setup never does.
+        self.assertEqual(activity.count("TipGuide.encode(TipGuide.series("),1)
+        self.assertIn('if(snapshot["home_onboarding_done"]!=true)editor.putString(TipGuide.WAITING',activity)
+        for key in ("tips_waiting","tips_enabled","tip_search_seen","TipGuide"):self.assertNotIn(key,backup)
+        for call in ("SharedPreferences","startActivity","edit{","Card(","AlertDialog","Surface("):self.assertNotIn(call,tips)
+        # Every gesture has an action for screen readers, and motion can be off.
+        self.assertIn("onClick(label){act();true}",tips);self.assertIn("if(reducedMotion)null else rememberInfiniteTransition",tips)
     def test_icons_from_other_apps_are_asked_for_and_confirmed_by_android(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         ask=(base/"PinRequestActivity.kt").read_text();pins=(base/"PinnedShortcuts.kt").read_text()
@@ -216,7 +226,7 @@ class ManifestTests(unittest.TestCase):
     def test_setup_applies_nothing_before_it_is_finished(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         wizard=(base/"SetupWizard.kt").read_text();activity=(base/"HomeActivity.kt").read_text()
-        head=wizard[:wizard.index("internal fun LauncherTips")]
+        head=wizard[:wizard.index("internal fun GesturePractice")]
         for call in ("edit{","SharedPreferences","useWallpaper","startActivity","InfoCard(\"","Surface("):self.assertNotIn(call,head)
         finish=activity[activity.index("SetupWizard(SetupOptions.from"):activity.index("// The same menu composition survives")]
         self.assertLess(finish.index("if(completeSetup(options))"),finish.index("extras.personalWallpaper?.let{useWallpaper(it,false,quiet=true)}"))
@@ -999,7 +1009,7 @@ class ManifestTests(unittest.TestCase):
         activity=(base/"HomeActivity.kt").read_text()
         self.assertIn("iconSwipeAction(target.key)",activity)
         self.assertIn("if(action!=null)launchApp(action)",activity)
-        self.assertIn("acceptsSwipe={source->settled&&!drawer&&!editing",activity)
+        self.assertIn("acceptsSwipe={source->tip==null&&settled&&!drawer&&!editing",activity)
         engine=(base/"WebSearchEngine.kt").read_text()
         self.assertNotIn("const val ENDPOINT",engine)
         self.assertNotIn("goreecloud.com",engine)
