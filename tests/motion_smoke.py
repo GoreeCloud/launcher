@@ -249,17 +249,18 @@ def recommended_setup():
     tap("Finish setup without changing default")
     # The tips follow the first setup. They have their own test; here they are skipped like a person would.
     tap("Skip tips");wait_for("Home workspace","content-desc")
+def words(first):
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        for n in tree():
+            if (n.get("text") or "").replace("\n"," ").startswith(first):return n
+        time.sleep(.4)
+    raise AssertionError("Missing tip "+first)
+
 def exercise_tips():
     """After the first setup each tip waits for the real gesture, opens the real screen, comes once, and can be seen again."""
     waiting=lambda:[x for x in prefs_now().get("tips_waiting","").split(",") if x]
     run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-    def words(first):
-        deadline=time.monotonic()+30
-        while time.monotonic()<deadline:
-            for n in tree():
-                if (n.get("text") or "").replace("\n"," ").startswith(first):return n
-            time.sleep(.4)
-        raise AssertionError("Missing tip "+first)
     words("Swipe up for");assert waiting()==["apps","search","icon","edit"],"Unexpected series "+str(waiting())
     assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"Home below a tip is still announced"
     l,t,r,b=bounds(next(n for n in tree() if n.get("package")==PKG));w,h=r-l,b-t
