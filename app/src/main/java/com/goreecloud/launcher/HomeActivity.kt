@@ -4095,6 +4095,8 @@ class HomeActivity : ComponentActivity() {
         /** An item that a finger just moved is already where it belongs. */
         fun calm(now:Long)=dragging||now-handled<700
     }
+    /** Home is not drawn while the app drawer is open. What it showed before is kept, so that an app added there still lands. */
+    private val pageMemories=HashMap<String,PageMemory>()
     /** One Home page. Every shortcut, folder, default item and widget has its own grid cells. */
     @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(HomeLayout.Rows,()->Int)->Unit,
         edit:()->Unit,doubleTap:()->Unit,drawerLabel:String,openDrawer:()->Unit,openItem:(String,String,String,Rect?)->Unit,openBlock:(String,String,Rect?)->Unit,openWidget:(Int,Int)->Unit,resized:(String,Int,Int)->Unit,resizeDone:()->Unit){
@@ -4133,7 +4135,7 @@ class HomeActivity : ComponentActivity() {
                 }}
                 if(target!=null)Cell(target){Box(Modifier.fillMaxSize().padding(3.dp).background(Color.White.copy(alpha=.22f),RoundedCornerShape(20.dp)).border(2.dp,Color.White.copy(alpha=.72f),RoundedCornerShape(20.dp)))}
             }
-            val memory=remember(columns){PageMemory()}
+            val memory=remember(index,columns){pageMemories.getOrPut("$index:$columns:${twoHomes()}"){PageMemory()}}
             val ready=hasPersonalCatalog
             val tiles=cells.mapIndexedNotNull{i,k->k?.let{it to HomeGrid.Span(grid.row(i),i%columns)}}.toMap()
             val quiet=dragSource!=null
