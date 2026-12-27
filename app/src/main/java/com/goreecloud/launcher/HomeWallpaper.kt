@@ -88,6 +88,12 @@ internal object WallpaperLoader {
         val file=File(context.filesDir,if(draft)HomeWallpaper.draftFile(work) else HomeWallpaper.photoFile(work)).path
         return BitmapFactory.decodeFile(file)?.let{LoadedWallpaper(it.asImageBitmap(),HomeWallpaper.contrastDim(luminance(it)),soften(it).asImageBitmap())}
     }
+    /** A small picture for lists, without touching the full-size cache. */
+    fun small(context:Context,choice:String,photo:File):ImageBitmap?=when(choice){
+        HomeWallpaper.ANDROID->null
+        HomeWallpaper.PHOTO->BitmapFactory.decodeFile(photo.path,BitmapFactory.Options().apply{inSampleSize=4})?.asImageBitmap()
+        else->WallpaperCollection.designs.indexOfFirst{it.name==choice}.takeIf{it>=0}?.let{WallpaperCollection.load(context,it,360,800).asImageBitmap()}
+    }
     /** Earlier versions saved drawn wallpapers here. */
     private fun clearEarlier(context:Context){context.cacheDir.listFiles{f->f.name.startsWith("wallpaper-")}.orEmpty().forEach{it.delete()}}
     private fun loadOnce(context:Context,choice:String,work:Boolean,version:Int,width:Int,height:Int,place:PhotoPlace):LoadedWallpaper?{

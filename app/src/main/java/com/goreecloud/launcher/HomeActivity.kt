@@ -343,6 +343,8 @@ class HomeActivity : ComponentActivity() {
         if(photoPlacing?.work==true)photoPlacing=null
         WorkSpace.widgetIds(before).forEach{runCatching{widgetHost.deleteAppWidgetId(it)}}
         workSerial=null;activeWork=false;profileRevision++;revision++
+        if(undoVersion!=null)undoVersion=null
+        lifecycleScope.launch{savedVersions=withContext(Dispatchers.IO){versions.forgetWork();versions.all()}}
         if(gone)workPrompt="removed"
     }
     private fun workGone():Boolean{
@@ -522,6 +524,7 @@ class HomeActivity : ComponentActivity() {
             try{
                 val previous=withContext(Dispatchers.IO){
                     val bytes=LayoutBackup.encode(snapshot);saveRecovery(bytes)
+                    versions.save(snapshot,SavedLayout.Why.FILE,buildNumber(),System.currentTimeMillis())
                     // Portable recovery omits work identities, but a failed restore must roll back exact local page membership.
                     LayoutBackup.decode(bytes).toMutableMap().apply{
                         for(index in 0 until HomeDefaults.pageCount(snapshot)){
@@ -534,7 +537,7 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 }
-                recoveryAvailable=true
+                recoveryAvailable=true;savedVersions=withContext(Dispatchers.IO){versions.all()}
                 if(widgetsPresent()||rawPrefs.all!=snapshot){toast("Layout changed; retry restore");return@launch}
                 val saved=writeLayout(candidate)
                 if(saved){
@@ -547,6 +550,69 @@ class HomeActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){toast("Could not save a recovery copy; restore cancelled")}
             finally{recoveryBusy=false}
         }
+    }
+    private val versions by lazy{VersionStore(filesDir)}
+    private var savedVersions by mutableStateOf<List<SavedLayout.Copy>>(emptyList())
+    /** Offered for a short time after a reset or an earlier version. */
+    private var undoVersion by mutableStateOf<SavedLayout.Copy?>(null)
+    /** Keeps a copy of how Home looks now. A copy that cannot be written stops the change that asked for it. */
+    private suspend fun saveVersion(why:SavedLayout.Why):SavedLayout.Copy{
+        val snapshot=rawPrefs.all;val now=System.currentTimeMillis()
+        val copy=withContext(Dispatchers.IO){versions.save(snapshot,why,buildNumber(),now)}
+        savedVersions=withContext(Dispatchers.IO){versions.all()};freeWidgets();return copy
+    }
+    private fun buildNumber()=runCatching{androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName,0)).toInt()}.getOrDefault(0)
+    /** A widget that neither Home nor a saved copy refers to is given back to Android. */
+    private fun freeWidgets(){
+        if(rawPrefs.getInt("pending_widget",-1)>=0)return
+        val used=(SavedLayout.widgets(rawPrefs.all).values+savedVersions.flatMap{SavedLayout.widgets(it.values).values}).toSet()
+        runCatching{widgetHost.appWidgetIds}.getOrNull()?.filter{it !in used}?.forEach{runCatching{widgetHost.deleteAppWidgetId(it)}}
+    }
+    /** Read once at the start. The first start of a new build keeps how Home looked before it. */
+    private fun startVersions(){
+        val build=buildNumber();val last=rawPrefs.getInt("versions_build",-1)
+        lifecycleScope.launch{
+            savedVersions=withContext(Dispatchers.IO){versions.all()}
+            if(last!=build&&(last>=0||!SetupOptions.shouldShow(rawPrefs.all)))runCatching{saveVersion(SavedLayout.Why.UPDATE)}
+            if(last!=build)rawPrefs.edit{putInt("versions_build",build)}
+        }
+    }
+    /** Sorting pages in one go is one change. */
+    private fun savePageVersion(){
+        if(savedVersions.firstOrNull()?.let{it.why==SavedLayout.Why.PAGE&&System.currentTimeMillis()-it.time in 0..600_000L}==true)return
+        lifecycleScope.launch{runCatching{saveVersion(SavedLayout.Why.PAGE)}}
+    }
+    private fun goneApp(key:String):Boolean=if(WorkSpace.isWork(key))relatedCatalog?.available?.contains(SearchDiscovery.WORK)==true&&key !in workIndex else hasPersonalCatalog&&key !in appIndex
+    private fun versionChange(copy:SavedLayout.Copy)=SavedLayout.restore(rawPrefs.all,copy,::goneApp){id->runCatching{manager.getAppWidgetInfo(id)}.getOrNull()!=null}
+    private fun versionNotes(copy:SavedLayout.Copy)=VersionWords.changes(SavedLayout.difference(rawPrefs.all,copy,versionChange(copy)))
+    /** Makes Home look like [copy]. How it looks now is saved first unless this is the undo of that. */
+    private fun useVersion(copy:SavedLayout.Copy,why:SavedLayout.Why?,done:()->Unit={}){
+        if(!allowLayoutEdit()||recoveryBusy)return
+        if(rawPrefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
+        recoveryBusy=true
+        lifecycleScope.launch{
+            try{
+                val before=why?.let{saveVersion(it)};val raw=rawPrefs.all;val change=versionChange(copy);val then=raw-change.remove+change.put
+                val put=change.put.toMutableMap();val remove=change.remove.toMutableSet()
+                withContext(Dispatchers.IO){for(work in listOf(false,true)){
+                    if(HomeWallpaper.key(work) !in put&&HomeWallpaper.key(work) !in remove||HomeWallpaper.choice(then,work)!=HomeWallpaper.PHOTO)continue
+                    // Without its photo a copy shows the first wallpaper of that home.
+                    if(versions.usePhoto(copy,work))put[HomeWallpaper.versionKey(work)]=(raw[HomeWallpaper.versionKey(work)] as? Int?:0)+1
+                    else if(!java.io.File(filesDir,HomeWallpaper.photoFile(work)).isFile){put[HomeWallpaper.key(work)]=HomeWallpaper.default(work);put.remove(HomeWallpaper.placeKey(work))}
+                }}
+                if(!applyWork(WorkSpace.Change(put,remove))){toast("Could not save; nothing was changed");return@launch}
+                for(work in listOf(false,true))if(HomeWallpaper.choice(rawPrefs.all,work)!=HomeWallpaper.PHOTO)java.io.File(filesDir,HomeWallpaper.photoFile(work)).delete()
+                if(before==null){withContext(Dispatchers.IO){versions.delete(copy)};savedVersions=withContext(Dispatchers.IO){versions.all()}}
+                undoVersion=before;loadApps();revision++;homeRequest++;done()
+                if(before==null)toast("Everything is as it was")
+            }catch(e:CancellationException){throw e}catch(e:Exception){toast("Could not save a copy first; nothing was changed")}
+            finally{recoveryBusy=false}
+        }
+    }
+    private fun chooseStart(){
+        if(recoveryBusy)return
+        recoveryBusy=true
+        lifecycleScope.launch{try{saveVersion(SavedLayout.Why.CHOSEN);toast("This is your starting point now")}catch(e:CancellationException){throw e}catch(e:Exception){toast("Could not save it")}finally{recoveryBusy=false}}
     }
     private fun createRecovery(){
         if(recoveryBusy)return
@@ -663,7 +729,7 @@ class HomeActivity : ComponentActivity() {
         if(savedInstanceState==null)widgetRequest=fromWidget(intent)
         // A photo that was never used does not stay on the phone.
         for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()
-        loadApps()
+        startVersions();loadApps()
         setContent { Launcher() }
     }
     override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
@@ -1014,6 +1080,7 @@ class HomeActivity : ComponentActivity() {
             source[HomePageSettings.PRIMARY_KEY]=primary
             source[HomePageSettings.DEFAULT_KEY]=HomeDefaults.defaultPage(prefs.all)
         }
+        savePageVersion()
         val mapped=PageOrder.remap(source,order)
         val editor=prefs.edit()
         (0 until Workspace.MAX_PAGES).flatMap(PageOrder::keys).forEach{editor.remove(it)}
@@ -1079,6 +1146,7 @@ class HomeActivity : ComponentActivity() {
         options?.values()?.forEach{(key,value)->when(value){is String->editor.putString(key,value);is Boolean->editor.putBoolean(key,value);is Int->editor.putInt(key,value)}}
         // The tips follow the first setup. Going through setup again, or an update, does not bring them back.
         if(snapshot["home_onboarding_done"]!=true)editor.putString(TipGuide.WAITING,TipGuide.encode(TipGuide.series(options?.up?:prefs.getString("swipe_up","drawer")!!,options?.down?:prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN)!!)))
+        editor.putBoolean("setup_to_remember",true)
         if(!editor.putBoolean("home_onboarding_done",true).commit()){toast("Could not save setup; try again");return false}
         if(SetupOptions.fresh(snapshot))seed()
         revision++
@@ -1754,6 +1822,17 @@ class HomeActivity : ComponentActivity() {
             var deleteTarget by remember { mutableIntStateOf(-1) }
             var onboarding by rememberSaveable { mutableStateOf(SetupOptions.shouldShow(prefs.all)) }
             var tipsOpen by rememberSaveable { mutableStateOf(false) }
+            /** "reset" or "versions" while that page is open. */
+            var versionPage by rememberSaveable { mutableStateOf("") }
+            // What the person chose in setup is the starting point, with the Work home when setup made one.
+            LaunchedEffect(onboarding,appsLoading,workSerial,revision){
+                if(onboarding||appsLoading||!rawPrefs.getBoolean("setup_to_remember",false))return@LaunchedEffect
+                delay(1_200);if(runCatching{saveVersion(SavedLayout.Why.SETUP)}.isSuccess)rawPrefs.edit{remove("setup_to_remember")}
+            }
+            LaunchedEffect(undoVersion){if(undoVersion!=null){
+                val asked=if(Build.VERSION.SDK_INT>=29)getSystemService(android.view.accessibility.AccessibilityManager::class.java).getRecommendedTimeoutMillis(12_000,android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS) else 12_000
+                delay(asked.toLong());undoVersion=null
+            }}
             /** A tip asked for in Settings; it stands alone. */
             var askedTip by rememberSaveable { mutableStateOf<String?>(null) }
             var readyTip by remember { mutableStateOf<Tip?>(null) }
@@ -1989,7 +2068,7 @@ class HomeActivity : ComponentActivity() {
             val down=prefs.getString("swipe_down",SearchPresentation.DEFAULT_SWIPE_DOWN).takeIf{it in SetupOptions.gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN
             val double=prefs.getString("double_tap","none").takeIf{it in SetupOptions.gesturesFor("double_tap")}?: "none"
             val hidden=list("hidden")
-            LaunchedEffect(homeRequest) { if(homeRequest>0) { leavePhoto();requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false;askedTip=null; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
+            LaunchedEffect(homeRequest) { if(homeRequest>0) { leavePhoto();requestedPage=null;searchOverlay=null;closeDrawer();keyboard?.hide();editing=false;overview=false;settingsOpen=false;wallpapersOpen=false;tipsOpen=false;versionPage="";askedTip=null; dialog=""; pager.scrollToPage(homeTarget(defaultHomePage)) }
                 val asked=widgetRequest;widgetRequest=null
                 if(asked!=null&&!onboarding)when(asked.first){
                     LauncherWidgets.FAVORITES->{favoritesOnly=true;drawer=true}
@@ -1998,7 +2077,7 @@ class HomeActivity : ComponentActivity() {
                     LauncherWidgets.PIN->launchApp(asked.second)
                 }
             }
-            BackHandler(!onboarding&&!tipsOpen&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
+            BackHandler(!onboarding&&!tipsOpen&&versionPage.isEmpty()&&(dragSource!=null || drawer || editing || overview || settingsOpen || wallpapersOpen || page!=defaultHomePage)) {
                 when { dragSource!=null -> cancelCapturedDrag(); wallpapersOpen -> if(wallpaperChoice>=0)wallpaperChoice=-1 else wallpapersOpen=false; settingsOpen -> settingsOpen=false; drawer -> closeDrawer(); overview -> overview=false; editing -> {finishEditing();dragHint=""}; else -> scope.launch { pager.animateScrollToPage(homeTarget(defaultHomePage)) } }
             }
             val placing=photoPlacing
@@ -2015,7 +2094,7 @@ class HomeActivity : ComponentActivity() {
                     closeDrawer();searchOverlay=searchMode
                 }else gesture(action)
             })
-            val swipeModifier=if(!drawer&&!editing&&!overview&&!settingsOpen&&!wallpapersOpen&&!onboarding&&!tipsOpen&&dialog.isBlank()&&settled&&searchOverlay==null)Modifier.pointerInput(up,down,reducedMotion){
+            val swipeModifier=if(!drawer&&!editing&&!overview&&!settingsOpen&&!wallpapersOpen&&!onboarding&&!tipsOpen&&versionPage.isEmpty()&&dialog.isBlank()&&settled&&searchOverlay==null)Modifier.pointerInput(up,down,reducedMotion){
                 awaitEachGesture {
                     val start=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
                     val gate=GestureGate(viewConfiguration.touchSlop,70.dp.toPx())
@@ -2041,7 +2120,7 @@ class HomeActivity : ComponentActivity() {
                     }finally{pullPreview=0f}
                 }
             }else Modifier
-            val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen
+            val opaqueOverlay=settingsOpen||wallpapersOpen||onboarding||tipsOpen||versionPage.isNotEmpty()
             // A tip waits until Home is at rest and nothing else asks for attention.
             val tipPlace=TipGuide.Place(up,down,dragTargets.values.any{it.source=="page:$page"&&app(it.key)!=null},layoutLocked,twoHomes(),isWorkPage(page))
             val tipRest=!opaqueOverlay&&!drawer&&!overview&&!editing&&dialog.isBlank()&&searchOverlay==null&&placing==null&&dragSource==null&&pinRequest==null&&workPrompt.isBlank()&&rankingExit==null&&importCandidate==null&&
@@ -2178,7 +2257,7 @@ class HomeActivity : ComponentActivity() {
                     SettingGroup("Notification badges",listOf(
                         item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
                         item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Allowed" else "Not allowed yet"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
-                    SettingGroup("Privacy & recovery",listOf(item("Layout backup and restore","A layout file you keep"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Start the ranking again"){dialog="clearHistory"},item("Privacy & about","Version, privacy and licenses"){dialog="about"})+
+                    SettingGroup("Privacy & recovery",listOf(item("Reset to my setup","Back to how you chose it in setup"){if(allowLayoutEdit())versionPage="reset"},item("Earlier versions","Bring back how it looked before"){versionPage="versions"},item("Layout backup and restore","A layout file you keep"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Start the ranking again"){dialog="clearHistory"},item("Privacy & about","Version, privacy and licenses"){dialog="about"})+
                         if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                 )
             }
@@ -2242,6 +2321,22 @@ class HomeActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().then(if(softened)Modifier.blur(14.dp,androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier).safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).then(if(dialog=="folder"||placing!=null||tip!=null)Modifier.clearAndSetSemantics{} else Modifier).graphicsLayer{alpha=if(placing!=null&&(placing.moving||!placing.apps))0f else 1f}) {
                     if(onboarding){
                         Unit // Setup covers the whole window and is drawn below.
+                    }else if(versionPage.isNotEmpty()){
+                        val start=SavedLayout.start(savedVersions);val two=twoHomes()
+                        @Composable fun picture(values:Map<String,Any?>,copy:SavedLayout.Copy?):androidx.compose.ui.graphics.ImageBitmap?{
+                            val choice=HomeWallpaper.choice(values,false)
+                            return produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,choice,copy?.time,revision){value=withContext(Dispatchers.IO){runCatching{WallpaperLoader.small(this@HomeActivity,choice,copy?.let{versions.photoOf(it,false)}?:java.io.File(filesDir,HomeWallpaper.photoFile(false)))}.getOrNull()}}.value
+                        }
+                        val icons=remember(appIndex,workIndex){HashMap<String,androidx.compose.ui.graphics.ImageBitmap?>()}
+                        val icon={key:String->icons.getOrPut(key){app(key)?.icon?.let{runCatching{it.toBitmap(72,72).asImageBitmap()}.getOrNull()}}}
+                        val glyph:@Composable (String,Color,Dp)->Unit={kind,ink,size->Glyph(kind,ink,size)}
+                        if(versionPage=="reset"){
+                            val now=remember(revision){SavedLayout.values(rawPrefs.all)}
+                            val after=remember(start,revision){start?.let{val change=versionChange(it);now-change.remove+change.put}}
+                            ResetPage(two,remember(now){HomePicture.of(now)},picture(now,null),after?.let{HomePicture.of(it)},after?.let{picture(it,start)},
+                                remember(start,revision){start?.let{SavedLayout.difference(rawPrefs.all,it,versionChange(it)).lostWidgets}?.takeIf{it>0}?.let{listOf(if(it==1)"1 widget must be added again" else "$it widgets must be added again")}.orEmpty()},recoveryBusy,icon,
+                                {versionPage=""},{start?.let{useVersion(it,SavedLayout.Why.RESET){settingsOpen=false}}},::chooseStart,{if(allowLayoutEdit()){versionPage="";settingsOpen=false;onboarding=true}},glyph)
+                        }else VersionsPage(savedVersions,{copy->picture(copy.values,copy)},::versionNotes,recoveryBusy,{versionPage=""},{useVersion(it,SavedLayout.Why.EARLIER){settingsOpen=false}},glyph)
                     }else if(tipsOpen){
                         fun again(which:Tip){askedTip=which.id;tipsOpen=false;settingsOpen=false;overview=false;closeDrawer();requestedPage=if(twoHomes())WorkSpace.PERSONAL_PAGE else primaryHomePage()}
                         val folderDropsOn=prefs.getBoolean("folder_drop_enabled",false)
@@ -2595,6 +2690,12 @@ class HomeActivity : ComponentActivity() {
                         }
                     }){endTip(true)}
                 }
+                undoVersion?.takeIf{!opaqueOverlay&&!drawer&&!overview&&searchOverlay==null&&dialog.isBlank()&&placing==null}?.let{before->GlassTheme{
+                    Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start=16.dp,end=16.dp,bottom=112.dp).fillMaxWidth().heightIn(min=60.dp).glass(RoundedCornerShape(30.dp)).padding(start=22.dp,end=8.dp).semantics{liveRegion=LiveRegionMode.Polite},verticalAlignment=Alignment.CenterVertically){
+                        Text(if(before.why==SavedLayout.Why.RESET)"Back to your setup" else "An earlier version is back",Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+                        TextButton({undoVersion=null;useVersion(before,null)},enabled=!recoveryBusy){Text("Undo")}
+                    }
+                }}
                 if(placing!=null)PhotoPlacementLayer(placing,if(!twoHomes())"Use on Home" else if(placing.work)"Use for Work" else "Use for Personal",{kind,ink->Glyph(kind,ink)},{leavePhoto();scopeWork=placing.work;wallpapersOpen=true}){usePlacedPhoto(placing)}
                 if(onboarding){
                     val candidate=remember{workCandidate()}

@@ -249,7 +249,14 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("File(filesDir,HomeWallpaper.draftFile(true)).delete()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
         # A picked photo waits in its own file, is saved only by the button, and never outlives a restart.
         self.assertIn('fun placeKey(work:Boolean)=key(work)+"_place"',wallpaper);self.assertIn("File(context.filesDir,HomeWallpaper.draftFile(work));val part=",wallpaper)
-        self.assertEqual(activity.count("HomeWallpaper.placeKey("),3);self.assertIn("for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()",activity)
+        # Three places for the own photo, and one that drops it when a saved copy has lost its photo.
+        self.assertEqual(activity.count("HomeWallpaper.placeKey("),4);self.assertIn("for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()",activity)
+    def test_saved_versions_stay_private_and_lose_work_with_the_profile(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();saved=(base/"SavedLayout.kt").read_text();store=(base/"VersionStore.kt").read_text()
+        self.assertIn("versions.forgetWork()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
+        self.assertIn('key=="hidden"||key=="favorites"||key=="launcher_layout_mode"||key.startsWith("search_")',saved)
+        for word in ("getExternal","contentResolver","Uri","http"):self.assertNotIn(word,store);self.assertNotIn(word,saved)
     def test_work_brief_counts_notifications_without_reading_them(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();brief=(base/"WorkBrief.kt").read_text();badges=(base/"NotificationBadges.kt").read_text()
