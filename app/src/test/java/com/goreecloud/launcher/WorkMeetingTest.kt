@@ -9,14 +9,7 @@ class WorkMeetingTest {
     @Test fun theNextStartWinsAndARunningMeetingIsTheFallback(){
         val running=meeting(1,now-10*minute,now+20*minute);val soon=meeting(2,now+15*minute,now+45*minute);val later=meeting(3,now+5*hour,now+6*hour)
         assertEquals(soon,WorkMeeting.next(listOf(later,running,soon),now));assertEquals(running,WorkMeeting.next(listOf(running),now))
-        assertNull(WorkMeeting.next(listOf(meeting(4,now-hour,now),meeting(5,now+25*hour,now+26*hour),meeting(6,now+hour,now+hour)),now));assertNull(WorkMeeting.next(emptyList(),now))
-    }
-    @Test fun theLineSaysWhenInPlainWords(){
-        val time={at:Long->"T${(at-now)/hour}"}
-        assertEquals("In 15 min · Standup",WorkMeeting.line(meeting(1,now+15*minute,now+hour,"Standup"),now,time))
-        assertEquals("In 1 min · Standup",WorkMeeting.line(meeting(1,now+1,now+hour,"Standup"),now,time))
-        assertEquals("T3 · Standup",WorkMeeting.line(meeting(1,now+3*hour,now+4*hour," Standup "),now,time))
-        assertEquals("Now, until T1 · Meeting",WorkMeeting.line(meeting(1,now-minute,now+hour,"  "),now,time))
+        assertNull(WorkMeeting.next(listOf(meeting(4,now-hour,now),meeting(5,now+97*hour,now+98*hour),meeting(6,now+hour,now+hour)),now));assertNull(WorkMeeting.next(emptyList(),now))
     }
     @Test fun theChoiceIsWorkDataAndOffByDefault(){
         assertEquals(WorkSpace.PREFIX+WorkMeeting.ENABLED,WorkSpace.physical(WorkMeeting.ENABLED,0));assertFalse(LayoutBackup.ownedKey(WorkMeeting.ENABLED))

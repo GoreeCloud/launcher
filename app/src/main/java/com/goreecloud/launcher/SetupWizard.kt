@@ -142,7 +142,7 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
                             OptionChoices("Menus and settings",listOf("light","dark"),if(options.light)"light" else "dark",{if(it=="light")"Light" else "Dark"}){options=options.copy(light=it=="light")}
                         }
                         5->{
-                            StepTitle("At a glance","GoreeCloud Glance is on Personal"+if(hasWork)", Work Brief on Work." else ".")
+                            StepTitle("At a glance","GoreeCloud Glance is on Personal"+if(hasWork)", your workday on Work." else ".")
                             if(state.weatherReady)Text("Local weather is on.",style=MaterialTheme.typography.bodyLarge)
                             else{
                                 SwitchRow("Local weather","Android asks for approximate location. Open-Meteo gets a rounded position only while Home is visible.",extras.weather){extras=extras.copy(weather=it)}

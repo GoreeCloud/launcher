@@ -30,13 +30,14 @@ internal object HomeSurface {
     const val GLANCE_KEY="glance_surface"
     const val BRIEF_KEY=WorkSpace.BRIEF+"_surface"
     val glance=linkedMapOf("weather" to "Weather picture","transparent" to "Transparent","frosted" to "Frosted","blur" to "Blur","glass" to "Glass")
-    val brief=linkedMapOf("glass" to "Glass","frosted" to "Frosted","tinted" to "Tinted","blur" to "Blur","solid" to "Solid")
-    fun key(card:String)=if(card==WorkSpace.BRIEF)BRIEF_KEY else GLANCE_KEY
-    fun choices(card:String)=if(card==WorkSpace.BRIEF)brief else glance
+    /** One material for all Work widgets. */
+    val brief=linkedMapOf("warm" to "Warm glass","glass" to "Glass","frosted" to "Frosted","tinted" to "Tinted","blur" to "Blur","solid" to "Solid")
+    fun key(card:String)=if(card in WorkSpace.widgets)BRIEF_KEY else GLANCE_KEY
+    fun choices(card:String)=if(card in WorkSpace.widgets)brief else glance
     fun of(raw:Map<String,*>,card:String)=(raw[key(card)] as? String)?.takeIf{it in choices(card)}?:choices(card).keys.first()
     val dark=Color(0xFF101C26)
     /** Styles that show the softened wallpaper through them. */
-    val sampled=setOf("blur","frosted","weather")
+    val sampled=setOf("blur","frosted","weather","warm")
     fun ink(style:String)=if(style=="frosted")Color(0xFF14222C) else Color.White
     /** The covering colors, top and bottom. The weather picture uses its own scene. */
     fun cover(style:String,picture:Boolean=false):List<Color> =when(style){
@@ -46,6 +47,7 @@ internal object HomeSurface {
         "tinted"->listOf(Color(0xE3205260),Color(0xEB15343F))
         "solid"->listOf(dark,dark)
         "blur"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.64f))
+        "warm"->if(picture)listOf(Color(0x99221E20),Color(0xBD141216)) else listOf(Color(0xD0221E20),Color(0xDB141216))
         "glass"->listOf(dark.copy(alpha=.60f),dark.copy(alpha=.70f))
         // Beside the weather picture the other tiles are clear, dark glass.
         else->if(picture)listOf(dark.copy(alpha=.60f),dark.copy(alpha=.66f)) else listOf(Color(0xD014222C),Color(0xB814222C))

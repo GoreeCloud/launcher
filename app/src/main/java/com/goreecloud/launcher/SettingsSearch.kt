@@ -6,7 +6,7 @@ internal object SettingsSearch {
     private val aliases = mapOf(
         "Work profile" to "work home two homes company",
         "GoreeCloud Glance" to "clock time weather date widget at a glance",
-        "Work Brief" to "notifications waiting widget",
+        "Workday" to "work brief meeting calendar widget","Waiting" to "work brief notifications widget","Work switch" to "work brief pause widget",
         "Next Work meeting" to "calendar event",
         "Home app selection" to "ranking most used recent manual",
         "Wallpapers" to "background picture photo",

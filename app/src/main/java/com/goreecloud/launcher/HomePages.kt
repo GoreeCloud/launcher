@@ -22,13 +22,36 @@ internal object HomePages {
         return buildList{
             if(HomeCompanions.enabled(all,HomeCompanions.GLANCE)&&HomeCompanions.page(all,HomeCompanions.GLANCE)==page)
                 add(HomeGrid.Block(HomeCompanions.GLANCE,saved(HomeCompanions.GLANCE),columns,2,HomeGrid.Near.TOP))
-            if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))add(HomeGrid.Block(WorkSpace.BRIEF,saved(WorkSpace.BRIEF),columns,2,HomeGrid.Near.TOP))
+            if(page==WorkSpace.PAGE)WorkSpace.widgets.filter{HomeCompanions.enabled(all,it)}.forEach{key->
+                val (w,h,col)=when(key){WorkSpace.BRIEF->Triple(columns,2,0);WorkSpace.WAITING->Triple((columns-2).coerceAtLeast(2),1,0);else->Triple(2,1,columns-2)}
+                add(HomeGrid.Block(key,saved(key),w,h,HomeGrid.Near.TOP,col))
+            }
             for(slot in 0 until WidgetSlots.CAPACITY)if((all[WidgetSlots.idKey(page,slot)] as? Int?:-1)>=0){
                 val bottom=WidgetSlots.bottom(slot,all["widget_bottom_$page"] as? Boolean?:false)
                 add(HomeGrid.Block(widgetBlock(slot),saved(widgetBlock(slot)),columns,HomeGrid.rowsFor(all[WidgetSlots.heightKey(page,slot)] as? Int?:120),
                     if(bottom)HomeGrid.Near.BOTTOM else HomeGrid.Near.TOP))
             }
             HomeCompanions.folders(all,page).forEach{add(HomeGrid.Block(it,saved(it),1,1,HomeGrid.Near.ABOVE_APPS))}
+        }
+    }
+    fun grid(all:Map<String,*>,page:Int):HomeGrid.Page{
+        val tiles=Workspace.decode(all[Workspace.pageKey(page)] as? String?:"")
+        return HomeGrid.arrange(columns(all),WorkspaceSlots.arrange(tiles,all[WorkspaceSlots.key(page)] as? String?:"",rows(all),columns(all)),blocks(all,page))
+    }
+    /**
+     * Work homes from before the three widgets had one card. The new ones join only where they fit without moving anything;
+     * the result names those that stay off. Someone who hid the card does not get them either.
+     */
+    fun withoutRoom(all:Map<String,*>):List<String>{
+        val added=listOf(WorkSpace.WAITING,WorkSpace.SWITCH)
+        if(!twoHomes(all))return emptyList()
+        if(!HomeCompanions.enabled(all,WorkSpace.BRIEF))return added
+        var now=all+added.associateWith{false};val before=grid(now,WorkSpace.PAGE)
+        return added.filter{key->
+            val next=now+(key to true);val page=grid(next,WorkSpace.PAGE)
+            val fits=page.lead==before.lead&&page.tail==before.tail&&before.positions.all{(k,span)->page.positions[k]==span}
+            if(fits)now=next
+            !fits
         }
     }
     /** What to save so that [key] stands on the first free place of a page and nothing else moves. Null when the page is full. */
