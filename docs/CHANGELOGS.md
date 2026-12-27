@@ -8,6 +8,7 @@
 - **Search bar in the app drawer:** always at the top, with sort and filter inside. It replaces the row of buttons. The keyboard opens only when you tap it, and Enter opens the first app. Sort opens a small panel. Filter offers favorites, categories and, with one home, profiles; a dot shows when a filter is on. Launcher Settings are in the same panel. The founder approved the drawing on December 27, 2026.
 - The setting for showing categories is gone, because the filter always offers them.
 - **Wallpapers:** all twenty are new. Personal has ten beaches: Golden Hour, Shoreline, Balance, Nautilus, Palm Shade, Lagoon, First Sail, Dune Path, Sea Glass and Moonlit Tide. Work has ten scenes of the earth: Clay Steps, Dunes, Canyon, Terracotta, Olive Shade, Raked Sand, Agate, Tree Rings, Layers of Earth and Forest Mist. A home that used an earlier design gets the first of its set; an own photo and the Android wallpaper stay. The founder approved them on December 27, 2026.
+- Wallpapers are shown brighter and closer to their real colors. The names below the icons have a softer, stronger shadow instead.
 
 ## Unreleased — 0.20.35 (82) — animations of its own and icon masking
 

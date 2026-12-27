@@ -104,12 +104,14 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
 @Composable internal fun WorkWaitingWidget(access:Boolean,total:Int,apps:List<BriefApp>,spoken:String,look:WorkLook,launch:(String)->Unit,allow:()->Unit,interaction:Modifier)=
     WorkTile(look,"Waiting",spoken,interaction){
         val flat=maxHeight<76.dp
-        val size=if(flat)minOf(40.dp,maxHeight-14.dp) else (maxHeight-62.dp).coerceIn(34.dp,44.dp)
+        // In a low row the count is a little smaller, so that the icons keep their size.
+        val low=maxHeight<96.dp
+        val size=if(flat)minOf(40.dp,maxHeight-14.dp) else if(low)(maxHeight-47.dp).coerceIn(28.dp,40.dp) else (maxHeight-62.dp).coerceIn(34.dp,44.dp)
         @Composable fun Head()=Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
             when{
-                !access->Words("Turn on counts",14f,look.ink,FontWeight.SemiBold,Modifier.clip(CircleShape).background(look.ink.copy(alpha=.16f)).clickable(role=Role.Button,onClickLabel="Turn on notification counts",onClick=allow).padding(horizontal=14.dp,vertical=6.dp))
+                !access->Words("Turn on counts",14f,look.ink,FontWeight.SemiBold,Modifier.clip(CircleShape).background(look.ink.copy(alpha=.16f)).clickable(role=Role.Button,onClickLabel="Turn on notification counts",onClick=allow).padding(horizontal=13.dp,vertical=if(low)2.dp else 6.dp))
                 total==0->{look.glyph("check",look.accent,19.dp);Words("Nothing is waiting",14.5f,look.ink,FontWeight.Medium)}
-                else->{Words(BadgeCounts.label(total),26f,look.ink,FontWeight.SemiBold,Modifier.alignByBaseline());Words("waiting",14.5f,look.soft,FontWeight.Medium,Modifier.alignByBaseline())}
+                else->{Words(BadgeCounts.label(total),if(low)20f else 26f,look.ink,FontWeight.SemiBold,Modifier.alignByBaseline());Words("waiting",14.5f,look.soft,FontWeight.Medium,Modifier.alignByBaseline())}
             }
         }
         @Composable fun Apps(room:Dp)=Row(horizontalArrangement=Arrangement.spacedBy(11.dp)){
@@ -129,7 +131,7 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
         val room=maxWidth-32.dp
         if(flat)Row(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Box(Modifier.weight(1f)){Head()};if(this@WorkTile.maxWidth>=220.dp)Box{Apps(room*.5f);Counts(room*.5f)}
-        }else Column(Modifier.fillMaxSize().padding(start=16.dp,end=12.dp,top=10.dp,bottom=11.dp),verticalArrangement=Arrangement.SpaceBetween){Head();Box{Apps(room);Counts(room)}}
+        }else Column(Modifier.fillMaxSize().padding(start=16.dp,end=12.dp,top=if(low)8.dp else 10.dp,bottom=if(low)9.dp else 11.dp),verticalArrangement=Arrangement.SpaceBetween){Head();Box{Apps(room);Counts(room)}}
     }
 
 /** Turns Work off for the day. The switch is always on here, because a paused Work home has its own page with the way back. */

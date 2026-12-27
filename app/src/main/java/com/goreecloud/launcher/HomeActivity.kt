@@ -2550,7 +2550,7 @@ class HomeActivity : ComponentActivity() {
                             if(activeWork)null else "Show" to listOf(
                                 DrawerChoice("All apps",!favoritesOnly){favoritesOnly=false},
                                 DrawerChoice("Favorites",favoritesOnly,"star"){favoritesOnly=true;drawerCategory=null;drawerProfile=null}),
-                            "Category" to listOf(DrawerChoice("All",drawerCategory==null){drawerCategory=null})+categories.map{DrawerChoice(it,drawerCategory==it){drawerCategory=it}},
+                            if(categories.size<2)null else "Category" to listOf(DrawerChoice("All",drawerCategory==null){drawerCategory=null})+categories.map{DrawerChoice(it,drawerCategory==it){drawerCategory=it}},
                             if(twoHomes())null else "Profile" to buildList{
                                 fun pick(kind:String?){drawerProfile=kind;drawerCategory=null;favoritesOnly=false}
                                 add(DrawerChoice("All profiles",drawerProfile==null&&!favoritesOnly){pick(null)});add(DrawerChoice("Personal",drawerProfile==SearchDiscovery.STANDARD){pick(SearchDiscovery.STANDARD)})
@@ -3894,7 +3894,7 @@ class HomeActivity : ComponentActivity() {
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center,overflow=TextOverflow.Ellipsis)
                 else Text(a.label,color=fg,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                     style=LocalTextStyle.current.copy(shadow=if(stableHome)
-                        androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha=.75f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null))
+                        HOME_TEXT_SHADOW else null))
             }
         }
     }
@@ -4276,7 +4276,7 @@ class HomeActivity : ComponentActivity() {
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             FolderPreview(members)
             if(FolderPreferences.from(prefs.all).title)Text(name,color=Color.White,fontSize=12.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
-                textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=androidx.compose.ui.graphics.Shadow(Color.Black,androidx.compose.ui.geometry.Offset(0f,1f),3f)))
+                textAlign=TextAlign.Center,style=LocalTextStyle.current.copy(shadow=HOME_TEXT_SHADOW))
         }
     }
     @OptIn(ExperimentalFoundationApi::class)

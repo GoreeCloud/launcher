@@ -65,8 +65,8 @@ internal object HomeWallpaper {
     }
     /** Personal stays solid below a Work image, so the swipe never shows a dark gap between them. */
     fun personalAlpha(share:Float,workDrawn:Boolean)=if(share>=1f)0f else if(workDrawn)1f else 1f-share
-    /** White labels need a darker picture behind them. */
-    fun contrastDim(luminance:Float)=((luminance-.42f)*.6f).coerceIn(0f,.34f)
+    /** White labels need a darker picture behind them. Only a very bright picture is shaded much, because the labels have their own shadow. */
+    fun contrastDim(luminance:Float)=(((luminance-.42f)/.58f).coerceIn(0f,1f)).let{Math.pow(it.toDouble(),1.4).toFloat()*.34f}
 }
 
 internal class LoadedWallpaper(val image:ImageBitmap,val contrastDim:Float,val soft:ImageBitmap)

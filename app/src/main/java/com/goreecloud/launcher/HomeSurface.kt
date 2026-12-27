@@ -96,3 +96,5 @@ internal object HomeSurface {
     androidx.compose.foundation.layout.Box(modifier.homeSurface(style,TILE_RADIUS,picture),content=content)
 internal val TILE_RADIUS=28.dp
 internal val TILE_GAP=8.dp
+/** Names on Home stand on the bare wallpaper. A wide, soft shadow keeps them readable on bright sand without darkening the whole picture. */
+internal val HOME_TEXT_SHADOW=Shadow(Color.Black.copy(alpha=.9f),Offset(0f,1.5f),7f)
