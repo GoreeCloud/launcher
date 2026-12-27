@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** A small picture of a home: its wallpaper, icons and dock where they stand. */
-internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<String>>,val dock:List<String>){
+internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<String>>,val dock:List<String>,val glance:Boolean=false){
     companion object{
         fun of(values:Map<String,*>,work:Boolean=false):HomePicture{
             val prefix=if(work)WorkSpace.PREFIX else "";val columns=HomePages.columns(values);val rows=HomePages.rows(values)
@@ -34,7 +34,8 @@ internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<S
             val tiles=Workspace.decode(values[prefix+Workspace.pageKey(page)] as? String?:"")
             val cells=WorkspaceSlots.arrange(tiles,values[prefix+WorkspaceSlots.key(page)] as? String?:"",rows,columns)
             val shown=buildMap{cells.forEachIndexed{index,item->if(item!=null&&index<rows*columns)put(index,if(item.startsWith("folder:"))Workspace.decode(values["members_$item"] as? String?:"").take(4) else listOf(item))}}
-            return HomePicture(columns,rows,shown,(values[if(work)WorkSpace.DOCK else "dock"] as? String).orEmpty().lines().filter{it.isNotBlank()}.take(DockLayout.slots(values["dock_slots"] as? Int?:DockLayout.DEFAULT_SLOTS)))
+            val glance=!work&&HomeCompanions.enabled(values,HomeCompanions.GLANCE)&&HomeCompanions.page(values,HomeCompanions.GLANCE)==page
+            return HomePicture(columns,rows,shown,(values[if(work)WorkSpace.DOCK else "dock"] as? String).orEmpty().lines().filter{it.isNotBlank()}.take(DockLayout.slots(values["dock_slots"] as? Int?:DockLayout.DEFAULT_SLOTS)),glance)
         }
     }
 }
@@ -43,6 +44,10 @@ internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<S
     Column(Modifier.width(width).semantics(mergeDescendants=true){},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
         Box(Modifier.fillMaxWidth().aspectRatio(.54f).clip(RoundedCornerShape(22.dp)).background(scheme.surfaceVariant)){
             if(wallpaper!=null)Image(wallpaper,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            if(picture.glance&&(0 until minOf(2,picture.rows)*picture.columns).none{it in picture.cells})Row(Modifier.padding(9.dp).fillMaxWidth().height(width*.36f),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                val tile=Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha=.30f))
+                Box(Modifier.weight(1.3f).fillMaxHeight()){Box(tile)};Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(3.dp)){Box(Modifier.weight(1f)){Box(tile)};Box(Modifier.weight(1f)){Box(tile)}}
+            }
             Column(Modifier.fillMaxSize().padding(8.dp)){
                 for(row in 0 until picture.rows)Row(Modifier.weight(1f).fillMaxWidth()){
                     for(column in 0 until picture.columns)Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.Center){
@@ -70,10 +75,10 @@ internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<S
         Column{Text(title,Modifier.semantics{heading()},style=MaterialTheme.typography.headlineSmall);Text(detail,style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
     }
 }
-@Composable private fun PageButtons(first:String,second:String,busy:Boolean,cancel:()->Unit,run:()->Unit){
+@Composable private fun PageButtons(first:String,second:String,busy:Boolean,useful:Boolean,cancel:()->Unit,run:()->Unit){
     FlowRow(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.End),verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedButton(cancel,Modifier.heightIn(min=52.dp).weight(1f),enabled=!busy){Text(first)}
-        Button(run,Modifier.heightIn(min=52.dp).weight(1.5f),enabled=!busy){Text(second,textAlign=TextAlign.Center)}
+        Button(run,Modifier.heightIn(min=52.dp).weight(1.5f),enabled=!busy&&useful){Text(second,textAlign=TextAlign.Center)}
     }
 }
 @Composable private fun Line(kind:String,words:String,strong:Boolean,glyph:@Composable (String,Color,Dp)->Unit){
@@ -110,7 +115,7 @@ internal class HomePicture(val columns:Int,val rows:Int,val cells:Map<Int,List<S
         }
         if(setup!=null){
             Text("How it looks now is saved first.",Modifier.fillMaxWidth().padding(top=8.dp),style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant,textAlign=TextAlign.Center)
-            PageButtons("Cancel","Reset to my setup",busy,close,reset)
+            PageButtons("Cancel","Reset to my setup",busy,true,close,reset)
         }else Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Button(choose,Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy){Text("Use how it looks now")}
             OutlinedButton(again,Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy){Text("Go through setup again")}
@@ -123,8 +128,9 @@ internal object VersionWords{
         SavedLayout.Why.SETUP->"Your setup";SavedLayout.Why.CHOSEN->"Your starting point";SavedLayout.Why.RESET->"Before a reset";SavedLayout.Why.EARLIER->"Before an earlier version was used"
         SavedLayout.Why.FILE->"Before a layout file was loaded";SavedLayout.Why.PAGE->"Before a page changed";SavedLayout.Why.UPDATE->"Before the update to Build ${copy.build}"
     }
+    val NOTHING=listOf("Nothing. It looks the same as now.")
     /** Said only when it is true. */
-    fun changes(d:SavedLayout.Difference):List<String> =if(!d.other)listOf("Nothing. It looks the same as now.") else buildList{
+    fun changes(d:SavedLayout.Difference):List<String> =if(!d.other)NOTHING else buildList{
         if(d.apps>0)add(if(d.apps==1)"1 app returns to its old place" else "${d.apps} apps return to their old places")
         d.folders.forEach{add("The folder “$it” comes back")}
         d.wallpapers.forEach{add("Wallpaper: "+if(it==HomeWallpaper.PHOTO)"your photo" else if(it==HomeWallpaper.ANDROID)"the one of your phone" else it)}
@@ -161,6 +167,6 @@ internal object VersionWords{
                 Row(Modifier.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){glyph("clock",scheme.primary,20.dp);Text("How it looks now is saved first, so you can return to it.",style=MaterialTheme.typography.bodySmall,color=scheme.onSurfaceVariant)}
             }
         }
-        copies.firstOrNull{it.time==chosen}?.let{copy->PageButtons("Cancel","Use this version",busy,close){use(copy)}}
+        copies.firstOrNull{it.time==chosen}?.let{copy->PageButtons("Cancel","Use this version",busy,changes(copy)!=VersionWords.NOTHING,close){use(copy)}}
     }
 }
