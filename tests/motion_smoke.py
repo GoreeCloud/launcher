@@ -98,6 +98,22 @@ def wait_for(label,key="text",timeout=25,all_packages=False):
         time.sleep(.35)
     print("Visible launcher labels:",[(n.get("text"),n.get("content-desc"),n.get("long-clickable")) for n in tree() if n.get("text") or n.get("content-desc")][:40],flush=True)
     raise AssertionError("Missing "+label)
+def menu_of(node):
+    """Hold an icon and return the words in its menu."""
+    x,y=center(node);touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc")
+    return {n.get("text") for n in tree() if n.get("text")}
+def answer_uninstall(confirm):
+    """Answer Android's own question. The launcher must not remove anything without it."""
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        nodes=[n for n in tree(True) if (n.get("package") or "").endswith("packageinstaller")]
+        for n in nodes:
+            if n.get("clickable")=="true" and (n.get("resource-id")=="android:id/button"+("1" if confirm else "2") or n.get("text") in (("OK","Uninstall") if confirm else ("Cancel",))):
+                x,y=center(n);touch("tap",x,y);return
+        time.sleep(.5)
+    raise AssertionError("Android did not ask before uninstalling")
+def installed(package,user=0):
+    return "package:"+package in run("shell","pm","list","packages","--user",str(user),package).split()
 def assert_secure_window(expected):
     dump=run("shell","dumpsys","window","windows")
     focus=re.search(r"mCurrentFocus=Window\{([0-9a-f]+)\b",dump)
@@ -247,6 +263,47 @@ def recommended_setup():
     tap("Manual")
     for title in ("Look","At a glance","Try the gestures","Ready"):tap("Continue");wait_for(title)
     tap("Finish setup without changing default")
+    # The tips follow the first setup. They have their own test; here they are skipped like a person would.
+    tap("Skip tips");wait_for("Home workspace","content-desc")
+def words(first):
+    deadline=time.monotonic()+30
+    while time.monotonic()<deadline:
+        for n in tree():
+            if (n.get("text") or "").replace("\n"," ").startswith(first):return n
+        time.sleep(.4)
+    raise AssertionError("Missing tip "+first)
+
+def exercise_tips():
+    """After the first setup each tip waits for the real gesture, opens the real screen, comes once, and can be seen again."""
+    waiting=lambda:[x for x in prefs_now().get("tips_waiting","").split(",") if x]
+    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+    words("Swipe up for");assert waiting()==["apps","search","icon","edit"],"Unexpected series "+str(waiting())
+    assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"Home below a tip is still announced"
+    l,t,r,b=bounds(next(n for n in tree() if n.get("package")==PKG));w,h=r-l,b-t
+    # A tap or the wrong direction opens nothing.
+    touch("tap",w//2,h*7//10);touch("swipe",w//2,h*3//10,w//2,h*6//10,250);time.sleep(1);words("Swipe up for")
+    touch("swipe",w//2,h*3//4,w//2,h*4//10,250);time.sleep(2)
+    assert waiting()==["search","icon","edit"],"The first tip did not end with the gesture"
+    run("shell","input","keyevent","BACK");words("Swipe down")
+    touch("swipe",w//2,h*3//10,w//2,h*6//10,250);wait_for("Universal Search query","content-desc");assert waiting()==["icon","edit"]
+    run("shell","am","start","-W","--user","0","-a","android.intent.action.MAIN","-c","android.intent.category.HOME","-n",PKG+"/.HomeActivity")
+    words("Hold an icon")
+    # Holding next to the icon does nothing; holding the icon opens its own menu.
+    touch("swipe",w//2,h*3//20,w//2,h*3//20,900);time.sleep(1);assert waiting()==["icon","edit"]
+    for y in range(h*55//100,h*80//100,h//50):
+        for x in (w//2,w*3//10,w*7//10):
+            if waiting()!=["icon","edit"]:break
+            touch("swipe",x,y,x,y,800)
+        if waiting()!=["icon","edit"]:break
+    wait_for("Close app shortcuts","content-desc");assert waiting()==["edit"];tap("Close app shortcuts","content-desc")
+    words("Hold a free spot");touch("swipe",w//2,h*55//100,w//2,h*55//100,900);wait_for("Home Editor");assert waiting()==[]
+    run("shell","input","keyevent","BACK");wait_for("Home workspace","content-desc");time.sleep(2)
+    assert not any("Skip tips"==n.get("text") for n in tree()),"A tip came back"
+    run("shell","am","force-stop",PKG);run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc",timeout=45);time.sleep(2)
+    assert not any("Skip tips"==n.get("text") for n in tree()),"The tips started again after a restart"
+    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Home Editor");tap("Settings");settings_item("Tips");wait_for("Show tips when they help")
+    tap("All your apps");words("Swipe up for");tap("Got it");wait_for("Home workspace","content-desc")
+    print("PASS tips: four in a row on the real screens, once, skippable by gesture and shown again from Settings",flush=True)
 def exercise_setup(expected_pins=None):
     pins_before_setup=expected_pins
     weather_before={k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}
@@ -593,9 +650,11 @@ def exercise_work_home():
         tap(fixture,"content-desc");assert resumed_user()==profile,"Work home opened the wrong profile"
         print("PASS Work home setup moves only Work pins and opens Work apps without badges",flush=True)
         # Each home has its own wallpaper; choosing one leaves the other and Android alone.
-        start();wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
+        # Back on Personal, one tip shows where Work is. It goes away for good.
+        start();words("Swipe sideways");tap("Got it");wait_saved(lambda p:"work" not in p.get("tips_waiting",""),"The Work tip was not remembered as seen")
+        wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
-        wait_for("Doorways · in use");assert not any(n.get("text")=="Open Home" for n in tree()),"Work offers a Personal design"
+        wait_for("Morning Desk · in use");assert not any(n.get("text")=="Open Home" for n in tree()),"Work offers a Personal design"
         tap("Personal");wait_for("Homeward · in use");tap("Open Home");tap("Use for Personal");wait_for("Open Home · in use")
         wait_saved(lambda p:p.get("wallpaper")=="Open Home" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
         print("PASS separate Personal and Work wallpapers",flush=True)
@@ -652,6 +711,13 @@ def exercise_work_home():
         run("shell","am","start-user","-w",str(profile));run("shell","am","force-stop",PKG);start()
         wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc");wait_for(fixture,"content-desc",timeout=45)
         print("PASS paused Work keeps two homes and returns unchanged",flush=True)
+        # Uninstall is about the profile of the icon only. Without its last GoreeCloud app, Work loses the folder and Personal keeps its own.
+        wait_for("Default folder GoreeCloud","content-desc");hold(fixture);tap("Uninstall");answer_uninstall(True);deadline=time.monotonic()+40
+        while (installed(PKG+".qa",profile) or any(n.get("content-desc") in (fixture,"Default folder GoreeCloud") for n in tree())) and time.monotonic()<deadline:time.sleep(.5)
+        assert not installed(PKG+".qa",profile) and installed(PKG+".qa"),"Uninstall did not stay in Work"
+        assert not any(n.get("content-desc") in (fixture,"Default folder GoreeCloud") for n in tree()),"Work still shows an app it no longer has"
+        swipe_workspace("right");wait_for("Page 1 of 2","content-desc");wait_for("Default folder GoreeCloud","content-desc")
+        print("PASS Uninstall in Work leaves Personal alone, one GoreeCloud folder per home",flush=True)
     finally:
         run("shell","pm","remove-user",str(profile))
     start()
@@ -932,6 +998,15 @@ def exercise_default_home_items(*, remove_defaults=True):
         # The full motion suite still needs its original default Home items.
         assert_defaults()
         return
+    # Without any GoreeCloud app the folder takes no place; it comes back with the first one.
+    for state,shown in (("disable-user",False),("enable",True)):
+        run("shell","am","force-stop",PKG);run("shell","pm",state,"--user","0","com.goreecloud.launcher.qa")
+        run("shell","am","start","-W","-n",PKG+"/.HomeActivity");wait_for(labels[1],"content-desc",timeout=45)
+        deadline=time.monotonic()+30
+        while any(n.get("content-desc")==labels[0] for n in tree())!=shown:
+            assert time.monotonic()<deadline,"GoreeCloud folder without apps is "+("missing" if shown else "still shown")
+            time.sleep(.5)
+    print("PASS GoreeCloud folder shows only while there are GoreeCloud apps",flush=True)
     # Explicitly dismiss the defaults, then independently verify persisted removal after restart.
     for label in labels:
         x,y=center(wait_for(label,"content-desc"));touch("swipe",x,y,x,y,850)
@@ -1174,7 +1249,31 @@ def exercise_interactions():
     assert any(k.startswith(qa+"/") for k in before.get("dock","").splitlines())
     assert any(k.startswith(qa+"/") for k in before.get("home_page_1","").splitlines())
     assert any(k.startswith(qa+"/") for k in before.get("local_launch_history","").splitlines())
-    assert run("uninstall",qa).strip()=="Success"
+    # From the menu: on Home, in the dock and in the drawer. Apps of the phone do not offer it, and Android asks first.
+    removed_names={alias,"ZZZ Folder C QA",fixture}
+    def reopen_drawer():
+        # Android's question may leave the drawer open behind it.
+        time.sleep(1)
+        if not any(n.get("text")=="All profiles" for n in tree()):
+            reopen();wait_for("Page 1 of 2","content-desc");swipe_workspace("up");wait_for("All profiles")
+    assert "Uninstall" in menu_of(wait_for(alias,"content-desc")),"No Uninstall on Home"
+    tap("Close app shortcuts","content-desc")
+    docked=next(n for n in tree() if n.get("content-desc") in removed_names and n.get("long-clickable")=="true" and center(n)[1]>=bounds(wait_for("Dock workspace","content-desc"))[1])
+    assert "Uninstall" in menu_of(docked),"No Uninstall in the dock"
+    tap("Close app shortcuts","content-desc")
+    swipe_workspace("up");wait_for("All profiles")
+    system=next(n for n in tree() if n.get("long-clickable")=="true" and n.get("content-desc") and n.get("content-desc") not in removed_names)
+    assert "Uninstall" not in menu_of(system),"Uninstall offered for an app of the phone: "+system.get("content-desc")
+    tap("Close app shortcuts","content-desc")
+    for confirm in (False,True):
+        assert "Uninstall" in menu_of(wait_for(alias,"content-desc")),"No Uninstall in the drawer"
+        tap("Uninstall");answer_uninstall(confirm);deadline=time.monotonic()+30
+        while confirm and installed(qa) and time.monotonic()<deadline:time.sleep(.5)
+        assert installed(qa)!=confirm,"Uninstall did not follow the answer"
+        if not confirm:reopen_drawer()
+    print("PASS Uninstall in the menus of Home, dock and drawer, after Android asked",flush=True)
+    if any(n.get("text")=="All profiles" for n in tree()):touch("keyevent","KEYCODE_BACK")
+    reopen();wait_for("Page 1 of 2","content-desc")
     deadline=time.monotonic()+30
     while time.monotonic()<deadline:
         after=prefs()
@@ -1283,7 +1382,8 @@ def exercise_ranking_exit():
         targets={label:target(label) for label in ("Lock","App info","Move app","Remove from page")}
         for label,box in targets.items():
             assert min(box[2]-box[0],box[3]-box[1])>=47*density,f"Menu target too small: {label} {box}"
-        assert targets["Lock"][1]==targets["App info"][1] and targets["Move app"][1]==targets["Remove from page"][1],f"Menu actions are not side by side: {targets}"
+        # Eight actions fill two rows of four, nine (with Uninstall) three rows of three.
+        assert len({box[1] for box in targets.values()})<=2,f"Menu actions are not side by side: {targets}"
         tap("Remove from page");wait_for("Switch to manual?")
         return name
     density=int(re.findall(r"\d+",run("shell","wm","density"))[-1])/160
@@ -1614,6 +1714,7 @@ if args.focused=="widgets":
     raise SystemExit(0)
 if args.focused=="setup":
     exercise_setup()
+    exercise_tips()
     print("PASS focused onboarding acceptance",flush=True)
     raise SystemExit(0)
 if args.focused=="interactions":
@@ -1863,7 +1964,7 @@ tap("Wallpapers")
 wait_for("10 originals")
 wait_for("Your photo");wait_for("Android wallpaper");wait_for("Homeward · in use")
 wait_for("Open Home")
-assert not any(n.get("text")=="Doorways" for n in tree()),"Personal offers a Work design"
+assert not any(n.get("text")=="Morning Desk" for n in tree()),"Personal offers a Work design"
 if args.visual_evidence is not None:
     wait_for("Open Home","content-desc")
     capture_visual("wallpaper-collection")

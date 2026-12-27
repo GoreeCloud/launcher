@@ -260,20 +260,6 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
         Text(title,Modifier.width(96.dp),style=MaterialTheme.typography.titleSmall,color=soft);Text(detail,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
     }
 }
-@Composable private fun InfoCard(title:String,detail:String){
-    Column(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(title,style=MaterialTheme.typography.titleSmall);Text(detail,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}
-}
-@Composable internal fun LauncherTips(){
-    listOf(
-        "Open the drawer" to "Swipe up on the home screen, with the recommended gesture selected.",
-        "Universal Search" to "Swipe down on empty home space to search apps, shortcuts, contacts, settings and the web in one place. The search key opens the first result.",
-        "Return home" to "Swipe down from the top of the app list, or use Android navigation.",
-        "Customize a page" to "Long-press empty home space. Home Editor has GoreeCloud AI, Wallpapers, Widgets and Settings.",
-        "Organize your apps" to "Long-press an app for pinning, favorites, personalization and app info.",
-        "Reorder pages" to "In Home Editor, drag the active preview after a long press, or use its arrow controls.",
-        "Protect your layout" to "Settings → Privacy & recovery saves a local layout copy. Widgets and usage history are excluded."
-    ).forEach{(title,detail)->InfoCard(title,detail)}
-}
 @Composable internal fun GesturePractice(){
     var up by rememberSaveable{mutableStateOf(false)}
     var down by rememberSaveable{mutableStateOf(false)}
@@ -292,13 +278,6 @@ internal fun SetupWizard(initial:SetupOptions,state:SetupState,onSkip:()->Unit,o
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(if(done)"✓  $label" else label,Modifier.weight(1f));TextButton(onClick=action,colors=ButtonDefaults.textButtonColors(contentColor=ink)){Text(if(done)"Done" else "Mark learned")}}
             }
         }
-    }
-}
-@Composable internal fun TipsPage(close:()->Unit){
-    BackHandler(onBack=close)
-    Column(Modifier.fillMaxSize()){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Launcher Tips",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));TextButton(onClick=close){Text("Close")}}
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){GesturePractice();LauncherTips()}
     }
 }
 /** The approved app icon, from the same files as the installed icon. Like Android, it shows the middle 72 of the 108 units. */

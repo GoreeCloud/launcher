@@ -1,5 +1,18 @@
 # Changelogs
 
+## Unreleased — 0.20.33 (80) — tips on the real screen, new Work wallpapers
+
+- **Tips:** after the first setup, four tips show the most important gestures on your own Home: swipe up for all apps, swipe down to search, hold an icon, hold a free spot. A trail of light in the colors of the icon shows the gesture. Each tip is over when you did it, and the real screen opens. **Skip tips** ends them. The founder approved the drawings on December 25, 2026.
+- With a new Work home, one more tip in its midnight colors shows the way there. Universal Search shows once, below a result, that it can calculate and convert.
+- **Settings, Getting started, Tips** shows each one again on the real screen, and has one switch to turn them off. It replaces the old page of written advice.
+- An update does not start the tips, and going through setup again does not either. A gesture set to something else has no tip. Screen readers get the same actions without a gesture, and the light stands still when animations are off.
+- What was seen is kept on this phone only and is not part of a layout file.
+- **Uninstall** is in the menu of an app on Home, in the dock, in the app drawer and in folders, for Personal and Work apps. It opens Android's own question, and only Android removes the app. Apps that belong to the phone do not offer it, nor where an organization forbids it.
+- **GoreeCloud folder on both homes:** Personal keeps its GoreeCloud folder when a Work home exists; until now it was only in Work. A home shows the folder only while its profile has GoreeCloud apps. Without any, it takes no place, and it comes back to the same place with the first one. A folder that was hidden in Settings stays hidden.
+- **Work wallpapers:** all ten are new. Productivity: Morning Desk, On Time, Signature. Business: High Rise, Growth, Strategy. Artwork: Gallery, Pages, Satin, Evening Glass. They have few colors, real materials and one clear light, and stay calm behind icons. The founder approved them on December 26, 2026. A Work home that used an earlier design gets Morning Desk; an own photo stays. Personal is unchanged.
+- **Added permission:** REQUEST_DELETE_PACKAGES, which Android requires for opening its uninstall question. It does not allow removing anything by itself.
+- **Documents:** a new README that says what the launcher is today, a current page about connected services and a short [guide for contributors](../CONTRIBUTING.md).
+
 ## Unreleased — 0.20.32 (79) — icons from other apps
 
 - **Add to Home:** when another app asks to add an icon, such as a website in a browser, the launcher now asks “Add to Home?” with the icon, its name, the app that asks and the place. Nothing is added without **Add**. The founder approved the drawing on December 25, 2026. Until now the launcher could not do this in any app (issue 98).

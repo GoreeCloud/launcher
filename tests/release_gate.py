@@ -14,6 +14,8 @@ ALLOWED_PERMISSIONS = {
     # Owner-authorized December 23, 2026: opt-in next meeting of the Work calendar, read only.
     "android.permission.READ_CALENDAR",
     "android.permission.INTERNET",
+    # Owner-requested December 26, 2026: Uninstall in the menu of an app. Android asks before anything is removed.
+    "android.permission.REQUEST_DELETE_PACKAGES",
     "android.permission.READ_CONTACTS",
     # Owner-authorized, foreground-only approximate weather location.
     "android.permission.ACCESS_COARSE_LOCATION",

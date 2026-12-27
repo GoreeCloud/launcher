@@ -64,7 +64,7 @@ try:
     run("shell","am","start","-W","-n",pkg+"/.HomeActivity")
     if matching("Skip setup"):
         expect("Get started")
-        tap("Skip setup");expect("Skip setup?");tap("Skip")
+        tap("Skip setup");expect("Skip setup?");tap("Skip");expect("Skip tips");tap("Skip tips")
     elif matching("Not now"):tap("Not now")
     start = next((n.get("content-desc") for n in nodes() if re.fullmatch(r"Page 1 of [1-8]", n.get("content-desc",""))),None)
     assert start, "Home page not available"

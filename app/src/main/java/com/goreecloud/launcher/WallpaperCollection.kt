@@ -8,7 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 
-/** Original artwork made for this launcher by tools/wallpapers: the world inside its icon. Ten warm scenes for Personal, ten at midnight for Work. */
+/** Original artwork made for this launcher by tools/wallpapers. Ten warm scenes from the world inside its icon for Personal; productivity, business and artwork for Work. */
 internal object WallpaperCollection {
     data class Design(val name:String,val file:String,val category:String)
     val designs=listOf(
@@ -22,16 +22,16 @@ internal object WallpaperCollection {
         Design("Tide Line","tide","Warm"),
         Design("First Snow","snow","Warm"),
         Design("Morning Flight","balloons","Warm"),
-        Design("Doorways","corridor","Midnight"),
-        Design("Tile Sea","tilefield","Midnight"),
-        Design("Clear View","glass","Midnight"),
-        Design("Tile City","skyline","Midnight"),
-        Design("Ascent","ascent","Midnight"),
-        Design("Orbit","orbit","Midnight"),
-        Design("Pathways","links","Midnight"),
-        Design("Layers","layers","Midnight"),
-        Design("One Home","relief","Midnight"),
-        Design("Liftoff","liftoff","Midnight")
+        Design("Morning Desk","morning_desk","Productivity"),
+        Design("On Time","on_time","Productivity"),
+        Design("Signature","signature","Productivity"),
+        Design("High Rise","high_rise","Business"),
+        Design("Growth","growth","Business"),
+        Design("Strategy","strategy","Business"),
+        Design("Gallery","gallery","Artwork"),
+        Design("Pages","pages","Artwork"),
+        Design("Satin","satin","Artwork"),
+        Design("Evening Glass","evening_glass","Artwork")
     )
     const val PER_HOME=10
     val personal=(0 until PER_HOME).toList()

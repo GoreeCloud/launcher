@@ -1,6 +1,6 @@
 # Launcher World
 
-The launcher's own wallpapers. `lw.py` holds the shared parts, all built in code from the launcher icon: the home, the app tile, the water, the hills and its colors. `scenes.py` holds twenty scenes, ten for each home.
+The launcher's own wallpapers. `lw.py` holds the shared parts, built in code from the launcher icon: the home, the app tile, the water, the hills and its colors. `scenes.py` holds the ten scenes for Personal and `work.py` the ten for Work: productivity, business and artwork. No photos, brands or works of others are used. **Gallery** shows **Pages** in its frame, so make `pages.png` first in the same folder.
 
 Needs Blender 4.5 LTS. It runs without a window and uses the processor only.
 

@@ -114,6 +114,7 @@ internal object LauncherPresentation {
         label=="Move to another page"||label=="Move page"->"pages"
         label.startsWith("Weather")->"cloud"
         label.startsWith("Remove")->"minus"
+        label==AppRemoval.LABEL->"trash"
         label.startsWith("Pin")->"pin"
         label=="Move earlier"||label=="Move dock icon left"->"back"
         label=="Move later"||label=="Move dock icon right"->"forward"
