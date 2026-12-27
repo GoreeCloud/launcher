@@ -155,7 +155,7 @@ class ManifestTests(unittest.TestCase):
     def setUp(self):
         self.m = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
     def test_scoped_runtime_permissions_and_only_system_bound_service(self):
-        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.READ_CALENDAR","android.permission.INTERNET","android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"})
+        self.assertEqual({p.get(NS+"name") for p in self.m.findall("uses-permission")},{"android.permission.READ_CALENDAR","android.permission.REQUEST_DELETE_PACKAGES","android.permission.INTERNET","android.permission.READ_CONTACTS","android.permission.ACCESS_COARSE_LOCATION"})
         services=self.m.findall("./application/service")
         self.assertEqual(len(services),1)
         self.assertEqual(services[0].get(NS+"name"),".BadgeNotificationListener")

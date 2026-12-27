@@ -8,7 +8,7 @@ class LauncherPresentationTest{
     @Test fun menuTiersKeepFrequentActionsAndRetainEveryAlternative(){
         val tier=LauncherPresentation::menuTier
         for(label in listOf("Lock","Unlock","Add to favorites","Remove from favorites","Personalize app","App info"))assertEquals(label,LauncherPresentation.MenuTier.QUICK,tier(label,false))
-        for(label in listOf("Move app","Remove from page","Pin to page 2","Pin to dock","Remove from dock","Hide from drawer"))assertEquals(label,LauncherPresentation.MenuTier.MAIN,tier(label,false))
+        for(label in listOf("Move app","Remove from page","Pin to page 2","Pin to dock","Remove from dock","Hide from drawer","Uninstall"))assertEquals(label,LauncherPresentation.MenuTier.MAIN,tier(label,false))
         for(label in listOf("Move earlier","Move later","Move dock icon left","Move dock icon right","Move to another page"))assertEquals(label,LauncherPresentation.MenuTier.MORE,tier(label,false))
         for(label in listOf("Edit apps and name","Reorder apps","Folder appearance"))assertEquals(label,LauncherPresentation.MenuTier.QUICK,tier(label,true))
         for(label in listOf("Open folder","Move to another page","Remove folder"))assertEquals(label,LauncherPresentation.MenuTier.MAIN,tier(label,true))
@@ -22,7 +22,7 @@ class LauncherPresentationTest{
         assertEquals(224f,LauncherPresentation.menuWidthDp(4,240f),0f)
     }
     @Test fun menuTileLabelsStayShortAndDistinct(){
-        val app=listOf("Lock","Move app","Remove from page","Pin to dock","Add to favorites","Hide from drawer","Personalize app","App info","Move earlier","Move later","Move to another page","Move dock icon left","Move dock icon right")
+        val app=listOf("Lock","Move app","Remove from page","Pin to dock","Add to favorites","Hide from drawer","Personalize app","App info","Uninstall","Move earlier","Move later","Move to another page","Move dock icon left","Move dock icon right")
         val folder=listOf("Open folder","Edit apps and name","Reorder apps","Folder appearance","Columns · 3","Rows · Auto","Folder icon · Grid","Hide app names","Sort · Manual","Window · Compact","Show folder search","Move to another page","Remove folder")
         for(labels in listOf(app,folder)){
             val short=labels.map(LauncherPresentation::shortLabel)
@@ -31,5 +31,5 @@ class LauncherPresentationTest{
         }
         assertEquals("3 columns",LauncherPresentation.shortLabel("Columns · 3"));assertEquals("Unfavorite",LauncherPresentation.shortLabel("Remove from favorites"))
     }
-    @Test fun menuUsesActionSpecificGlyphs(){assertEquals("back",LauncherPresentation.menuGlyph("Move earlier"));assertEquals("forward",LauncherPresentation.menuGlyph("Move dock icon right"));assertEquals("move",LauncherPresentation.menuGlyph("Move app"));assertEquals("star",LauncherPresentation.menuGlyph("Remove from favorites"));assertEquals("pin",LauncherPresentation.menuGlyph("Pin to dock"));assertEquals("eye-off",LauncherPresentation.menuGlyph("Hide from drawer"));assertEquals("lock",LauncherPresentation.menuGlyph("Lock"));assertEquals("pages",LauncherPresentation.menuGlyph("Move to another page"))}
+    @Test fun menuUsesActionSpecificGlyphs(){assertEquals("trash",LauncherPresentation.menuGlyph("Uninstall"));assertEquals("back",LauncherPresentation.menuGlyph("Move earlier"));assertEquals("forward",LauncherPresentation.menuGlyph("Move dock icon right"));assertEquals("move",LauncherPresentation.menuGlyph("Move app"));assertEquals("star",LauncherPresentation.menuGlyph("Remove from favorites"));assertEquals("pin",LauncherPresentation.menuGlyph("Pin to dock"));assertEquals("eye-off",LauncherPresentation.menuGlyph("Hide from drawer"));assertEquals("lock",LauncherPresentation.menuGlyph("Lock"));assertEquals("pages",LauncherPresentation.menuGlyph("Move to another page"))}
 }

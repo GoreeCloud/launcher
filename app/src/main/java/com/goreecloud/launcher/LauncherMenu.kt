@@ -36,7 +36,7 @@ internal data class MenuItem(val label:String,val kind:String=LauncherPresentati
 @Composable
 internal fun MenuTile(item:MenuItem,modifier:Modifier,glyph:MenuGlyph){
     val scheme=MaterialTheme.colorScheme
-    val destructive=item.label.startsWith("Remove ")&&!item.label.contains("favorites")
+    val destructive=item.label==AppRemoval.LABEL||item.label.startsWith("Remove ")&&!item.label.contains("favorites")
     val fade=if(item.enabled)1f else .38f
     Column(modifier.heightIn(min=52.dp).clip(RoundedCornerShape(14.dp)).clickable(enabled=item.enabled,role=Role.Button,onClick=item.run).padding(horizontal=1.dp,vertical=6.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){

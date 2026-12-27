@@ -796,6 +796,16 @@ class HomeActivity : ComponentActivity() {
     private fun companionMembers(folder:String):List<String> =
         if(folder==WorkSpace.FOLDER)list("hidden").toSet().let{hidden->workIndex.keys.filter{HomeCompanions.native(SearchDiscovery.component(it).substringBefore('/'))&&it !in hidden}}
         else HomeCompanions.members(apps.map{HomeCompanions.Entry(it.key,it.category)},list("hidden").toSet(),folder)
+    /** A GoreeCloud folder leaves Home while its profile has no GoreeCloud app, and comes back to its place with the first one. */
+    private fun checkOwnFolders(){
+        val known=buildMap{
+            if(hasPersonalCatalog)put(HomeCompanions.GC,companionMembers(HomeCompanions.GC).isEmpty())
+            if(twoHomes()&&relatedCatalog?.available?.contains(SearchDiscovery.WORK)==true)put(WorkSpace.FOLDER,companionMembers(WorkSpace.FOLDER).isEmpty())
+        }
+        val saved=rawPrefs.all;val next=HomeCompanions.remember(saved,known)
+        if(next!=(saved[HomeCompanions.EMPTY] as? String).orEmpty()){rawPrefs.edit{putString(HomeCompanions.EMPTY,next)};revision++}
+    }
+    private fun ownFolderDetail(key:String,home:String)=if(key in HomeCompanions.empty(prefs.all))"Appears when $home has GoreeCloud apps" else "On your $home home"
     private fun setHomeCompanion(key:String,visible:Boolean){
         if(key !in HomeCompanions.titles||!allowLayoutEdit())return
         val editor=prefs.edit().putBoolean(key,visible)
@@ -1264,6 +1274,22 @@ class HomeActivity : ComponentActivity() {
         val name=ComponentName.unflattenFromString(key)?.packageName ?: return
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",name,null))) }
             .onFailure { toast("App settings unavailable") }
+    }
+    /** The app and profile that Uninstall is about, or null when it is not offered. */
+    private fun removable(key:String):Pair<String,android.os.UserHandle>?{
+        if(PinnedShortcuts.isPin(key))return null
+        val pkg=ComponentName.unflattenFromString(SearchDiscovery.component(key))?.packageName?:return null
+        val users=getSystemService(android.os.UserManager::class.java)
+        val user=(if(WorkSpace.isWork(key))SearchDiscovery.serial(key)?.let(users::getUserForSerialNumber) else android.os.Process.myUserHandle())?:return null
+        val flags=runCatching{getSystemService(android.content.pm.LauncherApps::class.java).getApplicationInfo(pkg,0,user).flags}.getOrNull()?:return null
+        val rules=runCatching{users.getUserRestrictions(user)}.getOrDefault(Bundle.EMPTY)
+        val forbidden=rules.getBoolean(android.os.UserManager.DISALLOW_UNINSTALL_APPS)||rules.getBoolean(android.os.UserManager.DISALLOW_APPS_CONTROL)
+        return if(AppRemoval.offered(pkg,packageName,flags,forbidden))pkg to user else null
+    }
+    /** Android asks, removes the app and tells the launcher, which then clears its icons. */
+    private fun uninstall(key:String){
+        val (pkg,user)=removable(key)?:run{toast("This app cannot be uninstalled");return}
+        runCatching{startActivity(Intent(Intent.ACTION_DELETE,Uri.fromParts("package",pkg,null)).putExtra(Intent.EXTRA_USER,user))}.onFailure{toast("Uninstalling is not available")}
     }
     private fun isDefaultHome():Boolean=runCatching {
         if(Build.VERSION.SDK_INT>=29){
@@ -1895,6 +1921,7 @@ class HomeActivity : ComponentActivity() {
             }
 
             var companionTarget by remember { mutableStateOf(HomeCompanions.GC) }
+            LaunchedEffect(apps,relatedCatalog,workSerial,revision){checkOwnFolders()}
             var widgetTarget by remember { mutableStateOf<WidgetTarget?>(null) }
             var widgetReturn by remember { mutableStateOf("") }
             fun widgetOptions(page:Int,slot:Int,id:Int){
@@ -2089,13 +2116,13 @@ class HomeActivity : ComponentActivity() {
                 fun personalGroup()=SettingGroup("Personal home",listOf(wallpaperItem(false),ranking(false),
                     item("Recommended layout","${HomeDefaults.homeCount(columns)} apps above the dock"){if(allowLayoutEdit()){scopeWork=false;dialog="recommended"}},
                     dockItem(false),shown("GoreeCloud Glance",HomeCompanions.GLANCE,"Time, weather and what comes next"),styleItem("Glance style",HomeCompanions.GLANCE),weatherItem(),
-                    shown("GoreeCloud folder",HomeCompanions.GC,"On your Personal home"),shown("Productivity folder",HomeCompanions.PRODUCTIVITY,"On your Personal home"),
+                    shown("GoreeCloud folder",HomeCompanions.GC,ownFolderDetail(HomeCompanions.GC,"Personal")),shown("Productivity folder",HomeCompanions.PRODUCTIVITY,"On your Personal home"),
                     item("Favorites","${favorites.size} saved apps"){dialog="favorites"}),SettingScope.PERSONAL)
                 fun workGroup()=SettingGroup("Work home",listOfNotNull(
                     item("Work home",if(workAvailable)"On · pause or remove it" else "Paused · turn on or remove it"){workPrompt="manage"},wallpaperItem(true),ranking(true),dockItem(true),
                     shown("Work Brief",WorkSpace.BRIEF,"What is waiting at work"),styleItem("Work Brief style",WorkSpace.BRIEF),
                     if(WorkMeeting.supported())item("Next Work meeting",if(prefs.getBoolean(WorkMeeting.ENABLED,false)&&WorkMeeting.granted(this@HomeActivity))"On" else "Off"){dialog="workMeeting"} else null,
-                    shown("GoreeCloud folder",WorkSpace.FOLDER,"On your Work home")),SettingScope.WORK)
+                    shown("GoreeCloud folder",WorkSpace.FOLDER,ownFolderDetail(WorkSpace.FOLDER,"Work"))),SettingScope.WORK)
                 return listOfNotNull(
                     SettingGroup("Getting started",listOf(
                         item("Setup Wizard","Go through the setup again"){if(allowLayoutEdit())onboarding=true},
@@ -2200,6 +2227,7 @@ class HomeActivity : ComponentActivity() {
                 if(k !in hidden&&!shortcut)options+="Hide from drawer" to {put("hidden",hidden+k);dialog=""}
                 if(app(k)!=null&&!workItem&&!shortcut)options+="Personalize app" to {dialog="personalize"}
                 options+="App info" to {dialog="";appInfo(k)}
+                if(app(k)!=null&&removable(k)!=null)options+=AppRemoval.LABEL to {dialog="";uninstall(k)}
                 return options
             }
             val folderOpen=dialog=="folder"||dialog=="companionFolder"
@@ -4239,6 +4267,7 @@ class HomeActivity : ComponentActivity() {
                     if(editable&&!live&&transferMemberToFolder!=null&&canTransfer?.invoke(k)==true)
                         DropdownMenuItem(text={Text("Move to folder")},leadingIcon={Glyph("folder",scheme.onSurfaceVariant)},onClick={actionsOpen=false;transferMemberToFolder(k)})
                     DropdownMenuItem(text={Text("App info")},leadingIcon={Glyph("info",scheme.onSurfaceVariant)},onClick={actionsOpen=false;close();appInfo(k)})
+                    if(actionsOpen&&removable(k)!=null)DropdownMenuItem(text={Text(AppRemoval.LABEL,color=scheme.error)},leadingIcon={Glyph("trash",scheme.error)},onClick={actionsOpen=false;close();uninstall(k)})
                 }
             }
         }

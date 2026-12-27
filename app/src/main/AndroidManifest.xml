@@ -2,6 +2,8 @@
     <!-- Next Work meeting in Work Brief. Off until the person turns it on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Uninstall in the menu of an app. It only allows opening Android's own question; Android asks every time. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent><intent><action android:name="org.adw.launcher.THEMES"/></intent><intent><action android:name="com.novalauncher.THEME"/></intent><intent><action android:name="com.anddoes.launcher.THEME"/></intent><intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent><intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent><intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent><intent><action android:name="android.media.action.STILL_IMAGE_CAMERA"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="geo"/></intent></queries>

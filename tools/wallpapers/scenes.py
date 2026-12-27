@@ -1,4 +1,4 @@
-"""The launcher's own wallpapers. blender -b -P scenes.py -- NAME OUT.png WIDTH SAMPLES"""
+"""The launcher's own wallpapers for Personal. blender -b -P scenes.py -- NAME OUT.png WIDTH SAMPLES"""
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from lw import *
 A=sys.argv[sys.argv.index("--")+1:];NAME,OUT,W,SPP=A[0],A[1],int(A[2]),int(A[3]);H=W*20//9
@@ -8,7 +8,6 @@ DUSK=[(0,"#E07A9C"),(.06,"#A855B0"),(.2,"#4F3CAC"),(.45,"#25267A"),(1,"#0F133F")
 NIGHT=[(0,"#2A4CA6"),(.07,"#1C2F80"),(.25,"#111B52"),(1,"#060A24")]
 MORNING=[(0,"#FFE3B8"),(.08,"#FFC3A6"),(.22,"#F0A2C4"),(.45,"#8FA0EE"),(1,"#4668D8")]
 DAY=[(0,"#CFEFFF"),(.12,"#9AD8FA"),(.4,"#5AAEF2"),(1,"#2A6FD6")]
-WORK=[(0,"#1B2A6E"),(.12,"#121C50"),(.4,"#0B1238"),(1,"#050818")]
 white=lambda n="White",e=0:mat(n,"#F7F6FF",.35,coat=.5,emit=e,emitc="#E8E4FF")
 
 # ---------------- Personal ----------------
@@ -197,156 +196,5 @@ def balloons():
     light("SUN",(-34,-14,22),power=3.2,color="#FFDDB0",angle=.12);light("AREA",(12,-4,8),(0,14,5),900,10,"#B8BEFF")
     camera((0,-11,5.2),(0,14,5.9),lens=42);finish(OUT,.10,1.6,.6)
 
-# ---------------- Work ----------------
-def corridor():
-    """One home after another, each edge lit, leading into the light."""
-    reset(W,H,SPP,seed=4);sky([(0,"#0A1236"),(1,"#050817")],.6)
-    dark=mat("Dark","#16246A",.22,metal=.5,coat=.6);n=17
-    for i in range(n):
-        y=6.5+i*3.1;o=homeframe(3.0,.13,.42,dark,name=f"H{i}");o.location=(0,y,3.0);t=i/(n-1);stops=["#18C9E6","#2C86FF","#5B4BFF","#9A4BFF","#FF5C9C"];q=t*4;k=min(3,int(q));fr=q-k
-        ca,cb=[Vector([int(stops[j][p:p+2],16) for p in (1,3,5)]) for j in (k,k+1)];cc=ca.lerp(cb,fr);hx="#%02X%02X%02X"%tuple(int(v) for v in cc)
-        l=flat("Edge",[homeline(3.0,.13),homeline(3.0,.146)[::-1]],.16,.004,mat(f"Edge{i}","#000000",emit=3.2-.9*t,emitc=hx),2);l.rotation_euler=(math.pi/2,0,0);l.location=(0,y-.55,3.0)
-    e=homesolid(3.0,.02,mat("End","#000000",emit=1.6,emitc="#FFB79A"),inset=.13,bevel=.004);e.location=(0,6.5+n*3.1,3.0)
-    bpy.ops.mesh.primitive_plane_add(size=300,location=(0,60,-.02));bpy.context.object.data.materials.append(mat("Floor","#0D1850",.10,metal=.2,coat=1))
-    camera((0,-7.0,3.7),(0,14,3.15),lens=39);finish(OUT,.45,.8,.7)
-
-def tilefield():
-    """A dark sea of app tiles rolls over a floor of light."""
-    reset(W,H,SPP,seed=7);sky([(0,"#1C2A7C"),(.10,"#121B56"),(.4,"#0A1138"),(1,"#050820")],.9,stars=6)
-    bpy.ops.mesh.primitive_plane_add(size=120,location=(0,48,-1.0));o=bpy.context.object;m=gradmat("Lightfloor",[(0,"#0FB4DA"),(.16,"#1590F0"),(.30,"#5B4BFF"),(.48,"#C043D8"),(.75,"#FF6A7E"),(1,"#FF9A5E")],"Y",.8,emit=1.55);o.data.materials.append(m)
-    base=mat("Glass","#17266E",.24,metal=.25,coat=.9);hi=mat("Glass2","#1F338C",.24,metal=.2,coat=.9);P=[tile(1.02,.55,base,bevel=.30),tile(1.02,.55,hi,bevel=.30)]
-    for p in P:p.location=(0,0,-500)
-    for i in range(-24,25):
-        for j in range(-4,62):
-            x,y=i*1.16,j*1.16
-            if abs(x)>.44*(y+12):continue
-            z=.62*math.sin(x*.34+y*.23)+.5*math.sin(y*.19-x*.17+1.2)+.10*random.random();o=bpy.data.objects.new("T",P[random.random()<.3].data);o.location=(x,y,z);bpy.context.collection.objects.link(o)
-    light("AREA",(-14,34,20),(0,14,0),5200,14,"#A9C0FF");light("AREA",(14,-2,12),(0,10,0),900,10,"#C7A2FF")
-    camera((0,-9.5,8.6),(0,17,-.6),lens=37,fstop=2.8,focus=19);finish(OUT,.5,.9,.65)
-
-def glass():
-    """Large sheets of frosted glass in the shape of an app tile, over slow color."""
-    reset(W,H,SPP,seed=9);sky([(0,"#16226A"),(1,"#0A1030")],.7)
-    bpy.ops.mesh.primitive_plane_add(size=80,location=(0,17,0),rotation=(math.pi/2,0,0));bpy.context.object.data.materials.append(gradmat("Back",[(0,"#0B1240"),(.5,"#14205E"),(1,"#0B1240")],"Y",.8,emit=.35))
-    for x,z,r,lo,hi in ((-2.8,4.2,2.6,"#0A7FB4","#22D3E6"),(3.0,.3,2.8,"#3423B8","#8B6BFF"),(-1.4,-5.0,2.5,"#B01F6A","#FF7FA6"),(3.4,7.4,1.7,"#E8702A","#FFC26B")):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=64,ring_count=32,radius=r,location=(x,13,z));o=bpy.context.object;o.data.shade_smooth();o.data.materials.append(gradmat("Orb"+lo,[(0,lo),(1,hi)],"Z",.35,emit=.75,coat=.4))
-    g=mat("Sheet","#EEF2FF",.30,trans=1,ior=1.25,coat=.8)
-    for x,y,z,sz,a in ((-1.4,8.0,3.7,5.0,.30),(1.5,5.8,-.5,5.4,-.16),(-1.1,3.6,-4.9,4.8,.22)):tile(sz,.10,g,(x,y,z),(math.pi/2,a,0),r=.28,bevel=.45)
-    light("AREA",(-6,-4,9),(0,6,0),900,4,"#DDE6FF");light("AREA",(7,-2,-3),(0,6,0),420,3,"#8FB4FF")
-    camera((0,-13,0),(0,6,0),lens=50);finish(OUT,.10,1.5,.7)
-
-def skyline():
-    """A night city built from app tiles, mirrored in the water."""
-    reset(W,H,SPP,seed=17);sky([(0,"#4B4FD0"),(.06,"#3438A4"),(.2,"#1B2068"),(.5,"#0C1140"),(1,"#050820")],1.0,stars=8)
-    water(500,color="#0B1650",scale=.7,height=.06,stretch=(1,2.4),far=70,rough=.05)
-    body=[mat(f"B{i}",c,.30,metal=.2,coat=.6) for i,c in enumerate(("#1A2A74","#22348A","#2A3FA2"))];glow=[mat(f"G{i}","#000000",emit=e,emitc=c) for i,(c,e) in enumerate((("#19C4E0",1.7),("#FF9A2E",1.8),("#7A5BFF",1.8),("#F0447E",1.6)))]
-    PB=[[tile(1,.30,b) for b in body],[tile(.94,.05,g,bevel=.4) for g in glow]]
-    for l in PB:
-        for p in l:p.location=(0,0,-500)
-    rnd=random.Random(4)
-    def tower(x,y,w,n):
-        c=rnd.randrange(4);h=.30*w
-        for k in range(n):
-            o=bpy.data.objects.new("F",PB[0][rnd.randrange(3)].data);o.scale=(w,)*3;o.location=(x,y,.2+k*h*1.22);o.rotation_euler=(0,0,.785);bpy.context.collection.objects.link(o)
-            if rnd.random()<.62:g=bpy.data.objects.new("L",PB[1][c if rnd.random()<.8 else rnd.randrange(4)].data);g.scale=(w,)*3;g.location=(x,y,.2+(k+.5)*h*1.22);g.rotation_euler=(0,0,.785);bpy.context.collection.objects.link(g)
-    for row,(y,k,mn,mx) in enumerate(((22,6,3,8),(27,7,7,15),(33,8,12,24),(41,9,9,20))):
-        for i in range(k):
-            x=(i-(k-1)/2)*(2.5+.35*row)+rnd.uniform(-.3,.3);centre=1-abs(i-(k-1)/2)/(k/2);tower(x,y+rnd.uniform(-1,1),rnd.uniform(1.5,2.1)+.15*row,int(mn+(mx-mn)*(.35+.65*centre)*rnd.uniform(.7,1)))
-    light("AREA",(-20,2,24),(0,30,6),6500,16,"#8FA8FF");light("AREA",(22,20,10),(0,30,6),2600,10,"#C08BFF")
-    camera((0,-12,4.6),(0,28,8.2),lens=40);finish(OUT,.5,.8,.65)
-
-def ascent():
-    """A winding staircase of app tiles climbs through the night to a home with its lights on."""
-    reset(W,H,SPP,seed=19);sky([(0,"#2A3FB0"),(.10,"#1A2678"),(.35,"#0E1548"),(1,"#050820")],1.0,stars=14)
-    n=30;cols=["#0FA9D0","#2C7BFF","#5B4BFF","#9A4BFF","#F0447E","#FF9A2E"];cy=17
-    for i in range(n):
-        t=i/(n-1);a=-1.25+t*math.tau*1.72;R=3.05-.75*t;x=R*math.cos(a);y=cy+R*math.sin(a);z=-7.6+t*13.4;q=t*5;k=min(4,int(q));f=q-k
-        ca,cb=[Vector([int(cols[j][p:p+2],16) for p in (1,3,5)]) for j in (k,k+1)];hx="#%02X%02X%02X"%tuple(int(v) for v in ca.lerp(cb,f))
-        tile(1.95,.20,mat(f"S{i}",hx,.30,coat=.8,emit=.16),(x,y,z),(0,0,a),bevel=.4)
-    a=-1.25+math.tau*1.72+.55;hx,hy,hz=.0,cy,6.35;tile(3.0,.16,mat("Top","#EEF1FF",.3,coat=.6,emit=.05),(hx,hy,hz),(0,0,.5),bevel=.4)
-    lamp=mat("Lamp","#FFB04A",.5,emit=4,emitc="#FF9E35");house(1.0,mat("Body6","#F2688F",.5),white("Roof6",.12),lamp,(hx,hy,hz+.24),.30);light("POINT",(hx-.4,hy-2.0,hz+1.0),power=110,size=.4,color="#FFB05A")
-    glowdisc((0,24,8.0),13,"#8B5BF0",.35,2.4)
-    cl=mat("NightCloud","#3A4CB0",.95,sss=.3,emit=.10,emitc="#4B5FD8");puffs("nc",cloudbank(60,(-16,16),(14,40),-12.4,(2.4,4.6),12),cl,.34,8)
-    light("AREA",(-10,1,14),(0,cy,1),3600,8,"#E9EDFF");light("AREA",(10,8,-4),(0,cy,-2),1500,8,"#7F8BFF")
-    camera((0,-15,5.0),(0,cy,2.55),lens=43);finish(OUT,.28,1.1,.65)
-
-def orbit():
-    """App tiles circle a glowing home."""
-    reset(W,H,SPP,seed=23);sky([(0,"#1D2C86"),(.4,"#0E174E"),(1,"#050820")],.9,stars=14);tilt=math.radians(30)
-    e=bpy.data.objects.new("System",None);bpy.context.collection.objects.link(e);e.location=(0,16,1.6);e.rotation_euler=(tilt,math.radians(-20),0)
-    h=homesolid(1.75,.9,gradmat("Core",[(0,"#FFB35C"),(.5,"#F2688F"),(1,"#7A5BF0")],"Y",.4,emit=.62,coat=.7),inset=.12,bevel=.10);h.location=(0,16,1.6);f=homeframe(1.75,.13,.95,white("OF",.10));f.location=(0,16,1.6)
-    glowdisc((0,18.5,1.6),16,"#C04B9A",.42,3.2)
-    ks=["teal","amber","violet","rose","pale"];rnd=random.Random(8)
-    for j,(R,m,s_) in enumerate(((3.5,6,1.05),(5.5,9,1.25),(8.0,12,1.5))):
-        bpy.ops.mesh.primitive_torus_add(major_radius=R,minor_radius=.022,major_segments=256,minor_segments=8);r=bpy.context.object;r.parent=e;r.data.materials.append(mat(f"Ring{j}","#000000",emit=1.4,emitc=["#19C4E0","#6B6BFF","#F0447E"][j]))
-        for i in range(m):
-            a=i/m*math.tau+j*.7+.35+rnd.uniform(-.08,.08);o=tile(s_,.34,tilemat(ks[(i+2*j)%5],.25,.8,emit=.10),(R*math.cos(a),R*math.sin(a),0),(rnd.uniform(-.3,.3),rnd.uniform(-.3,.3),a));o.parent=e
-    light("AREA",(-8,-2,13),(0,16,1),3200,8,"#F0F2FF");light("AREA",(9,4,-7),(0,16,0),1300,7,"#8B7BFF");camera((0,-13,3.4),(0,16,1.9),lens=41);finish(OUT,.3,1.1,.65)
-
-def links():
-    """Tiles on dark glass, joined by paths of light."""
-    reset(W,H,SPP,seed=29);sky([(0,"#1C2B74"),(.5,"#0D1544"),(1,"#060A24")],.8)
-    bpy.ops.mesh.primitive_plane_add(size=200);bpy.context.object.data.materials.append(mat("Floor2","#0E1A58",.16,metal=.15,coat=1))
-    g=1.9;rnd=random.Random(12);nodes={}
-    for i in range(-5,6):
-        for j in range(-6,18):
-            if rnd.random()<.40:nodes[(i,j)]=rnd.choice(["teal","violet","night","night","night","rose","amber"])
-    body={k:tilemat(k,.24,.8,emit=.10) for k in set(nodes.values())}
-    for (i,j),k in nodes.items():tile(1.12,.36,body[k],(i*g,j*g,.24))
-    cols=[("#19C4E0",2.0),("#6B5BFF",2.2),("#F0447E",1.8),("#FF9A2E",1.8)];ms=[mat(f"P{i}","#000000",emit=e,emitc=c) for i,(c,e) in enumerate(cols)]
-    def bar(a,b,m):
-        cx,cy=(a[0]+b[0])/2,(a[1]+b[1])/2;bpy.ops.mesh.primitive_cube_add(size=1,location=(cx,cy,.03));o=bpy.context.object;o.scale=(abs(a[0]-b[0])+.05,abs(a[1]-b[1])+.05,.035);o.data.materials.append(m)
-    ks=list(nodes)
-    for a in ks:
-        near=sorted((b for b in ks if b!=a),key=lambda b:abs(b[0]-a[0])+abs(b[1]-a[1]))[:2];m=ms[rnd.randrange(4)]
-        for b in near[:1+(rnd.random()<.5)]:p,q=(a[0]*g,a[1]*g),(b[0]*g,b[1]*g);bar(p,(q[0],p[1]),m);bar((q[0],p[1]),q,m)
-    light("AREA",(-12,16,14),(0,8,0),2400,10,"#A9BEFF");light("AREA",(12,-4,12),(0,8,0),900,9,"#C7A2FF")
-    camera((0,-10,17),(0,7.4,0),lens=50,fstop=2.4,focus=22);bpy.context.scene.camera.rotation_euler.rotate_axis("Z",math.radians(26));finish(OUT,.45,.8,.6)
-
-def layers():
-    """Five floating layers, one above the other, with light between them."""
-    reset(W,H,SPP,seed=31);sky([(0,"#0A1040"),(.10,"#0B1244"),(1,"#101A5C")],.8)
-    cs=[("#0E1A58","#19C4E0"),("#15236C","#2C86FF"),("#1C2B80","#6B5BFF"),("#263494","#C04BE0"),("#EEF1FF","#FF7A8E")]
-    for i,(c,l) in enumerate(cs):
-        z=-4.6+i*2.35;tile(5.4,.11,mat(f"L{i}",c,.24,metal=.1 if i<4 else 0,coat=.9),(0,14,z),(0,0,.785),r=.26,bevel=.45)
-        if i<4:tile(5.0,.02,mat(f"E{i}","#000000",emit=1.5,emitc=l),(0,14,z+.42),(0,0,.785),r=.26,bevel=.4)
-    for (u,v),k in zip(((-1,-1),(0,-1),(1,-1),(-1,0),(1,0),(-1,1),(0,1),(1,1),(0,0)),("amber","rose","teal","violet","amber","teal","violet","rose","pale")):
-        c,s_=math.cos(.785),math.sin(.785);x,y=u*1.45,v*1.45;tile(1.02,.34,tilemat(k,.28,.7),(x*c-y*s_,14+x*s_+y*c,-4.6+4*2.35+.52),(0,0,.785))
-    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-7.4));bpy.context.object.data.materials.append(mat("Floor3","#0A1242",.18,metal=.2,coat=1))
-    light("AREA",(-9,0,15),(0,14,2),2600,8,"#E4EAFF");light("AREA",(10,6,4),(0,14,0),900,7,"#8B7BFF")
-    camera((0,-14,15.5),(0,14,-.1),lens=47);finish(OUT,.35,.9,.6)
-
-def relief():
-    """A calm wall of app tiles at different depths, one home among them."""
-    reset(W,H,SPP,seed=37);sky([(0,"#26379A"),(1,"#141D5C")],.55)
-    ms=[mat(f"W{i}",c,.55,coat=.25) for i,c in enumerate(("#2A3A98","#2E41A8","#3449B8","#3B32A0","#2A4FB0"))];P=[tile(1.9,.5,m,bevel=.35,r=.27) for m in ms]
-    for p in P:p.location=(0,0,-500)
-    rnd=random.Random(6)
-    for i in range(-3,4):
-        for j in range(-5,6):
-            if (i,j)==(0,1):continue
-            o=bpy.data.objects.new("T",P[rnd.randrange(5)].data);o.location=(i*2.06,8+rnd.choice([0,.18,.42,.7,1.0]),j*2.06);o.rotation_euler=(math.pi/2,0,0);bpy.context.collection.objects.link(o)
-    t=tile(1.9,.5,gradmat("Hero",[(0,"#FF9A4E"),(.5,"#F2688F"),(1,"#8B5BF0")],"Y",.4,coat=.6),(0,7.75,2.06),(math.pi/2,0,0),r=.27,bevel=.35)
-    f=homeframe(.56,.17,.20,white("RF"));f.location=(0,7.2,2.02)
-    bpy.ops.mesh.primitive_plane_add(size=60,location=(0,9.6,0),rotation=(math.pi/2,0,0));bpy.context.object.data.materials.append(mat("WB","#141E66",.8))
-    light("AREA",(-10,-2,12),(0,8,0),2300,3.4,"#E9ECFF");light("AREA",(10,0,-10),(0,8,0),500,9,"#8B7BFF")
-    camera((0,-16,0),(0,8,0),lens=56);finish(OUT,.05,1.8,.5)
-
-def liftoff():
-    """App tiles lift off above the curve of a night planet."""
-    reset(W,H,SPP,seed=41);sky([(0,"#1C2E8C"),(.12,"#121C5C"),(.4,"#0A1138"),(1,"#040716")],.9,stars=14)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=256,ring_count=128,radius=60,location=(0,70,-66));p=bpy.context.object;p.data.shade_smooth();p.data.materials.append(mat("Planet","#101C66",.45,coat=.3))
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=256,ring_count=128,radius=61.6,location=(0,71.5,-66));a=bpy.context.object;a.data.shade_smooth();m=bpy.data.materials.new("Air");m.use_nodes=True;nt=m.node_tree;nt.nodes.clear();N=nt.nodes.new;L=nt.links.new
-    out=N("ShaderNodeOutputMaterial");ad=N("ShaderNodeAddShader");tr=N("ShaderNodeBsdfTransparent");e=N("ShaderNodeEmission");lw_=N("ShaderNodeLayerWeight");lw_.inputs[0].default_value=.5;r=ramp(nt,[(0,"#000000"),(.70,"#0A1E70"),(.90,"#2C86FF"),(.965,"#38D6E8"),(1,"#000000")],"LINEAR");L(lw_.outputs["Facing"],r.inputs[0]);L(r.outputs[0],e.inputs[0]);e.inputs[1].default_value=.75;L(e.outputs[0],ad.inputs[0]);L(tr.outputs[0],ad.inputs[1]);L(ad.outputs[0],out.inputs[0]);a.data.materials.append(m);a.visible_shadow=False
-    def trail(x,y,z,w,length,c1,c2,st):
-        bpy.ops.mesh.primitive_plane_add(size=1,location=(x,y+.05,z-length/2),rotation=(math.pi/2,0,0));o=bpy.context.object;o.scale=(w,length,1);m=bpy.data.materials.new("Tr");m.use_nodes=True;nt=m.node_tree;nt.nodes.clear();N=nt.nodes.new;L=nt.links.new
-        out=N("ShaderNodeOutputMaterial");ad=N("ShaderNodeAddShader");tr=N("ShaderNodeBsdfTransparent");e=N("ShaderNodeEmission");t=N("ShaderNodeTexCoord");sp=N("ShaderNodeSeparateXYZ");L(t.outputs["Generated"],sp.inputs[0]);r=ramp(nt,[(0,c2),(.62,c1),(.93,c1),(1,"#FFE9C8")]);L(sp.outputs[1],r.inputs[0])
-        across=ramp(nt,[(0,"#000000"),(.28,"#3C3C3C"),(.5,"#FFFFFF"),(.72,"#3C3C3C"),(1,"#000000")]);L(sp.outputs[0],across.inputs[0]);along=ramp(nt,[(0,"#000000"),(.35,"#1C1C1C"),(.8,"#8A8A8A"),(1,"#FFFFFF")]);L(sp.outputs[1],along.inputs[0]);q=N("ShaderNodeMath");q.operation="MULTIPLY";L(across.outputs[0],q.inputs[0]);L(along.outputs[0],q.inputs[1]);q2=N("ShaderNodeMath");q2.operation="MULTIPLY";q2.inputs[1].default_value=st;L(q.outputs[0],q2.inputs[0]);L(q2.outputs[0],e.inputs[1]);L(r.outputs[0],e.inputs[0]);L(e.outputs[0],ad.inputs[0]);L(tr.outputs[0],ad.inputs[1]);L(ad.outputs[0],out.inputs[0]);o.data.materials.append(m);o.visible_shadow=False
-    for x,y,z,sz,k,c1,c2,ln in ((-.2,13,6.1,1.9,"pale","#8B7BFF","#2C4BFF",13),(-2.7,16,3.4,1.6,"amber","#FF9A2E","#F0447E",11),(2.6,15,2.2,1.6,"rose","#F0447E","#7A3BE0",10),(3.6,24,11.4,1.7,"teal","#19C4E0","#2C6BFF",17),(-4.2,27,13.0,1.7,"violet","#8B6BFF","#3B4BFF",18)):
-        tile(sz,.34,tilemat(k,.28,.8,emit=.06),(x,y,z),(math.radians(62),0,random.uniform(-.12,.12)),bevel=.32);trail(x,y+.3,z-sz*.30,sz*.80,ln,c1,c2,1.7)
-        light("POINT",(x,y-.2,z-1.0),power=60,size=.4,color=c1)
-    light("AREA",(-9,0,16),(0,14,5),1700,8,"#E2E8FF");camera((0,-9,5.0),(0,14,4.6),lens=39);finish(OUT,.45,1.0,.65)
-
 PERSONAL=["homeward","open_home","aurora","cloud_home","islands","stepping","village","tide","snow","balloons"]
-WORKSET=["corridor","tilefield","glass","skyline","ascent","orbit","links","layers","relief","liftoff"]
 globals()[NAME]()

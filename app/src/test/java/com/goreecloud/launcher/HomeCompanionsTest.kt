@@ -21,10 +21,29 @@ class HomeCompanionsTest {
         assertFalse(HomeCompanions.enabled(state,HomeCompanions.GLANCE))
         assertFalse(HomeCompanions.enabled(state,"unknown"))
     }
-    @Test fun withAWorkHomeTheFolderStartsThere(){
-        val two=mapOf(WorkSpace.ACTIVE to true)
-        assertEquals(listOf(WorkSpace.FOLDER),HomeCompanions.folders(two));assertTrue(HomeCompanions.enabled(two,HomeCompanions.GLANCE))
-        assertEquals(setOf(HomeCompanions.GC,WorkSpace.FOLDER),HomeCompanions.folders(two+(HomeCompanions.GC to true)).toSet())
+    @Test fun bothHomesStartWithTheFolder(){
+        val two=WorkSpace.view(mapOf(WorkSpace.SERIAL to 10L))
+        assertEquals(setOf(HomeCompanions.GC,WorkSpace.FOLDER),HomeCompanions.folders(two).toSet());assertTrue(HomeCompanions.enabled(two,HomeCompanions.GLANCE))
+        assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(two,WorkSpace.PERSONAL_PAGE));assertEquals(listOf(WorkSpace.FOLDER),HomeCompanions.folders(two,WorkSpace.PAGE))
+        // Who hid it keeps it hidden.
+        assertEquals(listOf(WorkSpace.FOLDER),HomeCompanions.folders(two+(HomeCompanions.GC to false)))
+        assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(emptyMap<String,Any>()))
+    }
+    @Test fun aFolderWithoutAppsTakesNoPlaceAndComesBackToIt(){
+        val two=WorkSpace.view(mapOf(WorkSpace.SERIAL to 10L,HomeCompanions.cellKey(HomeCompanions.GC) to HomeGrid.Span(3,1,1,1).encode()))
+        fun after(prefs:Map<String,Any?>,vararg known:Pair<String,Boolean>)=prefs+(HomeCompanions.EMPTY to HomeCompanions.remember(prefs,known.toMap()))
+        val none=after(two,HomeCompanions.GC to true,WorkSpace.FOLDER to true)
+        assertTrue(HomeCompanions.folders(none,0).isEmpty());assertTrue(HomeCompanions.folders(none,1).isEmpty())
+        assertTrue(HomePages.blocks(none,0).none{it.key in HomeCompanions.folderKeys})
+        assertTrue("The switch in settings stays on",HomeCompanions.enabled(none,HomeCompanions.GC))
+        val one=after(none,HomeCompanions.GC to false,WorkSpace.FOLDER to true)
+        assertEquals(listOf(HomeCompanions.GC),HomeCompanions.folders(one,0));assertTrue(HomeCompanions.folders(one,1).isEmpty())
+        assertEquals(HomeGrid.Span(3,1,1,1),HomePages.blocks(one,0).single{it.key==HomeCompanions.GC}.saved)
+        // Work is paused: nothing is known about it, so nothing changes there.
+        assertTrue(HomeCompanions.folders(after(one,HomeCompanions.GC to false),1).isEmpty())
+        assertEquals(listOf(WorkSpace.FOLDER),HomeCompanions.folders(after(two,HomeCompanions.GC to true),1))
+        assertEquals("",HomeCompanions.remember(mapOf(HomeCompanions.EMPTY to "home_default_productivity\nnoise"),emptyMap()))
+        assertFalse(LayoutBackup.ownedKey(HomeCompanions.EMPTY))
     }
     @Test fun nativePrecedenceAndExactNamespace(){
         assertEquals(listOf(gc),HomeCompanions.members(entries,emptySet(),HomeCompanions.GC))

@@ -9,6 +9,13 @@ internal object HomeCompanions {
     /** Items a portable Personal layout may contain. */
     val portable=titles.keys-WorkSpace.items
     val folderKeys=listOf(GC,PRODUCTIVITY,WorkSpace.FOLDER)
+    /** One GoreeCloud folder for each home. It takes no place while that profile has no GoreeCloud app. */
+    val ownFolders=listOf(GC,WorkSpace.FOLDER)
+    /** Which of [ownFolders] had nothing to show when the apps were last read, so that Home starts without them. */
+    const val EMPTY="home_empty_folders"
+    fun empty(prefs:Map<String,*>)=(prefs[EMPTY] as? String).orEmpty().lines().filter{it in ownFolders}.toSet()
+    /** [known] says for each folder that could be read whether it is empty. A paused Work profile is not read and keeps its last state. */
+    fun remember(prefs:Map<String,*>,known:Map<String,Boolean>)=ownFolders.filter{known[it]?:(it in empty(prefs))}.joinToString("\n")
     data class Entry(val key:String,val category:String)
     // Organization by package naming convention, not publisher authentication.
     fun native(pkg:String)=pkg=="com.goreecloud"||pkg.startsWith("com.goreecloud.")
@@ -24,9 +31,7 @@ internal object HomeCompanions {
         "com.microsoft.outlook","com.android.calendar","com.android.email",
         "org.tasks","com.simplemobiletools.notes.pro","com.philkes.notallyx"
     )
-    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key !in WorkSpace.items||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?:shownByDefault(prefs,key))
-    /** With a Work home the GoreeCloud folder starts there, and Personal starts without a folder. */
-    private fun shownByDefault(prefs:Map<String,*>,key:String)=key!=PRODUCTIVITY&&!(key==GC&&prefs[WorkSpace.ACTIVE]==true)
+    fun enabled(prefs:Map<String,*>,key:String)=key in titles&&(key !in WorkSpace.items||prefs[WorkSpace.ACTIVE]==true)&&((prefs[key] as? Boolean)?:(key!=PRODUCTIVITY))
     fun folders(prefs:Map<String,*>)=folderKeys.filter{enabled(prefs,it)}
     fun pageKey(folder:String)="${folder}_page"
     fun cellKey(item:String)="${item}_cell"
@@ -38,7 +43,8 @@ internal object HomeCompanions {
         val primary=HomeDefaults.primaryPage(prefs)
         return if(folder in titles)(prefs[pageKey(folder)] as? Int)?.takeIf{it in 0 until HomeDefaults.pageCount(prefs)}?:primary else primary
     }
-    fun folders(prefs:Map<String,*>,pageIndex:Int)=folders(prefs).filter{page(prefs,it)==pageIndex}
+    /** The folders that stand on a page now. */
+    fun folders(prefs:Map<String,*>,pageIndex:Int)=empty(prefs).let{empty->folders(prefs).filter{it !in empty&&page(prefs,it)==pageIndex}}
     /** Explicit placements follow their page; a deleted page returns the folder to main Home. */
     fun remapPlacements(prefs:Map<String,*>,order:List<Int>,newPrimary:Int):Map<String,Int> =
         portable.mapNotNull{folder->
