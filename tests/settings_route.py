@@ -7,10 +7,10 @@ PLACES={
     "Folders":("Folder appearance","Folder window","Folder search"),
     "Universal Search":("Search presentation","Home swipe-down","Search suggestions","Search privacy","Search calculator","Search unit conversions","Search device actions","GoreeCloud Search server","Web search","Configure AI Support",
         "Frequent and Recent enabled · on-device","Frequent and Recent history off"),
-    "Appearance":("Wallpapers","Icon size","Icon labels","Icon shape","Icon pack","Launcher theme","Light","Dark"),
+    "Appearance":("Wallpapers","Icon size","Icon labels","Icon masking","Icon animations","Widget animations","Icon pack","Launcher theme","Light","Dark"),
     "Gestures & interaction":("Home gestures","Set as default launcher","Request Android Home role","Create folders by dragging (preview)","On · hold over icon to group","Off · existing folders accept apps"),
     "Notification badges":("Show notification badges","Android notification access","Off · no notification counts"),
-    "Privacy & recovery":("Reset to my setup","Earlier versions","Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
+    "Privacy & recovery":("Report a security problem","Reset to my setup","Earlier versions","Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
     "Getting started":("Setup Wizard","Tips"),
 }
 def place(label):return next((title for title,items in PLACES.items() if label in items),None)

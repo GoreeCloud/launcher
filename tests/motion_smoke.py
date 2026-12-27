@@ -1930,9 +1930,9 @@ while prefs_now().get("labels","true")==labels_before and time.monotonic()<deadl
 assert prefs_now().get("labels","true")!=labels_before,"Switch in search results did not work"
 tap("Icon labels")
 clear_universal_search()
-touch("text","icon%ssha")
-wait_search_input(expected="icon sha")
-tap("Icon shape");wait_for("Launcher Settings");wait_for("1 matching setting")
+touch("text","icon%smas")
+wait_search_input(expected="icon mas")
+tap("Icon masking");wait_for("Launcher Settings");wait_for("1 matching setting")
 assert not any(n.get("content-desc")=="Universal Search query" for n in tree()),"Search stayed open over settings"
 tap("Clear settings search","content-desc")
 return_to_search("wifi")

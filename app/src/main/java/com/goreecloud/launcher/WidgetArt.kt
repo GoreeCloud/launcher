@@ -164,17 +164,17 @@ internal object WidgetArt{
     fun app(icon:Drawable,shape:String,locked:Boolean,size:Float,shadow:Float,density:Float)=canvas(size+BADGE_ROOM*2,size+shadow,density){canvas->
         val box=RectF(BADGE_ROOM,0f,BADGE_ROOM+size,size);val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         if(shadow>0){paint.color=0x80062338.toInt();canvas.drawOval(RectF(box.left+size*.097f,size-shadow*.55f,box.right-size*.097f,size+shadow),paint)}
-        val radius=when(shape){"circle"->size/2;"square"->0f;else->size*.235f}
-        val masked=icon is AdaptiveIconDrawable||shape!="original"
-        if(masked){
+        val radius=size*.235f
+        if(IconMask.on(shape)){
+            canvas.save();canvas.translate(box.left,box.top);draw(canvas,MaskedIcon(icon,IconMask.of(shape)),0f,size);canvas.restore()
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=1f;paint.color=0x57FFFFFF;box.inset(.5f,.5f);canvas.drawPath(IconMask.path(IconMask.of(shape),box),paint);box.inset(-.5f,-.5f);paint.style=Paint.Style.FILL
+        }else if(icon is AdaptiveIconDrawable){
             // Mask on a layer of its own, so that the edge is smooth on every Android version.
             val layer=canvas.saveLayer(box,null);paint.color=-1;canvas.drawRoundRect(box,radius,radius,paint)
             val keep=canvas.saveLayer(box,Paint().apply{xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)})
             canvas.translate(box.left,box.top)
-            if(icon is AdaptiveIconDrawable){
-                val more=size*.25f
-                listOfNotNull(icon.background,icon.foreground).forEach{draw(canvas,it,-more,size+more)}
-            }else draw(canvas,icon,0f,size)
+            val more=size*.25f
+            listOfNotNull(icon.background,icon.foreground).forEach{draw(canvas,it,-more,size+more)}
             canvas.restoreToCount(keep);canvas.restoreToCount(layer)
             paint.style=Paint.Style.STROKE;paint.strokeWidth=1f;paint.color=0x57FFFFFF;box.inset(.5f,.5f);canvas.drawRoundRect(box,radius,radius,paint);box.inset(-.5f,-.5f);paint.style=Paint.Style.FILL
         }else{canvas.save();canvas.translate(box.left,box.top);draw(canvas,icon,0f,size);canvas.restore()}
