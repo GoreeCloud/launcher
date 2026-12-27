@@ -346,7 +346,13 @@ def exercise_look():
         raise AssertionError(message)
     def home():run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
     def look(item):home();swipe_workspace("up");drawer_settings();settings_item(item)
-    home();assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
+    home()
+    if not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()):
+        # The test app stands on the page that Home opens.
+        page=re.search(r"Page (\d+) of",next(n.get("content-desc") for n in tree() if n.get("content-desc","").startswith("Page ")))[1]
+        swipe_workspace("up");x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc");tap("Move app");tap("Home page "+page)
+        wait_for("Home workspace","content-desc");wait_for("AAA Launcher QA","content-desc")
+    assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
     look("Icon masking");tap("Shape: Circle","content-desc");until(lambda:prefs_now().get("icon_shape")=="circle","The shape was not saved");tap("Done")
     home();until(lambda:pink() and not pink(True),"The icon did not take the shape")
     look("Icon masking");tap("One shape for all icons","content-desc");until(lambda:prefs_now().get("icon_shape")=="original","Icon masking did not turn off");tap("Done")
@@ -1647,7 +1653,8 @@ def exercise_widgets():
     tap("Up");wait_span(start,"Menu move up")
     # The same with a finger: an edge follows it and settles on whole cells; everything else stays.
     tap("Drag to resize");handle=wait_for("Resize width","content-desc")
-    l,t,r,b=bounds(wait_for("Home workspace","content-desc"));cell=(r-l)/5;step=-1 if start[2]>1 else 1
+    # While an edge is dragged, a layer to finish covers the page and has its size.
+    l,t,r,b=bounds(wait_for("Finish resizing","content-desc"));cell=(r-l)/5;step=-1 if start[2]>1 else 1
     x,y=center(handle);touch("swipe",x,y,int(x+step*cell),y,900);assert wait_span(start[:2]+(start[2]+step,start[3]),"Drag the edge")==baseline,"Resizing moved another item"
     time.sleep(1.5);x,y=center(wait_for("Resize width","content-desc"));touch("swipe",x,y,int(x-step*cell),y,900);assert wait_span(start,"Drag the edge back")==baseline,"Resizing moved another item"
     # Less than half a cell changes nothing.
