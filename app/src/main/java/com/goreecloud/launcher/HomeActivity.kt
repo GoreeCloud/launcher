@@ -4421,7 +4421,7 @@ class HomeActivity : ComponentActivity() {
         when(widget){
             WorkSpace.BRIEF->WorkDayRoute(look,interaction,fill){open("workMeeting")}
             WorkSpace.WAITING->WorkWaitingRoute(look,interaction){open("notificationBadges")}
-            else->WorkSwitchWidget(look,Modifier.clickable(role=androidx.compose.ui.semantics.Role.Switch,onClickLabel="Pause Work"){pauseWork(true)}.then(interaction))
+            else->WorkSwitchWidget(look,{pauseWork(true)},interaction)
         }
     }
     @Composable private fun WorkWaitingRoute(look:WorkLook,interaction:Modifier,allow:()->Unit){

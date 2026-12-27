@@ -133,11 +133,12 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
     }
 
 /** Turns Work off for the day. The switch is always on here, because a paused Work home has its own page with the way back. */
-@Composable internal fun WorkSwitchWidget(look:WorkLook,interaction:Modifier)=WorkTile(look,"Work switch","On. Tap to pause Work",interaction){
+@Composable internal fun WorkSwitchWidget(look:WorkLook,pause:()->Unit,interaction:Modifier)=WorkTile(look,"Work switch","On. Tap to pause Work",interaction){
+    val press=Modifier.fillMaxSize().clickable(role=Role.Switch,onClickLabel="Pause Work",onClick=pause)
     @Composable fun Toggle()=Box(Modifier.size(50.dp,30.dp).background(look.accent,CircleShape).padding(4.dp),contentAlignment=Alignment.CenterEnd){Box(Modifier.size(22.dp).background(look.onAccent,CircleShape))}
-    if(maxWidth>=190.dp||maxHeight<70.dp)Row(Modifier.fillMaxSize().padding(horizontal=if(maxWidth>=150.dp)18.dp else 12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+    if(maxWidth>=190.dp||maxHeight<70.dp)Row(press.padding(horizontal=if(maxWidth>=150.dp)18.dp else 12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
         look.glyph("briefcase",look.ink,22.dp);if(this@WorkTile.maxWidth>=170.dp)Words("Work is on",15.5f,look.ink,FontWeight.SemiBold,Modifier.weight(1f)) else Spacer(Modifier.weight(1f));Toggle()
-    }else Column(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=11.dp),verticalArrangement=Arrangement.SpaceBetween){
+    }else Column(press.padding(horizontal=14.dp,vertical=11.dp),verticalArrangement=Arrangement.SpaceBetween){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){look.glyph("briefcase",look.ink,22.dp);Toggle()}
         Column{Words("Work is on",15f,look.ink,FontWeight.SemiBold);if(this@WorkTile.maxHeight>=92.dp)Words("Tap to pause",12.5f,look.soft)}
     }
