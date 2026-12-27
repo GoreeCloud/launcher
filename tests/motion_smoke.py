@@ -336,8 +336,19 @@ def exercise_look():
     if not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()):
         # The test app stands on the page that Home opens.
         page=re.search(r"Page (\d+) of",next(n.get("content-desc") for n in tree() if n.get("content-desc","").startswith("Page ")))[1]
-        swipe_workspace("up");x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc");tap("Move app");tap("Home page "+page)
-        wait_for("Home workspace","content-desc");wait_for("AAA Launcher QA","content-desc")
+        swipe_workspace("up");x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc");tap("Move app")
+        # Ten times slower, an app added from the app drawer is still landing seconds later, and then it is at rest.
+        run("shell","settings","put","global","animator_duration_scale","10")
+        try:
+            tap("Home page "+page);began=time.monotonic();wait_for("Home workspace","content-desc");spot=bounds(wait_for("AAA Launcher QA","content-desc"))
+            def look_at_it():
+                raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35);w,h,_=struct.unpack_from("<III",raw);offset=len(raw)-w*h*4
+                return [raw[offset+(y*w+spot[0])*4:offset+(y*w+spot[2])*4] for y in range(max(0,spot[1]),min(h,spot[3]))]
+            time.sleep(max(0,6-(time.monotonic()-began)));moving=look_at_it();late=time.monotonic()-began
+            time.sleep(max(0,30-(time.monotonic()-began)));rest=look_at_it();time.sleep(2);assert rest==look_at_it(),"The icon never came to rest"
+            assert late>18 or moving!=rest,"An app added from the app drawer did not land"
+            print("PASS an app from the app drawer lands on Home",flush=True)
+        finally:run("shell","settings","put","global","animator_duration_scale","1")
     assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
     look("Icon masking");tap("Shape: Circle","content-desc");until(lambda:prefs_now().get("icon_shape")=="circle","The shape was not saved");tap("Done")
     home();until(lambda:pink() and not pink(True),"The icon did not take the shape")
