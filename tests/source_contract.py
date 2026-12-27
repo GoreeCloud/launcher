@@ -264,8 +264,8 @@ class ManifestTests(unittest.TestCase):
             for content in ("extras","EXTRA_TEXT","EXTRA_TITLE","tickerText"):self.assertNotIn("notification."+content,source)
         self.assertIn("val access=badgeEnabled()&&NotificationBadges.connected.value&&NotificationBadges.granted(this)",activity)
         self.assertIn("if(access)WorkBrief.waiting(NotificationBadges.counts.value,serial,keys) else emptyList()",activity)
-        # The brief exists only on the Work home and its settings are Work data.
-        self.assertIn("if(page==WorkSpace.PAGE&&HomeCompanions.enabled(all,WorkSpace.BRIEF))",(base/"HomePages.kt").read_text())
+        # The widgets exist only on the Work home and their settings are Work data.
+        self.assertIn("if(page==WorkSpace.PAGE)WorkSpace.widgets.filter{HomeCompanions.enabled(all,it)}",(base/"HomePages.kt").read_text())
         self.assertIn('BRIEF_KEY=WorkSpace.BRIEF+"_surface"',(base/"HomeSurface.kt").read_text())
         # A picture is prepared for the blur style only.
         self.assertIn('if(style !in HomeSurface.sampled)return null',activity)

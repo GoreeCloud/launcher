@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Next Work meeting in Work Brief. Off until the person turns it on. -->
+    <!-- Meetings in the Workday widget. Off until the person turns it on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Uninstall in the menu of an app. It only allows opening Android's own question; Android asks every time. -->
