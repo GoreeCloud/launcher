@@ -720,9 +720,9 @@ class HomeActivity : ComponentActivity() {
         if(!rawPrefs.getBoolean(FolderPreferences.MORE_APPS,false))rawPrefs.edit{if(rawPrefs.getInt(FolderPreferences.COLUMNS,0)==3)remove(FolderPreferences.COLUMNS);putBoolean(FolderPreferences.MORE_APPS,true)}
         if(!rawPrefs.getBoolean("dock_frosted_v1",false))rawPrefs.edit{if(rawPrefs.getString("dock_style",null)=="glass")remove("dock_style");putBoolean("dock_frosted_v1",true)}
         // The new Work widgets join an existing Work home only where they fit without moving anything.
-        if(!rawPrefs.getBoolean("work_widgets_v1",false)){
+        if(!rawPrefs.getBoolean("three_widgets_for_work_v1",false)){
             val out=HomePages.withoutRoom(prefs.all)
-            prefs.edit{out.forEach{putBoolean(it,false)};putBoolean("work_widgets_v1",true)}
+            prefs.edit{out.forEach{putBoolean(it,false)};putBoolean("three_widgets_for_work_v1",true)}
         }
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
