@@ -34,7 +34,8 @@ def run(*parts):
 assert run("shell","getprop","ro.kernel.qemu").strip()=="1" or run("shell","getprop","ro.boot.qemu").strip()=="1", "Not an emulator"
 VISUAL_STATES=("home-center","home-editor","search-settings-light","wallpaper-collection",
                "wallpaper-preview","widget-catalog","launcher-settings-light","launcher-settings-dark","folder",
-               "app-menu","glance-weather","folder-compact","folder-expanded","settings-category")
+               "app-menu","glance-weather","folder-compact","folder-expanded","settings-category",
+               "drawer","drawer-search","drawer-sort","drawer-filter","work-home")
 if args.visual_evidence is not None:
     assert os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("CI")=="true"
     assert args.focused is None and args.serial=="emulator-5554"
@@ -686,6 +687,19 @@ def exercise_profiles(required=False):
         assert not required,"Managed-profile capability required for focused acceptance"
         print("SKIP managed-profile integration: emulator lacks managed_users feature",flush=True)
 
+def show_work_home():
+    """A new Work home as it looks right after setup, for the pictures."""
+    if args.visual_evidence is None:return
+    created=run("shell","pm","create-user","--profileOf","0","--managed","Launcher QA Work Picture")
+    profile=int(re.search(r"(?:user id|user)\s+(\d+)",created).group(1));assert profile>0
+    try:
+        run("shell","am","start-user","-w",str(profile));run("shell","cmd","package","install-existing","--user",str(profile),"com.goreecloud.launcher.qa")
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
+        swipe_workspace("up");drawer_settings();settings_item("Work profile");wait_for("Set up your Work home?");tap("Set up Work home")
+        wait_for("Page 2 of 2","content-desc",timeout=40);wait_for("Workday","content-desc");wait_for("Work is on");time.sleep(2)
+        capture_visual("work-home")
+    finally:
+        run("shell","pm","remove-user",str(profile))
 def exercise_work_home():
     """Two homes on a disposable managed profile: setup, separation, pause and removal."""
     legacy=int(run("shell","getprop","ro.build.version.sdk").strip())<35
@@ -2134,6 +2148,7 @@ tap("Drawer search query","content-desc")
 touch("text","AAA")
 fixture_after=wait_for("AAA Launcher QA",fixture_key)
 assert keyboard_shown(),"Keyboard not shown"
+capture_visual("drawer-search")
 after=fixture_icon_pixels(fixture_after)
 density=int(re.findall(r"density:\s*(\d+)",run("shell","wm","density"))[-1])
 assert min(before)>=int(36*density/160),"QA icon was undersized before search"
@@ -2155,8 +2170,11 @@ assert not any(n.get("text") in ("All apps","All profiles") for n in tree()),"Fi
 assert bounds(title)[2]<=bounds(wait_for("Sort","content-desc"))[0]<bounds(wait_for("Filter","content-desc"))[0],"Sort and filter are not inside the search bar"
 drawer_fixture=next(n for n in tree() if n.get("content-desc")=="AAA Launcher QA" or n.get("text")=="AAA Launcher QA")
 assert bounds(title)[3]<=bounds(drawer_fixture)[1],"The search bar must stand above the apps"
+capture_visual("drawer")
+tap("Sort","content-desc");wait_for("Most recent");capture_visual("drawer-sort");tap("Sort","content-desc")
 # Favorites narrow the list and the bar says so; choosing all apps brings everything back.
 drawer_filter("Favorites",also=("All apps","Launcher Settings"));wait_for("No matching favorites. Long-press an app to add it.")
+tap("Filter","content-desc");wait_for("Launcher Settings");capture_visual("drawer-filter");tap("Filter","content-desc")
 drawer_filter("All apps");wait_for("AAA Launcher QA",fixture_key)
 print("PASS search bar with sort and filter",flush=True)
 x,y=center(title)
@@ -2956,3 +2974,4 @@ exercise_setup(dock_keys())
 # Optional system feature: create a managed profile only on the disposable
 # emulator; fail on setup errors if the platform advertises support.
 exercise_profiles()
+show_work_home()
