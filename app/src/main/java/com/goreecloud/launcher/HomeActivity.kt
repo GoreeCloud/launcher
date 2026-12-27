@@ -2924,7 +2924,7 @@ class HomeActivity : ComponentActivity() {
                 "dockPages" -> Menu("Dock pages",{dialog="settings"},(1..DockLayout.MAX_PAGES).map{n->
                     ((if(n==1)"Off" else "$n pages")+if(n==prefs.getInt("dock_pages",1).coerceIn(1,DockLayout.MAX_PAGES))" (selected)" else "") to {prefs.edit{putInt("dock_pages",n)};revision++;dialog="settings"}})
                 "moveShortcut" -> Menu(if(PinnedShortcuts.isPin(selected))"Move shortcut" else "Move app",{dialog="app"},
-                    (0 until count).filter{!twoHomes()||it==activePage()}.map{p->(if(twoHomes())"${pageName(p)} home" else "Home page ${p+1}") to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
+                    (0 until count).filter{!twoHomes()||it==activePage()}.map{p->(if(twoHomes())"${pageName(p)} home" else "Home page ${p+1}") to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){justPlaced=selected to android.os.SystemClock.uptimeMillis();closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))
                 "searchServer" -> SearchServerEditor(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).orEmpty(),{dialog=""}){raw->
                     val next=WebSearchEngine.origin(raw)
@@ -4097,6 +4097,8 @@ class HomeActivity : ComponentActivity() {
     }
     /** Home is not drawn while the app drawer is open. What it showed before is kept, so that an app added there still lands. */
     private val pageMemories=HashMap<String,PageMemory>()
+    /** The app that a menu put on a page, and when. It also lands on a page that was not drawn before. */
+    private var justPlaced:Pair<String,Long>?=null
     /** One Home page. Every shortcut, folder, default item and widget has its own grid cells. */
     @Composable private fun BoxWithConstraintsScope.HomePage(state:HomePageState,rev:Int,swipeModifier:Modifier,glance:@Composable (Int,Modifier)->Unit,measured:(HomeLayout.Rows,()->Int)->Unit,
         edit:()->Unit,doubleTap:()->Unit,drawerLabel:String,openDrawer:()->Unit,openItem:(String,String,String,Rect?)->Unit,openBlock:(String,String,Rect?)->Unit,openWidget:(Int,Int)->Unit,resized:(String,Int,Int)->Unit,resizeDone:()->Unit){
@@ -4139,7 +4141,7 @@ class HomeActivity : ComponentActivity() {
             val ready=hasPersonalCatalog
             val tiles=cells.mapIndexedNotNull{i,k->k?.let{it to HomeGrid.Span(grid.row(i),i%columns)}}.toMap()
             val quiet=dragSource!=null
-            val tileNews=remember(tiles.keys){if(quiet||!ready||!state.iconMotion||memory.calm(android.os.SystemClock.uptimeMillis()))HomeMotion.News() else HomeMotion.news(memory.tiles?.keys,tiles.keys)}
+            val tileNews=remember(tiles.keys){if(quiet||!ready||!state.iconMotion||memory.calm(android.os.SystemClock.uptimeMillis()))HomeMotion.News() else if(memory.tiles==null)HomeMotion.News(came=justPlaced?.takeIf{it.first in tiles&&android.os.SystemClock.uptimeMillis()-it.second<10_000}?.first) else HomeMotion.news(memory.tiles?.keys,tiles.keys)}
             val blockNews=remember(grid.blocks.keys){if(quiet||!ready||!state.widgetMotion||memory.calm(android.os.SystemClock.uptimeMillis()))HomeMotion.News() else HomeMotion.news(memory.blocks?.keys,grid.blocks.keys)}
             val tilesBefore=remember(tileNews){memory.tiles.orEmpty()};val blocksBefore=remember(blockNews){memory.blocks.orEmpty()}
             val newTile=tileNews.came?.takeIf{memory.shownTiles!==tileNews};val newBlock=blockNews.came?.takeIf{memory.shownBlocks!==blockNews}
