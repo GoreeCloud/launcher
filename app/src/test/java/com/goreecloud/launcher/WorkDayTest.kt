@@ -18,7 +18,7 @@ class WorkDayTest {
 
     @Test fun theNextMeetingCountsDown(){
         val soon=say(meeting(10.0,11.0,place=" Room 4 "),9.65)
-        assertEquals("Design review",soon.title);assertEquals("10:00 – 11:00 AM · Room 4",soon.detail);assertEquals("21" to "min",soon.ring!!.value to soon.ring!!.unit)
+        assertEquals("Design review",soon.title);assertEquals("10:00 – 11:00 AM · Room 4",soon.detail);assertEquals("10:00 AM",soon.short);assertEquals("21" to "min",soon.ring!!.value to soon.ring!!.unit)
         assertEquals(1f-21/60f,soon.ring!!.share,.001f)
         assertEquals("11:30 AM – 12:30 PM",say(meeting(11.5,12.5),9.0).detail)
         val far=say(meeting(15.0,16.0),9.0).ring!!;assertEquals("6" to "h",far.value to far.unit);assertEquals(0f,far.share,0f)
@@ -29,7 +29,7 @@ class WorkDayTest {
     }
     @Test fun aLaterDayIsNamedWithoutACountdown(){
         val tomorrow=say(meeting(33.0,34.0,"Team start"),17.0);assertTrue(tomorrow.free);assertNull(tomorrow.ring)
-        assertEquals("Free until tomorrow",tomorrow.title);assertEquals("Next: Saturday, 9:00 AM, Team start",tomorrow.detail)
+        assertEquals("Free until tomorrow",tomorrow.title);assertEquals("Next: Saturday, 9:00 AM, Team start",tomorrow.detail);assertEquals("Saturday, 9:00 AM",tomorrow.short)
         assertEquals("Free until Monday",say(meeting(81.0,82.0),17.0).title)
     }
     @Test fun withoutAMeetingOnlyTheDateAndAProvenReasonAreShown(){

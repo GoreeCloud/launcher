@@ -6,7 +6,8 @@ import java.util.Calendar
 internal object WorkDay {
     /** [share] is the filled part of the ring from 0 to 1. */
     data class Ring(val share:Float,val value:String,val unit:String)
-    data class Say(val label:String,val title:String,val detail:String,val ring:Ring?=null,val free:Boolean=false)
+    /** [short] is the detail for a small widget. */
+    data class Say(val label:String,val title:String,val detail:String,val ring:Ring?=null,val free:Boolean=false,val short:String=detail)
     /** Words that depend on the phone's language and clock. */
     interface Words{fun clock(at:Long):String;fun weekday(at:Long):String;fun days(from:Long,to:Long):Int}
 
@@ -26,13 +27,13 @@ internal object WorkDay {
         return when{
             meeting.begin<=now->{
                 val (value,unit)=left(minutes(now,meeting.end)," left")
-                Say(date,title,"Now, until ${words.clock(meeting.end)}$place",Ring(((now-meeting.begin).toFloat()/(meeting.end-meeting.begin)).coerceIn(0f,1f),value,unit))
+                Say(date,title,"Now, until ${words.clock(meeting.end)}$place",Ring(((now-meeting.begin).toFloat()/(meeting.end-meeting.begin)).coerceIn(0f,1f),value,unit),short="Until ${words.clock(meeting.end)}")
             }
             days==0->{
                 val wait=minutes(now,meeting.begin);val (value,unit)=left(wait,"")
-                Say(date,title,between(words.clock(meeting.begin),words.clock(meeting.end))+place,Ring((1f-wait/60f).coerceIn(0f,1f),value,unit))
+                Say(date,title,between(words.clock(meeting.begin),words.clock(meeting.end))+place,Ring((1f-wait/60f).coerceIn(0f,1f),value,unit),short=words.clock(meeting.begin))
             }
-            else->Say(date,if(days==1)"Free until tomorrow" else "Free until ${words.weekday(meeting.begin)}","Next: ${words.weekday(meeting.begin)}, ${words.clock(meeting.begin)}, $title",free=true)
+            else->Say(date,if(days==1)"Free until tomorrow" else "Free until ${words.weekday(meeting.begin)}","Next: ${words.weekday(meeting.begin)}, ${words.clock(meeting.begin)}, $title",free=true,short="${words.weekday(meeting.begin)}, ${words.clock(meeting.begin)}")
         }
     }
 

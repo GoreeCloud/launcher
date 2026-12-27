@@ -2577,7 +2577,9 @@ class HomeActivity : ComponentActivity() {
                         else if(drawerProfile==null&&appsLoading&&apps.isEmpty())LinearProgressIndicator(Modifier.fillMaxWidth())
                         else if(drawerProfile==null&&appsLoadFailed)TextButton(onClick={loadApps()}){Text("Could not load apps · Retry")}
                         else if(matches.isEmpty()) Text(if(favoritesOnly)"No matching favorites. Long-press an app to add it." else "No matching apps",Modifier.padding(16.dp))
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+                        // While a panel is open, the apps step back behind it.
+                        val behind by animateFloatAsState(if(drawerPanel.isEmpty())1f else .38f,if(reducedMotion)androidx.compose.animation.core.snap() else tween(160),label="Drawer behind panel")
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().graphicsLayer{alpha=behind}){
                             val viewport=maxHeight.value.toInt()
                             LaunchedEffect(viewport,typing){if(!typing&&viewport>0)drawerBaseHeight=viewport}
                             val cellHeight=HomeLayout.drawerRowHeight(if(typing&&drawerBaseHeight>0)drawerBaseHeight else viewport,drawerRows,iconSize,labels,LocalDensity.current.fontScale).dp

@@ -55,7 +55,7 @@ private val evening=listOf(Color(0xFFFFB35C),Color(0xFFFF7F9E),Color(0xFF8F82FF)
     var focused by remember{mutableStateOf(false)}
     val lit by animateFloatAsState(if(focused)1f else 0f,tween(220),label="Search bar edge")
     Row(modifier.fillMaxWidth().shadow(10.dp,shape,clip=false,ambientColor=Color.Black.copy(alpha=.35f),spotColor=Color.Black.copy(alpha=.35f)).clip(shape).background(Brush.verticalGradient(tone.sheet))
-        .border(1.dp,Brush.verticalGradient(tone.edge),shape).then(if(lit>0f)Modifier.border(1.5.dp,Brush.horizontalGradient(evening.map{it.copy(alpha=lit)}),shape) else Modifier)
+        .border(1.dp,Brush.verticalGradient(tone.edge),shape).then(if(lit>0f)Modifier.background(Brush.horizontalGradient(evening.map{it.copy(alpha=.16f*lit)})).border(1.5.dp,Brush.horizontalGradient(evening.map{it.copy(alpha=lit)}),shape) else Modifier)
         .heightIn(min=60.dp).padding(start=20.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically){
         glyph("search",if(focused)tone.accent else tone.ink,22.dp);Spacer(Modifier.width(13.dp))
         BasicTextField(query,change,Modifier.weight(1f).focusRequester(focus).onFocusChanged{if(focused!=it.isFocused){focused=it.isFocused;typing(it.isFocused)}}.semantics{contentDescription="Drawer search query"},

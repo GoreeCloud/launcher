@@ -3,6 +3,7 @@ package com.goreecloud.launcher
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,8 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
     val ink=HomeSurface.ink(style)
     val soft=ink.copy(alpha=.90f)
     val accent=HomeSurface.accent("waiting",style)
+    /** The line around a count, in the color of the widget. */
+    val edge=if(style=="frosted")Color.White else Color(0xFF241D1C)
     /** Text on [accent]. */
     val onAccent=if(style=="frosted")Color.White else Color(0xFF2A1A10)
 }
@@ -92,7 +95,7 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
             if(say.ring!=null)Countdown(say.ring,look,minOf(66.dp,this@WorkTile.maxHeight-16.dp),fill) else look.glyph(if(say.free)"check" else "clock",look.ink,24.dp)
             Column(Modifier.weight(1f)){
                 Words(say.title,16f,look.ink,FontWeight.SemiBold,lines=2)
-                val detail=if(setUp!=null)"Show my meetings" else say.detail.substringBefore(" · ");if(detail.isNotBlank())Words(detail,12.5f,look.soft,modifier=Modifier.padding(top=2.dp),lines=if(this@WorkTile.maxWidth>=250.dp)1 else 2)
+                val detail=if(setUp!=null)"Show my meetings" else say.short;if(detail.isNotBlank())Words(detail,12.5f,look.soft,modifier=Modifier.padding(top=2.dp),lines=if(this@WorkTile.maxWidth>=250.dp)1 else 2)
             }
         }
     }
@@ -106,7 +109,7 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
             when{
                 !access->Words("Turn on counts",14f,look.ink,FontWeight.SemiBold,Modifier.clip(CircleShape).background(look.ink.copy(alpha=.16f)).clickable(role=Role.Button,onClickLabel="Turn on notification counts",onClick=allow).padding(horizontal=14.dp,vertical=6.dp))
                 total==0->{look.glyph("check",look.accent,19.dp);Words("Nothing is waiting",14.5f,look.ink,FontWeight.Medium)}
-                else->{Words(BadgeCounts.label(total),26f,look.ink,FontWeight.SemiBold);Words("waiting",14.5f,look.soft,FontWeight.Medium)}
+                else->{Words(BadgeCounts.label(total),26f,look.ink,FontWeight.SemiBold,Modifier.alignByBaseline());Words("waiting",14.5f,look.soft,FontWeight.Medium,Modifier.alignByBaseline())}
             }
         }
         @Composable fun Apps(room:Dp)=Row(horizontalArrangement=Arrangement.spacedBy(11.dp)){
@@ -120,7 +123,7 @@ internal class WorkLook(val style:String,val picture:ImageBitmap?,val glyph:@Com
         /** The counts stand on the corner of an icon and are drawn above all of them, so that nothing cuts them. */
         @Composable fun Counts(room:Dp)=Row(Modifier.clearAndSetSemantics{},horizontalArrangement=Arrangement.spacedBy(11.dp)){
             apps.take(((room+11.dp)/(size+11.dp)).toInt().coerceIn(1,WorkBrief.SHOWN)).forEach{app->Box(Modifier.size(size)){
-                if(app.count>0)Box(Modifier.align(Alignment.TopEnd).offset(6.dp,(-6).dp).heightIn(min=20.dp).widthIn(min=20.dp).background(look.accent,CircleShape).padding(horizontal=5.dp),contentAlignment=Alignment.Center){Words(BadgeCounts.label(app.count),12f,look.onAccent,FontWeight.Bold)}
+                if(app.count>0)Box(Modifier.align(Alignment.TopEnd).offset(6.dp,(-6).dp).heightIn(min=22.dp).widthIn(min=22.dp).background(look.accent,CircleShape).border(2.dp,look.edge,CircleShape).padding(horizontal=6.dp),contentAlignment=Alignment.Center){Words(BadgeCounts.label(app.count),12f,look.onAccent,FontWeight.Bold)}
             }}
         }
         val room=maxWidth-32.dp
