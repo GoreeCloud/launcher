@@ -332,7 +332,13 @@ def exercise_look():
         raise AssertionError(message)
     def home():run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
     def look(item):home();swipe_workspace("up");tap("Settings","content-desc");wait_for("Launcher Settings");settings_item(item)
-    home();assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
+    home()
+    if not any(n.get("content-desc")=="AAA Launcher QA" for n in tree()):
+        # The test app stands on the page that Home opens.
+        page=re.search(r"Page (\d+) of",next(n.get("content-desc") for n in tree() if n.get("content-desc","").startswith("Page ")))[1]
+        swipe_workspace("up");x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);wait_for("Close app shortcuts","content-desc");tap("Move app");tap("Home page "+page)
+        wait_for("Home workspace","content-desc");wait_for("AAA Launcher QA","content-desc")
+    assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
     look("Icon masking");tap("Shape: Circle","content-desc");until(lambda:prefs_now().get("icon_shape")=="circle","The shape was not saved");tap("Done")
     home();until(lambda:pink() and not pink(True),"The icon did not take the shape")
     look("Icon masking");tap("One shape for all icons","content-desc");until(lambda:prefs_now().get("icon_shape")=="original","Icon masking did not turn off");tap("Done")
