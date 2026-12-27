@@ -21,7 +21,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
-parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets"))
+parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets","reset"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
@@ -273,6 +273,49 @@ def words(first):
         time.sleep(.4)
     raise AssertionError("Missing tip "+first)
 
+def saved_versions():
+    """The copies on the phone, newest first: (why, values)."""
+    found=[]
+    for name in sorted((x for x in run("shell","run-as",PKG,"ls","files/versions").split() if x.endswith(".copy")),reverse=True):
+        lines=[x for x in run("exec-out","run-as",PKG,"cat","files/versions/"+name).splitlines() if x and not x.startswith("#")]
+        raw=dict(x.split("=",1) for x in lines);clean=lambda x:x.replace("\\n","\n").replace("\\:",":").replace("\\=","=").replace("\\ "," ")
+        found.append((raw["why"],{k.split("\\:",1)[1]:clean(v) for k,v in raw.items() if "\\:" in k}))
+    return found
+def exercise_reset():
+    """Reset to my setup brings back what setup made, keeps the rest, and can be undone; earlier versions bring back any saved state."""
+    looks=("home","home_slots_0","home_page_1","home_slots_1","dock","wallpaper","columns","rows")
+    state=lambda:{k:v for k,v in prefs_now().items() if k in looks and v!=""}
+    def reach(check,message):
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline:
+            if check():return
+            time.sleep(.5)
+        raise AssertionError(message+": "+str(state()))
+    def press(label):
+        nodes=[n for n in tree() if n.get("text")==label];assert nodes,"Missing "+label;x,y=center(max(nodes,key=lambda n:center(n)[1]));touch("tap",x,y)
+    def page(title):
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc");swipe_workspace("up");tap("Settings","content-desc");wait_for("Launcher Settings");settings_item(title)
+    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
+    reach(lambda:any(w=="SETUP" for w,_ in saved_versions()),"Setup was not remembered")
+    start=next(v for w,v in saved_versions() if w=="SETUP");target={k:v for k,v in start.items() if k in looks and v!=""}
+    # Change the wallpaper and take an app away.
+    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers");tap("Northern Lights","content-desc");tap("Use on Home");reach(lambda:prefs_now().get("wallpaper")=="Northern Lights","Wallpaper was not changed")
+    run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
+    x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);tap("Remove from page");reach(lambda:not any("launcher.qa/" in v for k,v in state().items() if k.startswith("home")),"The app was not removed")
+    changed=state();assert changed!=target
+    page("Reset to my setup");wait_for("Now");wait_for("Your setup");wait_for("Hidden apps stay hidden")
+    # Leaving changes nothing.
+    tap("Cancel");time.sleep(1);assert state()==changed,"Cancel changed Home"
+    settings_item("Reset to my setup");wait_for("Your setup");press("Reset to my setup")
+    undo=center(wait_for("Undo"));reach(lambda:state()==target,"The reset did not bring back the setup")
+    touch("tap",*undo);reach(lambda:state()==changed,"Undo did not return exactly to before")
+    # The same again through Earlier versions, after a restart.
+    page("Reset to my setup");wait_for("Your setup");press("Reset to my setup");wait_for("Back to your setup");reach(lambda:state()==target,"The second reset failed");wait_for("AAA Launcher QA","content-desc")
+    run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Northern Lights");tap("Use this version")
+    wait_for("An earlier version is back");reach(lambda:state()==changed,"The earlier version did not come back")
+    for why,values in saved_versions():
+        private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
+    print("PASS Reset to my setup, Undo and Earlier versions",flush=True)
 def exercise_tips():
     """After the first setup each tip waits for the real gesture, opens the real screen, comes once, and can be seen again."""
     waiting=lambda:[x for x in prefs_now().get("tips_waiting","").split(",") if x]
@@ -1715,7 +1758,12 @@ if args.focused=="widgets":
 if args.focused=="setup":
     exercise_setup()
     exercise_tips()
+    exercise_reset()
     print("PASS focused onboarding acceptance",flush=True)
+    raise SystemExit(0)
+if args.focused=="reset":
+    recommended_setup()
+    exercise_reset()
     raise SystemExit(0)
 if args.focused=="interactions":
     recommended_setup()

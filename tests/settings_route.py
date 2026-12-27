@@ -10,7 +10,7 @@ PLACES={
     "Appearance":("Wallpapers","Icon size","Icon labels","Icon shape","Icon pack","Launcher theme","Light","Dark"),
     "Gestures & interaction":("Home gestures","Set as default launcher","Request Android Home role","Create folders by dragging (preview)","On · hold over icon to group","Off · existing folders accept apps"),
     "Notification badges":("Show notification badges","Android notification access","Off · no notification counts"),
-    "Privacy & recovery":("Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
+    "Privacy & recovery":("Reset to my setup","Earlier versions","Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
     "Getting started":("Setup Wizard","Tips"),
 }
 def place(label):return next((title for title,items in PLACES.items() if label in items),None)
