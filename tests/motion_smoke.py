@@ -2910,7 +2910,8 @@ assert set(layout_state().get("members_"+other,"").splitlines())==set(other_memb
 assert fixture_positions()==two_folders
 # Exercise the no-drag accessibility route and its cancel behavior.
 def menu_transfer(start_folder,label,destination_slot,choose=True):
-    touch("tap",*start_folder)
+    # A folder that is still closing takes the tap for itself.
+    wait_for("Page 2 of 2","content-desc");time.sleep(1);touch("tap",*start_folder)
     x,y=center(wait_for(label,"content-desc"))
     touch("swipe",x,y,x,y,850)
     tap("Move to folder")
