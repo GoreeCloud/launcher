@@ -268,7 +268,12 @@ def dock_keys():
     return next((n.text or "" for n in ET.fromstring(data) if n.get("name")=="dock"),"").splitlines()
 
 def prefs_now():
-    root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
+    # Android writes this file anew, so for a moment it is empty.
+    for attempt in range(6):
+        data=run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml")
+        if data.rstrip().endswith("</map>"):break
+        time.sleep(.3)
+    root=ET.fromstring(data)
     return {n.get("name"):n.get("value") if n.get("value") is not None else n.text or "" for n in root}
 def recommended_setup():
     """The short way through setup. The regression fixture needs fixed shortcuts, so only the ranking is changed."""
