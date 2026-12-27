@@ -285,6 +285,7 @@ def words(first):
         for n in tree():
             if (n.get("text") or "").replace("\n"," ").startswith(first):return n
         time.sleep(.4)
+    print("Visible instead:",[n.get("text") or n.get("content-desc") for n in tree(True) if n.get("text") or n.get("content-desc")][:30],"waiting:",prefs_now().get("tips_waiting"),flush=True)
     raise AssertionError("Missing tip "+first)
 
 def saved_versions():
