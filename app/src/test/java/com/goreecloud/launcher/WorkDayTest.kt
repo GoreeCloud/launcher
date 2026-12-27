@@ -48,7 +48,7 @@ class WorkDayTest {
     }
     @Test fun hoursFollowTheClockOfThePhone(){assertEquals(listOf("8","12","6"),listOf(8,12,18).map{WorkDay.hourLabel(it,false)});assertEquals("18",WorkDay.hourLabel(18,true))}
 
-    private val home=mapOf<String,Any?>(WorkSpace.ACTIVE to true,"columns" to 5,"rows" to 6)
+    private val home=WorkSpace.view(mapOf(WorkSpace.SERIAL to 10L,"columns" to 5,"rows" to 6))
     @Test fun aNewWorkHomeHasThreeWidgetsWithoutGaps(){
         val at=HomePages.grid(home,WorkSpace.PAGE).positions
         assertEquals(HomeGrid.Span(0,0,5,2),at[WorkSpace.BRIEF]);assertEquals(HomeGrid.Span(2,0,3,1),at[WorkSpace.WAITING]);assertEquals(HomeGrid.Span(2,3,2,1),at[WorkSpace.SWITCH])

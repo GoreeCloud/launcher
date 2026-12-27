@@ -27,7 +27,7 @@ class SavedLayoutTest {
             try{SavedLayout.decode(bad.toByteArray());fail(bad.takeLast(30))}catch(_:Exception){}
     }
     @Test fun aResetBringsBackSetupAndLeavesTheRestAlone(){
-        val now=private+mapOf("page_count" to 3,"home" to notes,"home_page_1" to mail,"home_page_2" to "","dock" to mail,"columns" to 4,"rows" to 7,"wallpaper" to "First Snow","icon_shape" to "circle",
+        val now=private+mapOf("page_count" to 3,"home" to notes,"home_page_1" to mail,"home_page_2" to "","dock" to mail,"columns" to 4,"rows" to 7,"wallpaper" to "Sea Glass","icon_shape" to "circle",
             WorkSpace.SERIAL to 10L,"work_space_home" to "","work_space_wallpaper" to "Strategy","work_space_home_mode" to "recent")
         val result=after(now,SavedLayout.restore(now,copy(setup),nothingGone,alive))
         assertEquals(setup+private,result)
@@ -60,7 +60,7 @@ class SavedLayoutTest {
         assertNotEquals(now,reset);assertEquals(now,after(reset,SavedLayout.restore(reset,before,nothingGone,alive)))
     }
     @Test fun thePersonIsToldWhatChanges(){
-        val now=(setup-setOf("members_$folder","name_$folder"))+mapOf("home" to "$notes\n$mail","home_slots_0" to "20,30","wallpaper" to "First Snow")
+        val now=(setup-setOf("members_$folder","name_$folder"))+mapOf("home" to "$notes\n$mail","home_slots_0" to "20,30","wallpaper" to "Sea Glass")
         val target=copy(setup);val told=SavedLayout.difference(now,target,SavedLayout.restore(now,target,nothingGone,alive))
         assertEquals(1,told.apps);assertEquals(listOf("Family"),told.folders);assertEquals(listOf("Golden Hour"),told.wallpapers);assertEquals(0,told.lostWidgets);assertTrue(told.other)
         val same=SavedLayout.difference(setup,target,SavedLayout.restore(setup,target,nothingGone,alive));assertEquals(SavedLayout.Difference(0,emptyList(),emptyList(),0,false),same)
