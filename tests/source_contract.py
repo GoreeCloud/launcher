@@ -280,7 +280,7 @@ class ManifestTests(unittest.TestCase):
         for call in (".insert(",".update(",".delete(","putString","Log.","HttpURLConnection","DESCRIPTION","ATTENDEE","ORGANIZER"):self.assertNotIn(call,meeting)
         # Android refuses when this launcher is missing in Work or the organization blocks it. The card says which, also while notifications wait.
         self.assertIn("is UnsupportedOperationException->Answer(null,BLOCKED)",meeting);self.assertIn("!copyInWork->Answer(null,NEEDS_COPY)",meeting)
-        self.assertIn('Text(meeting?:"Pause Work"',(base/"WorkBrief.kt").read_text())
+        self.assertIn('Say("Workday",date,answer?.reason.orEmpty())',(base/"WorkDay.kt").read_text())
         # An empty answer may still hide a meeting of another calendar.
         self.assertNotIn("No meetings",meeting+activity)
         for source in base.glob("*.kt"):
@@ -477,10 +477,12 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("dockSurface(26.dp,dockStyle,activeWork).padding(horizontal=8.dp,vertical=5.dp)",activity)
         self.assertIn("ceil(24*scale).toInt()+8",layout)
         self.assertNotIn('else "All apps"',activity)
-        drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=if(showSearch)')]
-        self.assertLess(drawer.index('GlyphButton("Sort"'),drawer.index('Text("All profiles")'))
-        self.assertLess(drawer.index("categories.forEach"),drawer.index('Text("All profiles")'))
-        self.assertIn("FlowRow(Modifier.fillMaxWidth().then(dismissSwipe).padding(bottom=4.dp)",drawer)
+        drawer=activity[activity.index('val dismissSwipe='):activity.index('val searchQuery=query.trim()')]
+        self.assertIn("Column(Modifier.fillMaxWidth().then(dismissSwipe)){\n                            DrawerBar(",drawer)
+        self.assertLess(drawer.index("DrawerBar("),drawer.index('"All profiles"'))
+        # Only the panel shows filters, and the bar says when one is on.
+        self.assertIn("favoritesOnly||drawerCategory!=null||drawerProfile!=null",drawer)
+        self.assertNotIn("FilterChip(",drawer)
 
     def test_universal_search_inline_clear_restores_focus(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
@@ -508,7 +510,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Local queries are not stored",activity)
     def test_drawer_icon_size_is_independent_of_search_height(self):
         activity=(ROOT/"app/src/main/java/com/goreecloud/launcher/HomeActivity.kt").read_text()
-        self.assertIn("HomeLayout.drawerRowHeight(if(showSearch&&drawerBaseHeight>0)",activity)
+        self.assertIn("HomeLayout.drawerRowHeight(if(typing&&drawerBaseHeight>0)",activity)
         self.assertIn("tileHeight=cellHeight,stableHome=true,fixedDrawerIcon=true",activity)
         self.assertIn("if(fixedDrawerIcon)Modifier.requiredSize(size.dp)",activity)
         self.assertIn("HomeLayout.drawerColumns(maxWidth.value.toInt()",activity)
@@ -533,8 +535,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("UniversalSearchOverlay(mode,apps,hidden.toSet()",activity)
         self.assertIn("allApps.filter{it.key !in hidden}",activity)
         self.assertIn('var query by remember{mutableStateOf("")}',activity)
-        self.assertIn('val showSearch=temporarySearch',activity)
-        self.assertIn('temporarySearch=false',activity)
+        self.assertIn('fun closeDrawer(){drawer=false;query=""',activity)
         self.assertIn('DrawerOrganization.matches(searchQuery',activity)
         self.assertIn('SetupOptions.gesturesFor(setting)',activity)
         self.assertNotIn('openUniversalSearch()',activity)
@@ -584,9 +585,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("if(active||reducedMotion)1f",activity)
         self.assertIn('dialog="deletePage"',activity)
 
-        self.assertIn('contentDescription="Drawer search query"',activity)
-        self.assertIn("if(showSearch&&matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
-        self.assertIn('GlyphButton("Close drawer search","close")',activity)
+        self.assertIn('contentDescription="Drawer search query"',(ROOT/"app/src/main/java/com/goreecloud/launcher/DrawerBar.kt").read_text())
+        self.assertIn("if(matches.isNotEmpty())drawerState.scrollToItem(0)",activity)
     def test_categorized_settings_sections_preserve_accessibility(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         settings=(base/"LauncherSettings.kt").read_text()
@@ -759,7 +759,7 @@ class ManifestTests(unittest.TestCase):
         for required in ('relatedApps().entries','relatedCatalogRevision==profileRevision','registerCallback(profileCallback',
                          'unregisterCallback(profileCallback)','ACTION_MANAGED_PROFILE_UNAVAILABLE',
                          'ACTION_MANAGED_PROFILE_UNLOCKED','SearchDiscovery.visible(profileEntries.map{it.entry}',
-                         'it.entry.profile==drawerProfile','profile=relatedProfile','label={Text("Personal")}','label={Text("All profiles")}'):
+                         'it.entry.profile==drawerProfile','profile=relatedProfile','DrawerChoice("Personal"','DrawerChoice("All profiles"'):
             self.assertIn(required,activity)
         self.assertNotIn("ACCESS_HIDDEN_PROFILES",manifest)
         self.assertNotIn("QUERY_ALL_PACKAGES",manifest)

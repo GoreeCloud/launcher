@@ -7,8 +7,8 @@ class SavedLayoutTest {
     private val mail="org.example.mail/org.example.mail.Main";private val notes="org.example.notes/org.example.notes.Main";private val gone="org.example.gone/org.example.gone.Main"
     private val workMail="profile:10:$mail";private val folder="folder:12345678-1234-1234-1234-123456789abc"
     private val setup=mapOf<String,Any>("page_count" to 2,"home" to "$mail\n$folder","home_slots_0" to "20,21","home_page_1" to "","dock" to notes,"name_$folder" to "Family","members_$folder" to "$notes\n$gone",
-        "columns" to 5,"swipe_up" to "drawer","wallpaper" to "Homeward","widget_0" to 7,"widget_height_0" to 120,"widget_extra_0" to 8,"widget_extra_cell_0" to "0,0,2,2",
-        WorkSpace.SERIAL to 10L,"work_space_home" to workMail,"work_space_home_slots_0" to "3","work_space_dock" to workMail,"work_space_wallpaper" to "Morning Desk")
+        "columns" to 5,"swipe_up" to "drawer","wallpaper" to "Golden Hour","widget_0" to 7,"widget_height_0" to 120,"widget_extra_0" to 8,"widget_extra_cell_0" to "0,0,2,2",
+        WorkSpace.SERIAL to 10L,"work_space_home" to workMail,"work_space_home_slots_0" to "3","work_space_dock" to workMail,"work_space_wallpaper" to "Clay Steps")
     private val private=mapOf<String,Any>("hidden" to notes,"favorites" to mail,"local_launch_history" to "x","search_launch_history" to "y","search_web_enabled" to true,"glance_weather_latitude" to "41.8",
         "pending_widget" to 3,"home_onboarding_done" to true,"tips_waiting" to "apps","encrypted_config" to "secret",WorkSpace.ASKED to true,"notification_badges_enabled" to true)
     private fun copy(values:Map<String,Any>,why:SavedLayout.Why=SavedLayout.Why.SETUP,time:Long=1L)=SavedLayout.Copy(time,why,81,SavedLayout.values(values))
@@ -51,18 +51,18 @@ class SavedLayoutTest {
     }
     @Test fun nothingOfWorkStaysAfterTheProfileIsGone(){
         val clean=SavedLayout.withoutWork(copy(setup+mapOf("home" to "$mail\n$workMail","home_slots_0" to "20,22")))
-        assertEquals(mail,clean.values["home"]);assertEquals("20",clean.values["home_slots_0"]);assertEquals("Homeward",clean.values["wallpaper"])
+        assertEquals(mail,clean.values["home"]);assertEquals("20",clean.values["home_slots_0"]);assertEquals("Golden Hour",clean.values["wallpaper"])
         val text=SavedLayout.encode(clean).decodeToString();assertFalse(text,"profile" in text||"work_" in text)
     }
     @Test fun undoReturnsExactlyToBefore(){
-        val now=setup+private+mapOf("home" to notes,"home_slots_0" to "4","columns" to 6,"dock" to "","wallpaper" to "Tide Line")
+        val now=setup+private+mapOf("home" to notes,"home_slots_0" to "4","columns" to 6,"dock" to "","wallpaper" to "Lagoon")
         val before=copy(now,SavedLayout.Why.RESET);val reset=after(now,SavedLayout.restore(now,copy(setup),nothingGone,alive))
         assertNotEquals(now,reset);assertEquals(now,after(reset,SavedLayout.restore(reset,before,nothingGone,alive)))
     }
     @Test fun thePersonIsToldWhatChanges(){
         val now=(setup-setOf("members_$folder","name_$folder"))+mapOf("home" to "$notes\n$mail","home_slots_0" to "20,30","wallpaper" to "First Snow")
         val target=copy(setup);val told=SavedLayout.difference(now,target,SavedLayout.restore(now,target,nothingGone,alive))
-        assertEquals(1,told.apps);assertEquals(listOf("Family"),told.folders);assertEquals(listOf("Homeward"),told.wallpapers);assertEquals(0,told.lostWidgets);assertTrue(told.other)
+        assertEquals(1,told.apps);assertEquals(listOf("Family"),told.folders);assertEquals(listOf("Golden Hour"),told.wallpapers);assertEquals(0,told.lostWidgets);assertTrue(told.other)
         val same=SavedLayout.difference(setup,target,SavedLayout.restore(setup,target,nothingGone,alive));assertEquals(SavedLayout.Difference(0,emptyList(),emptyList(),0,false),same)
     }
     @Test fun theStartingPointAlwaysStaysAndOldCopiesLeave(){

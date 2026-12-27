@@ -1,5 +1,14 @@
 # Changelogs
 
+## Unreleased — 0.20.36 (83) — Work widgets, search bar in the app drawer, beaches and earth
+
+- **Three Work widgets** replace the single Work Brief card. **Workday** shows the next meeting with a ring that counts down, its time and place, and the whole day as one line. When nothing is left today it says when the next meeting is, up to four days ahead. **Waiting** shows how many notifications wait and in which Work apps. **Work switch** pauses Work after Android's own question. Each can be moved, resized and turned off on its own; they share one style, and a new warm glass is the first choice. The founder approved the drawing on December 27, 2026.
+- A Work home from an earlier version keeps every icon where it is. The two new widgets appear only where they fit without moving anything, and not for someone who had hidden Work Brief. All three are in **Widgets**.
+- Workday now also reads today's earlier meetings and the place of a meeting from the shared Work calendar. As before, it is off until you turn it on, and nothing is saved or sent.
+- **Search bar in the app drawer:** always at the top, with sort and filter inside. It replaces the row of buttons. The keyboard opens only when you tap it, and Enter opens the first app. Sort opens a small panel. Filter offers favorites, categories and, with one home, profiles; a dot shows when a filter is on. Launcher Settings are in the same panel. The founder approved the drawing on December 27, 2026.
+- The setting for showing categories is gone, because the filter always offers them.
+- **Wallpapers:** all twenty are new. Personal has ten beaches: Golden Hour, Shoreline, Balance, Nautilus, Palm Shade, Lagoon, First Sail, Dune Path, Sea Glass and Moonlit Tide. Work has ten scenes of the earth: Clay Steps, Dunes, Canyon, Terracotta, Olive Shade, Raked Sand, Agate, Tree Rings, Layers of Earth and Forest Mist. A home that used an earlier design gets the first of its set; an own photo and the Android wallpaper stay. The founder approved them on December 27, 2026.
+
 ## Unreleased — 0.20.35 (82) — animations of its own and icon masking
 
 - **Icon animations:** when Home opens after unlocking, the icons light up like windows in the evening, the dock first. A tapped icon dips like a tile on water and its app grows out of it. A new app falls onto the water and its neighbors bob once; a removed one sinks and its light goes out. While Home is edited, the icons float gently. The founder approved the films on December 27, 2026.

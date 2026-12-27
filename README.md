@@ -17,7 +17,7 @@ Newer builds are signed with a new key, so v0.20.3 cannot update to them directl
 
 - **Personal and Work apart.** With an Android Work profile, Work has its own home, dock, drawer, folders, widgets and wallpaper. Nothing can be moved across. Only Universal Search finds apps in both.
 - **Home your way.** Up to five pages, a grid of 4 to 7 rows and columns, folders, a dock, placing by hand or sorting by use, and a lock against accidental changes.
-- **GoreeCloud Glance.** Time, weather and battery on Home, and Work Brief on the Work home. Two Android widgets, Glance and Favorites, for any home screen.
+- **GoreeCloud Glance.** Time, weather and battery on Home. The Work home has Workday, Waiting and a switch that pauses Work. Two Android widgets, Glance and Favorites, for any home screen.
 - **Universal Search.** Swipe down for apps, shortcuts, contacts, files you chose, settings, calculations, units and the web.
 - **Icons from other apps.** When a browser or another app asks to add an icon, you decide.
 - **Twenty original wallpapers,** or your own photo, moved and zoomed on the real Home. Android's own wallpaper is never changed.
@@ -34,7 +34,7 @@ Everything essential works offline. These parts are optional and ask first:
 | Internet | Weather, web search and AI answers, only after you turn them on or ask |
 | Approximate location | Weather, rounded to about 10 km |
 | Contacts | Finding contacts in Universal Search |
-| Calendar | The next meeting in Work Brief |
+| Calendar | Today's meetings and the next one in Workday |
 | Notification access | Badge numbers. The text of notifications is never read |
 
 An app PIN protects an app inside this launcher. It is not Android security: the app can still be opened in other ways.
