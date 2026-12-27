@@ -349,7 +349,7 @@ def exercise_look():
             for item,key in (("Icon animations","icon_motion"),("Widget animations","widget_motion")):look(item);until(lambda:prefs_now().get(key)=="false",item+" did not turn off")
             home()
         run("shell","input","keyevent","SLEEP");time.sleep(2);run("shell","input","keyevent","WAKEUP");run("shell","wm","dismiss-keyguard");until(pink,"Home stayed dark");tap("AAA Launcher QA","content-desc")
-        wait_for("Disposable launcher test application",all_packages=True);run("shell","input","keyevent","HOME");until(pink,"The icon did not come back")
+        wait_for("Disposable launcher test application",all_packages=True);home();until(pink,"The icon did not come back")
     for item,key in (("Icon animations","icon_motion"),("Widget animations","widget_motion")):look(item);until(lambda:prefs_now().get(key)=="true",item+" did not turn on")
     home();print("PASS icon masking and animation switches",flush=True)
 def exercise_tips():
