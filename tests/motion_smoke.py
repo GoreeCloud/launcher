@@ -313,7 +313,7 @@ def exercise_reset():
     reach(lambda:any(w=="SETUP" for w,_ in saved_versions()),"Setup was not remembered")
     start=next(v for w,v in saved_versions() if w=="SETUP");target={k:v for k,v in start.items() if k in looks and v!=""}
     # Change the wallpaper and take an app away.
-    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers");tap("Moonlit Tide","content-desc");tap("Use on Home");reach(lambda:prefs_now().get("wallpaper")=="Moonlit Tide","Wallpaper was not changed")
+    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers");tap("Balance","content-desc");tap("Use on Home");reach(lambda:prefs_now().get("wallpaper")=="Balance","Wallpaper was not changed")
     run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
     x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);tap("Remove from page");reach(lambda:not any("launcher.qa/" in v for k,v in state().items() if k.startswith("home")),"The app was not removed")
     changed=state();assert changed!=target
@@ -325,7 +325,7 @@ def exercise_reset():
     touch("tap",*undo);reach(lambda:state()==changed,"Undo did not return exactly to before")
     # The same again through Earlier versions, after a restart.
     page("Reset to my setup");wait_for("Your setup");press("Reset to my setup");wait_for("Back to your setup");reach(lambda:state()==target,"The second reset failed");wait_for("AAA Launcher QA","content-desc")
-    run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Moonlit Tide");tap("Use this version")
+    run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Balance");tap("Use this version")
     wait_for("An earlier version is back");reach(lambda:state()==changed,"The earlier version did not come back")
     for why,values in saved_versions():
         private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
@@ -406,8 +406,8 @@ def exercise_setup(expected_pins=None):
     tap("Get started")
     step("Your homes")
     wait_for("Pick a wallpaper")
-    tap("Wallpaper Lagoon","content-desc");wait_for("Lagoon")
-    assert prefs_now().get("wallpaper")!="Lagoon","Setup applied a wallpaper before it was finished"
+    tap("Wallpaper Shoreline","content-desc");wait_for("Shoreline")
+    assert prefs_now().get("wallpaper")!="Shoreline","Setup applied a wallpaper before it was finished"
     tap("Continue")
     wait_for("Your apps");tap("Manual");tap("Continue")
     wait_for("Look")
@@ -417,15 +417,15 @@ def exercise_setup(expected_pins=None):
     tap("Continue")
     step("At a glance")
     step("Try the gestures")
-    wait_for("Ready");settings_item("Lagoon",click=False)
+    wait_for("Ready");settings_item("Shoreline",click=False)
     tap("Set as default launcher")
     choice=system_home_choice()
     root=ET.fromstring(run("exec-out","run-as",PKG,"cat","shared_prefs/local_home.xml"))
     assert next(n.get("value") for n in root if n.get("name")=="dock_slots")=="6"
     if pins_before_setup is not None:assert dock_keys()==pins_before_setup,"Onboarding changed existing dock pins"
     deadline=time.monotonic()+10
-    while prefs_now().get("wallpaper")!="Lagoon" and time.monotonic()<deadline:time.sleep(.3)
-    assert prefs_now().get("wallpaper")=="Lagoon","Chosen wallpaper was not applied"
+    while prefs_now().get("wallpaper")!="Shoreline" and time.monotonic()<deadline:time.sleep(.3)
+    assert prefs_now().get("wallpaper")=="Shoreline","Chosen wallpaper was not applied"
     assert prefs_now().get("home_mode")=="manual" and {k:v for k,v in prefs_now().items() if k.startswith("glance_weather_")}==weather_before,"Setup saved something that was not chosen"
     print("PASS setup steps, dock selector, wallpaper applied only at the end and preserved pins",flush=True)
     try:
@@ -759,9 +759,9 @@ def exercise_work_home():
         start();words("Swipe sideways");tap("Got it");wait_saved(lambda p:"work" not in p.get("tips_waiting",""),"The Work tip was not remembered as seen")
         wait_for("Page 1 of 2","content-desc");swipe_workspace("left");wait_for("Page 2 of 2","content-desc")
         x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers")
-        wait_for("Clay Steps · in use");assert not any(n.get("text")=="Lagoon" for n in tree()),"Work offers a Personal design"
-        tap("Personal");wait_for("Golden Hour · in use");tap("Lagoon");tap("Use for Personal");wait_for("Lagoon · in use")
-        wait_saved(lambda p:p.get("wallpaper")=="Lagoon" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
+        wait_for("Clay Steps · in use");assert not any(n.get("text")=="Shoreline" for n in tree()),"Work offers a Personal design"
+        tap("Personal");wait_for("Golden Hour · in use");tap("Shoreline");tap("Use for Personal");wait_for("Shoreline · in use")
+        wait_saved(lambda p:p.get("wallpaper")=="Shoreline" and "work_space_wallpaper" not in p,"Personal wallpaper was not saved on its own")
         print("PASS separate Personal and Work wallpapers",flush=True)
         # Settings say what they change. A Work choice leaves Personal alone, whichever home is on screen.
         tap("Back","content-desc");wait_for("Home Editor");tap("Settings");wait_for("Your homes");wait_for("Launcher-wide")
@@ -2087,15 +2087,15 @@ open_editor()
 tap("Wallpapers")
 wait_for("10 originals")
 wait_for("Your photo");wait_for("Android wallpaper");wait_for("Golden Hour · in use")
-wait_for("Lagoon")
+wait_for("Shoreline")
 assert not any(n.get("text")=="Clay Steps" for n in tree()),"Personal offers a Work design"
 if args.visual_evidence is not None:
-    wait_for("Lagoon","content-desc")
+    wait_for("Shoreline","content-desc")
     capture_visual("wallpaper-collection")
-tap("Lagoon")
+tap("Shoreline")
 wait_for("Use on Home")
 if args.visual_evidence is not None:
-    wait_for("Lagoon","content-desc")
+    wait_for("Shoreline","content-desc")
     capture_visual("wallpaper-preview")
 tap("Choose another")
 wait_for("Golden Hour · in use")
