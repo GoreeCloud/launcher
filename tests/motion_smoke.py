@@ -21,7 +21,7 @@ PKG="com.goreecloud.launcher"
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--serial",required=True)
 parser.add_argument("--confirm-disposable-emulator",required=True,action="store_true")
-parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets","reset"))
+parser.add_argument("--focused",choices=("setup","profiles","interactions","widgets","reset","look"))
 parser.add_argument("--shortcut-evidence",type=Path,metavar="NEW_PRIVATE_DIRECTORY",
                     help="Keep shortcut-scroll diagnostic snapshots locally; synthetic disposable emulator only")
 parser.add_argument("--visual-evidence",type=Path,metavar="HOSTED_SYNTHETIC_DIRECTORY",
@@ -316,6 +316,36 @@ def exercise_reset():
     for why,values in saved_versions():
         private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
     print("PASS Reset to my setup, Undo and Earlier versions",flush=True)
+def exercise_look():
+    """One shape for all icons only when it is chosen, and animations that can be off and never hide Home."""
+    def pink(corner=False):
+        """Is the test app's square icon there, and does it reach into its corner?"""
+        left,top,right,bottom=bounds(wait_for("AAA Launcher QA","content-desc"));raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35);w,h,_=struct.unpack_from("<III",raw);offset=len(raw)-w*h*4
+        hit={(x,y) for y in range(max(0,top),min(h,bottom)) for x in range(max(0,left),min(w,right)) if (lambda p:p[0]>=200 and p[1]<=75 and 95<=p[2]<=200)(raw[offset+(y*w+x)*4:offset+(y*w+x)*4+3])}
+        if len(hit)<400:return False
+        x0=min(x for x,_ in hit);y0=min(y for _,y in hit);return not corner or (x0+3,y0+3) in hit
+    def until(check,message):
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
+            if check():return
+            time.sleep(.6)
+        raise AssertionError(message)
+    def home():run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
+    def look(item):home();swipe_workspace("up");tap("Settings","content-desc");wait_for("Launcher Settings");settings_item(item)
+    home();assert prefs_now().get("icon_shape","original")=="original","Icon masking is not off";until(lambda:pink(True),"The square icon was cut without being asked")
+    look("Icon masking");tap("Shape: Circle","content-desc");until(lambda:prefs_now().get("icon_shape")=="circle","The shape was not saved");tap("Done")
+    home();until(lambda:pink() and not pink(True),"The icon did not take the shape")
+    look("Icon masking");tap("One shape for all icons","content-desc");until(lambda:prefs_now().get("icon_shape")=="original","Icon masking did not turn off");tap("Done")
+    home();until(lambda:pink(True),"The icon did not get its own shape back")
+    # After the screen was dark Home lights up and is complete again, with and without animations.
+    for on in ("true","false"):
+        if on=="false":
+            for item,key in (("Icon animations","icon_motion"),("Widget animations","widget_motion")):look(item);until(lambda:prefs_now().get(key)=="false",item+" did not turn off")
+            home()
+        run("shell","input","keyevent","SLEEP");time.sleep(2);run("shell","input","keyevent","WAKEUP");run("shell","wm","dismiss-keyguard");until(pink,"Home stayed dark");tap("AAA Launcher QA","content-desc")
+        wait_for("Disposable launcher test application",all_packages=True);run("shell","input","keyevent","HOME");until(pink,"The icon did not come back")
+    for item,key in (("Icon animations","icon_motion"),("Widget animations","widget_motion")):look(item);until(lambda:prefs_now().get(key)=="true",item+" did not turn on")
+    home();print("PASS icon masking and animation switches",flush=True)
 def exercise_tips():
     """After the first setup each tip waits for the real gesture, opens the real screen, comes once, and can be seen again."""
     waiting=lambda:[x for x in prefs_now().get("tips_waiting","").split(",") if x]
@@ -1585,7 +1615,15 @@ def exercise_widgets():
     # A person who does not drag can make the same moves.
     tap("Down");baseline=wait_span((start[0]+1,)+start[1:],"Menu move down")
     tap("Up");wait_span(start,"Menu move up")
-    tap("Close widget options","content-desc");wait_for("Page 1 of 2","content-desc")
+    # The same with a finger: an edge follows it and settles on whole cells; everything else stays.
+    tap("Drag to resize");handle=wait_for("Resize width","content-desc")
+    l,t,r,b=bounds(wait_for("Home workspace","content-desc"));cell=(r-l)/5;step=-1 if start[2]>1 else 1
+    x,y=center(handle);touch("swipe",x,y,int(x+step*cell),y,900);assert wait_span(start[:2]+(start[2]+step,start[3]),"Drag the edge")==baseline,"Resizing moved another item"
+    time.sleep(1.5);x,y=center(wait_for("Resize width","content-desc"));touch("swipe",x,y,int(x-step*cell),y,900);assert wait_span(start,"Drag the edge back")==baseline,"Resizing moved another item"
+    # Less than half a cell changes nothing.
+    time.sleep(1.5);x,y=center(wait_for("Resize width","content-desc"));touch("swipe",x,y,int(x-step*cell*.3),y,900);time.sleep(1.5);assert saved_positions()[0]==start,"A small pull changed the size"
+    touch("keyevent","KEYCODE_BACK");time.sleep(1);assert not any(n.get("content-desc")=="Resize width" for n in tree()),"Resizing did not end"
+    wait_for("Page 1 of 2","content-desc")
     assert widget_ids()==bound,"Moving widget changed host ID"
     left,top,right,bottom=bounds(wait_for("Home workspace","content-desc"))
     cell_w=(right-left)/5;cell_h=home_rows(top,bottom)[1]
@@ -1759,11 +1797,12 @@ if args.focused=="setup":
     exercise_setup()
     exercise_tips()
     exercise_reset()
+    exercise_look()
     print("PASS focused onboarding acceptance",flush=True)
     raise SystemExit(0)
-if args.focused=="reset":
+if args.focused in ("reset","look"):
     recommended_setup()
-    exercise_reset()
+    exercise_reset() if args.focused=="reset" else exercise_look()
     raise SystemExit(0)
 if args.focused=="interactions":
     recommended_setup()
