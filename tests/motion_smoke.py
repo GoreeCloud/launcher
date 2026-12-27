@@ -299,7 +299,7 @@ def exercise_reset():
     reach(lambda:any(w=="SETUP" for w,_ in saved_versions()),"Setup was not remembered")
     start=next(v for w,v in saved_versions() if w=="SETUP");target={k:v for k,v in start.items() if k in looks and v!=""}
     # Change the wallpaper and take an app away.
-    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers");tap("Open Home");tap("Use on Home");reach(lambda:prefs_now().get("wallpaper")=="Open Home","Wallpaper was not changed")
+    x,y=center(wait_for("Home workspace","content-desc"));touch("swipe",x,y,x,y,800);wait_for("Home Editor");tap("Wallpapers");tap("Northern Lights","content-desc");tap("Use on Home");reach(lambda:prefs_now().get("wallpaper")=="Northern Lights","Wallpaper was not changed")
     run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");wait_for("Home workspace","content-desc")
     x,y=center(wait_for("AAA Launcher QA","content-desc"));touch("swipe",x,y,x,y,900);tap("Remove from page");reach(lambda:not any("launcher.qa/" in v for k,v in state().items() if k.startswith("home")),"The app was not removed")
     changed=state();assert changed!=target
@@ -311,7 +311,7 @@ def exercise_reset():
     touch("tap",*undo);reach(lambda:state()==changed,"Undo did not return exactly to before")
     # The same again through Earlier versions, after a restart.
     page("Reset to my setup");wait_for("Your setup");press("Reset to my setup");wait_for("Back to your setup");reach(lambda:state()==target,"The second reset failed");wait_for("AAA Launcher QA","content-desc")
-    run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Open Home");tap("Use this version")
+    run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Northern Lights");tap("Use this version")
     wait_for("An earlier version is back");reach(lambda:state()==changed,"The earlier version did not come back")
     for why,values in saved_versions():
         private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
