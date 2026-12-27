@@ -148,7 +148,8 @@ internal fun Modifier.posed(pose:()->HomeMotion.Pose)=graphicsLayer{
             val radius=54.dp.toPx();val middle=Offset(size.width/2,size.height*.42f+p.y.dp.toPx())
             drawCircle(Brush.radialGradient(0f to HomeMotion.lamp.copy(alpha=p.glow*.85f),.45f to HomeMotion.lamp.copy(alpha=p.glow*.32f),1f to Color.Transparent,center=middle,radius=radius),radius,middle)
         }
-        withTransform({translate(p.x.dp.toPx(),p.y.dp.toPx());rotate(p.turn);scale(p.scale,p.scale)}){this@drawWithContent.drawContent()}
+        val x=p.x.dp.toPx();val y=p.y.dp.toPx()
+        withTransform({translate(x,y);rotate(p.turn);scale(p.scale,p.scale)}){this@drawWithContent.drawContent()}
     }
 }
 /** Rings on the water under a tile. [spread] is how far they run, in dp. */

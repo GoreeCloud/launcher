@@ -3878,7 +3878,8 @@ class HomeActivity : ComponentActivity() {
         }
         val water=Modifier.onGloballyPositioned{spot[0]=it.boundsInWindow()}.rings({HomeMotion.ring(dip.value,50f,950f)}).rings({HomeMotion.ring(back.value,0f,700f)},36f).drawWithContent{
             val p=HomeMotion.dip(dip.value)
-            if(p==HomeMotion.REST)drawContent() else withTransform({translate(0f,p.y.dp.toPx());scale(p.scale,p.scale)}){this@drawWithContent.drawContent()}
+            val down=p.y.dp.toPx()
+            if(p==HomeMotion.REST)drawContent() else withTransform({translate(0f,down);scale(p.scale,p.scale)}){this@drawWithContent.drawContent()}
         }
         val interaction=if(dragOrigin!=null)Modifier.onGloballyPositioned{
             if(registration!=null)dragTargets[registration]=DragTarget(a.key,dragOrigin,it.boundsInWindow())
