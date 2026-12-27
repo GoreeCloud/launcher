@@ -1208,8 +1208,8 @@ class HomeActivity : ComponentActivity() {
                 if(!NativeSearchSources.contactsGranted(this))contactPermission.launch(android.Manifest.permission.READ_CONTACTS)
                 else runCatching{startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+packageName)))}
             },
-            WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).let{server->
-                SettingEntry("GoreeCloud Search server",if(server==null)"Not connected · Startpage is used instead" else "Connected to "+server.removePrefix("https://")){open("searchServer")}
+            prefs.getString(WebSearchEngine.ORIGIN_KEY,null).let{server->
+                SettingEntry("GoreeCloud Search server",WebSearchEngine.status(server)){open("searchServer")}
             },
             prefs.getBoolean(WebSearchEngine.ENABLED_KEY,true).let{on->
                 SettingEntry("Web search",if(on)WebSearchEngine.label(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))+" · opens in your browser when you tap it" else "Off",on){
@@ -2783,13 +2783,13 @@ class HomeActivity : ComponentActivity() {
                 "moveShortcut" -> Menu(if(PinnedShortcuts.isPin(selected))"Move shortcut" else "Move app",{dialog="app"},
                     (0 until count).filter{!twoHomes()||it==activePage()}.map{p->(if(twoHomes())"${pageName(p)} home" else "Home page ${p+1}") to {if(placeShortcut(selected,selectedSource,"page:$p",Int.MAX_VALUE)){closeDrawer();requestedPage=p;dialog=""}}}
                     +listOf("Dock" to {if(placeShortcut(selected,selectedSource,"dock",Int.MAX_VALUE)){closeDrawer();dialog=""}}))
-                "searchServer" -> SearchServerEditor(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)).orEmpty(),{dialog=""}){raw->
+                "searchServer" -> prefs.getString(WebSearchEngine.ORIGIN_KEY,null).let{saved-> SearchServerEditor(WebSearchEngine.origin(saved).orEmpty(),WebSearchEngine.configured(saved),{dialog=""}){raw->
                     val next=WebSearchEngine.origin(raw)
                     if(raw.isNotBlank()&&next==null)toast("Enter a valid HTTPS server origin")
                     else if(prefs.edit().putString(WebSearchEngine.ORIGIN_KEY,next).commit()){
                         revision++;dialog=""
                     }else toast("Could not save search server")
-                }
+                }}
                 "searchAiCredentials" -> SearchCredentialEditor({dialog=""},{dialog=""})
                 "searchResultOrder" -> Menu("Search result order",{dialog=""},SearchOrder.labels.map{(v,label)->label to {
                     if(prefs.edit().putString("search_result_order",SearchOrder.sanitize(v)).commit()){revision++;dialog=""}
@@ -3099,7 +3099,7 @@ class HomeActivity : ComponentActivity() {
         var resultFilters by remember(revision){mutableStateOf(prefs.getBoolean("search_result_filters",true))}
         var contactsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_contacts_enabled",true))}
         var shortcutsEnabled by remember(revision){mutableStateOf(prefs.getBoolean("search_shortcuts_enabled",true))}
-        var webOrigin by remember(revision){mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))}
+        var webOrigin by remember(revision){mutableStateOf(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))}
         var webRequested by remember(revision){mutableStateOf(prefs.getBoolean(WebSearchEngine.ENABLED_KEY,true))}
         val webEnabled = webRequested
         val contactsGranted=remember(revision){NativeSearchSources.contactsGranted(this)}
@@ -3193,7 +3193,13 @@ class HomeActivity : ComponentActivity() {
         val reducedMotion=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
         val reveal=remember{Animatable(if(pullDown&&!reducedMotion)0f else 1f)}
         val dismiss={keyboard?.hide();close()}
-        fun openWeb(){runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)));dismiss()}.onFailure{toast("Browser unavailable")}}
+        fun openWeb(){
+            val current=prefs.getString(WebSearchEngine.ORIGIN_KEY,null)
+            if(!prefs.getBoolean(WebSearchEngine.ENABLED_KEY,true))return
+            if(!WebSearchEngine.available(current)){toast("Search server unavailable. Edit or clear it in settings.");return}
+            if(current!=webOrigin){toast("Search server changed. Reopen search.");return}
+            runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(current,query)));dismiss()}.onFailure{toast("Browser unavailable")}
+        }
         if(!expandedAnswer&&!fileSearch)Dialog(onDismissRequest=dismiss,
             properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=!immersive,decorFitsSystemWindows=!immersive)){
             Box(Modifier.fillMaxSize().then(if(immersive)Modifier.glass(androidx.compose.ui.graphics.RectangleShape,edge=false) else Modifier).safeDrawingPadding().imePadding(),contentAlignment=if(pullDown)Alignment.TopCenter else Alignment.Center){

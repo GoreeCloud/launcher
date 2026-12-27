@@ -59,7 +59,7 @@ internal object UniversalSearch {
         val q=normalize(query)
         val visible=apps.filter{it.key !in excluded}.distinctBy{it.key}
         if(q.isBlank())return visible.map{it.key}
-        return visible.mapNotNull{a->score(q,a)?.let{it to a.key}}.sortedWith(compareBy<Pair<Int,String>>{it.first}.thenByDescending{usage[it.second]?.count?:0}.thenByDescending{usage[it.second]?.last?:0L}).map{it.second}
+        return visible.mapNotNull{a->score(q,a)?.let{it to a.key}}.sortedWith(compareBy<Pair<Int,String>>{it.first}.thenByDescending{usage[it.second]?.count?:0}.thenByDescending{usage[it.second]?.last?:0L}.thenBy{it.second}).map{it.second}
     }
     fun matchingActions(query:String):List<Action>{
         val q=normalize(query)
