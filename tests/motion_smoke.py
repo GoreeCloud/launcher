@@ -307,11 +307,10 @@ def exercise_reset():
     # Leaving changes nothing.
     tap("Cancel");time.sleep(1);assert state()==changed,"Cancel changed Home"
     settings_item("Reset to my setup");wait_for("Your setup");press("Reset to my setup")
-    wait_for("Back to your setup");reach(lambda:state()==target,"The reset did not bring back the setup")
-    assert any(n.get("content-desc")=="AAA Launcher QA" for n in tree()),"The app is not back on Home"
-    tap("Undo");reach(lambda:state()==changed,"Undo did not return exactly to before")
+    undo=center(wait_for("Undo"));reach(lambda:state()==target,"The reset did not bring back the setup")
+    touch("tap",*undo);reach(lambda:state()==changed,"Undo did not return exactly to before")
     # The same again through Earlier versions, after a restart.
-    page("Reset to my setup");wait_for("Your setup");press("Reset to my setup");wait_for("Back to your setup");reach(lambda:state()==target,"The second reset failed")
+    page("Reset to my setup");wait_for("Your setup");press("Reset to my setup");wait_for("Back to your setup");reach(lambda:state()==target,"The second reset failed");wait_for("AAA Launcher QA","content-desc")
     run("shell","am","force-stop",PKG);page("Earlier versions");wait_for("What changes");tap("Before a reset");wait_for("Wallpaper: Open Home");tap("Use this version")
     wait_for("An earlier version is back");reach(lambda:state()==changed,"The earlier version did not come back")
     for why,values in saved_versions():

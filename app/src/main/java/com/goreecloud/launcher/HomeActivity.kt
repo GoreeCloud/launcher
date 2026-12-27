@@ -1830,7 +1830,7 @@ class HomeActivity : ComponentActivity() {
                 delay(1_200);if(runCatching{saveVersion(SavedLayout.Why.SETUP)}.isSuccess)rawPrefs.edit{remove("setup_to_remember")}
             }
             LaunchedEffect(undoVersion){if(undoVersion!=null){
-                val asked=if(Build.VERSION.SDK_INT>=29)getSystemService(android.view.accessibility.AccessibilityManager::class.java).getRecommendedTimeoutMillis(12_000,android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS) else 12_000
+                val asked=if(Build.VERSION.SDK_INT>=29)getSystemService(android.view.accessibility.AccessibilityManager::class.java).getRecommendedTimeoutMillis(20_000,android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS) else 20_000
                 delay(asked.toLong());undoVersion=null
             }}
             /** A tip asked for in Settings; it stands alone. */
