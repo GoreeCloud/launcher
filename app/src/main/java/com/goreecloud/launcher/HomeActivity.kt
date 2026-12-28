@@ -4090,6 +4090,8 @@ class HomeActivity : ComponentActivity() {
     private class PageMemory{
         var tiles:Map<String,Pair<HomeGrid.Span,Drawable?>>?=null
         var blocks:Map<String,HomeGrid.Span>?=null
+        /** Where the blocks were drawn, in dp. The free space of a page moves when its last widget goes. */
+        var places:Map<String,Rect> =emptyMap()
         var dragging=false;var handled=0L
         var shownTiles:HomeMotion.News?=null;var shownBlocks:HomeMotion.News?=null
         /** An item that a finger just moved is already where it belongs. */
@@ -4137,18 +4139,20 @@ class HomeActivity : ComponentActivity() {
                 }}
                 if(target!=null)Cell(target){Box(Modifier.fillMaxSize().padding(3.dp).background(Color.White.copy(alpha=.22f),RoundedCornerShape(20.dp)).border(2.dp,Color.White.copy(alpha=.72f),RoundedCornerShape(20.dp)))}
             }
+            fun place(span:HomeGrid.Span)=Rect(inset+span.col*cellWidth,lines.top(span.row),inset+(span.col+span.w)*cellWidth,lines.top(span.row)+lines.height(span.row,span.h))
             val memory=remember(index,columns){pageMemories.getOrPut("$index:$columns:${twoHomes()}"){PageMemory()}}
             val ready=hasPersonalCatalog
             val tiles=cells.mapIndexedNotNull{i,k->k?.let{it to HomeGrid.Span(grid.row(i),i%columns)}}.toMap()
             val quiet=dragSource!=null
             val tileNews=remember(tiles.keys){if(quiet||!ready||!state.iconMotion||memory.calm(android.os.SystemClock.uptimeMillis()))HomeMotion.News() else if(memory.tiles==null)HomeMotion.News(came=justPlaced?.takeIf{it.first in tiles&&android.os.SystemClock.uptimeMillis()-it.second<10_000}?.first) else HomeMotion.news(memory.tiles?.keys,tiles.keys)}
             val blockNews=remember(grid.blocks.keys){if(quiet||!ready||!state.widgetMotion||memory.calm(android.os.SystemClock.uptimeMillis()))HomeMotion.News() else HomeMotion.news(memory.blocks?.keys,grid.blocks.keys)}
-            val tilesBefore=remember(tileNews){memory.tiles.orEmpty()};val blocksBefore=remember(blockNews){memory.blocks.orEmpty()}
+            val tilesBefore=remember(tileNews){memory.tiles.orEmpty()};val blocksBefore=remember(blockNews){memory.blocks.orEmpty()};val placesBefore=remember(blockNews){memory.places}
             val newTile=tileNews.came?.takeIf{memory.shownTiles!==tileNews};val newBlock=blockNews.came?.takeIf{memory.shownBlocks!==blockNews}
             SideEffect{
                 if(memory.dragging&&!quiet)memory.handled=android.os.SystemClock.uptimeMillis()
                 memory.dragging=quiet;memory.shownTiles=tileNews;memory.shownBlocks=blockNews
                 memory.tiles=if(ready)tiles.mapValues{(k,at)->at to app(k)?.icon} else null;memory.blocks=if(ready)grid.blocks else null
+                memory.places=grid.blocks.mapValues{(_,span)->place(span)}
             }
             val splash=movement(tileNews,newTile!=null,state.seen,HomeMotion.LAND_MS)
             val drift=floating(editing&&current&&state.iconMotion)
@@ -4166,7 +4170,7 @@ class HomeActivity : ComponentActivity() {
                     block in HomeCompanions.folderKeys->Modifier.door(arriving).posed{lit(span.row,span.col)}
                     else->Modifier.door(arriving).posed{if(state.widgetMotion)HomeMotion.wake(state.evening(),span.row%3) else HomeMotion.REST}
                 }
-                BlockCell(Rect(inset+span.col*cellWidth,lines.top(span.row),inset+(span.col+span.w)*cellWidth,lines.top(span.row)+lines.height(span.row,span.h)),span,state.widgetMotion&&current&&!memory.calm(android.os.SystemClock.uptimeMillis()),moving,
+                BlockCell(place(span),span,state.widgetMotion&&current&&!memory.calm(android.os.SystemClock.uptimeMillis()),moving,
                     if(state.resizing==block)ResizeRoom.of(grid,block,cellWidth,lines.height(span.row,span.h)/span.h) else null,{w,h->resized(block,w,h)}){
                     val slot=blockSlot(block)
                     if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),lines.height(span.row,span.h).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
@@ -4191,7 +4195,7 @@ class HomeActivity : ComponentActivity() {
             blockNews.went?.let{block->blocksBefore[block]?.let{span->
                 val gone=movement(blockNews,true,state.seen,HomeMotion.SHUT_MS);val there by remember(gone){derivedStateOf{gone()<HomeMotion.SHUT_MS}}
                 val picture=remember(blockNews){widgetGhosts.remove("$index:$block")}
-                if(there&&(picture!=null||blockSlot(block)==null))Cell(span){Box(Modifier.fillMaxSize().clearAndSetSemantics{}.shutting(gone)){
+                if(there&&(picture!=null||blockSlot(block)==null))(placesBefore[block]?:place(span)).let{at->Box(Modifier.offset(at.left.dp,at.top.dp).size(at.width.dp,at.height.dp).clearAndSetSemantics{}.shutting(gone)){
                     if(picture!=null)Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds) else Held(block,span,Modifier)
                 }}
             }}
