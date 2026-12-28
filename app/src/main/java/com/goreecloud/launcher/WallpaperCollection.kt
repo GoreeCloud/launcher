@@ -8,30 +8,30 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 
-/** Original artwork made for this launcher by tools/wallpapers. Ten warm scenes from the world inside its icon for Personal; productivity, business and artwork for Work. */
+/** Original artwork made for this launcher by tools/wallpapers: ten beaches for Personal and ten scenes of the earth for Work. */
 internal object WallpaperCollection {
     data class Design(val name:String,val file:String,val category:String)
     val designs=listOf(
-        Design("Homeward","homeward","Warm"),
-        Design("Open Home","open_home","Warm"),
-        Design("Northern Lights","aurora","Warm"),
-        Design("Cloud Home","cloud_home","Warm"),
-        Design("Sky Islands","islands","Warm"),
-        Design("Stepping Stones","stepping","Warm"),
-        Design("Evening Village","village","Warm"),
-        Design("Tide Line","tide","Warm"),
-        Design("First Snow","snow","Warm"),
-        Design("Morning Flight","balloons","Warm"),
-        Design("Morning Desk","morning_desk","Productivity"),
-        Design("On Time","on_time","Productivity"),
-        Design("Signature","signature","Productivity"),
-        Design("High Rise","high_rise","Business"),
-        Design("Growth","growth","Business"),
-        Design("Strategy","strategy","Business"),
-        Design("Gallery","gallery","Artwork"),
-        Design("Pages","pages","Artwork"),
-        Design("Satin","satin","Artwork"),
-        Design("Evening Glass","evening_glass","Artwork")
+        Design("Golden Hour","golden","Beach"),
+        Design("Shoreline","shoreline","Beach"),
+        Design("Balance","balance","Beach"),
+        Design("Nautilus","shell","Beach"),
+        Design("Palm Shade","palm_shade","Beach"),
+        Design("Lagoon","lagoon","Beach"),
+        Design("First Sail","first_sail","Beach"),
+        Design("Dune Path","dune_grass","Beach"),
+        Design("Sea Glass","sea_glass","Beach"),
+        Design("Moonlit Tide","moonlit","Beach"),
+        Design("Clay Steps","clay_steps","Earth"),
+        Design("Dunes","dunes","Earth"),
+        Design("Canyon","canyon","Earth"),
+        Design("Terracotta","terracotta","Earth"),
+        Design("Olive Shade","olive_shade","Earth"),
+        Design("Raked Sand","zen","Earth"),
+        Design("Agate","agate","Earth"),
+        Design("Tree Rings","rings","Earth"),
+        Design("Layers of Earth","strata","Earth"),
+        Design("Forest Mist","forest_mist","Earth")
     )
     const val PER_HOME=10
     val personal=(0 until PER_HOME).toList()

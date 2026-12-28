@@ -10,7 +10,7 @@ internal object HomeGrid {
     }
     enum class Near{TOP,BOTTOM,ABOVE_APPS}
     /** [saved] is a chosen position; otherwise [w], [h] and [near] describe the starting one. */
-    data class Block(val key:String,val saved:Span?,val w:Int,val h:Int,val near:Near)
+    data class Block(val key:String,val saved:Span?,val w:Int,val h:Int,val near:Near,val col:Int=0)
     /** [cells] are shortcut positions; block rows count from the top of the page, including [lead] display rows. */
     data class Page(val columns:Int,val cells:List<String?>,val blocks:Map<String,Span>,val lead:Int=0,val tail:Int=0){
         val cellRows:Int get()=cells.size/columns
@@ -64,7 +64,7 @@ internal object HomeGrid {
         val above=mutableListOf<Pair<Block,Span>>();val below=mutableListOf<Pair<Block,Span>>()
         for(b in blocks.sortedBy{it.saved==null}){
             val w=(b.saved?.w?:b.w).coerceIn(1,columns);val h=(b.saved?.h?:b.h).coerceIn(1,rows.coerceAtLeast(1))
-            val want=b.saved?.copy(w=w,h=h)?:Span(when(b.near){Near.TOP->0;Near.BOTTOM->rows-h;Near.ABOVE_APPS->(firstApp-h).coerceAtLeast(0)},0,w,h)
+            val want=b.saved?.copy(w=w,h=h)?:Span(when(b.near){Near.TOP->0;Near.BOTTOM->rows-h;Near.ABOVE_APPS->(firstApp-h).coerceAtLeast(0)},b.col.coerceIn(0,columns-w),w,h)
             val spot=room.nearest(want)
             if(spot!=null){room.take(spot);placed[b.key]=spot}
             else (if(b.near==Near.BOTTOM)below else above)+=b to want
