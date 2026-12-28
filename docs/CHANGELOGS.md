@@ -1,5 +1,13 @@
 # Changelogs
 
+## Unreleased — 0.20.34 (81) — Reset to my setup and Earlier versions
+
+- **Reset to my setup:** the launcher remembers how both homes looked right after setup. **Settings, Privacy & recovery, Reset to my setup** shows Now and Your setup side by side and brings back icons, folders, dock, pages, wallpapers, look, grid, gestures and widgets. Apps, their data, App Lock, hidden apps, favorites, history and search settings stay as they are. **Undo** returns exactly to before. The founder approved the drawing on December 26, 2026.
+- A phone that was set up with an older version chooses its starting point once: how it looks now, or setup again.
+- **Earlier versions:** a copy is saved on the phone before a reset, a layout file, an update and a change of pages. The page says in plain words what each one changes. The starting point always stays, and the newest ten others.
+- The copies never leave the phone and hold no app locks, hidden apps, favorites, history, search, weather or keys. When the Work profile is removed, its data leaves the copies too. An own photo is kept with the copy that used it.
+- A widget that was removed meanwhile, or whose app is gone, must be added again; the page says so before.
+
 ## Unreleased — 0.20.33 (80) — tips on the real screen, new Work wallpapers
 
 - **Tips:** after the first setup, four tips show the most important gestures on your own Home: swipe up for all apps, swipe down to search, hold an icon, hold a free spot. A trail of light in the colors of the icon shows the gesture. Each tip is over when you did it, and the real screen opens. **Skip tips** ends them. The founder approved the drawings on December 25, 2026.
