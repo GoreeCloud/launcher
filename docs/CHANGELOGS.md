@@ -1,5 +1,15 @@
 # Changelogs
 
+## Unreleased — 0.20.35 (82) — animations of its own and icon masking
+
+- **Icon animations:** when Home opens after unlocking, the icons light up like windows in the evening, the dock first. A tapped icon dips like a tile on water and its app grows out of it. A new app falls onto the water and its neighbors bob once; a removed one sinks and its light goes out. While Home is edited, the icons float gently. The founder approved the films on December 27, 2026.
+- **Widget animations:** Glance wakes up with a rising sun and a filling battery ring, and its minute rolls over. A line of light walks around the place of a new widget, then it opens like a door; a removed one closes. A new size or place is reached softly.
+- **Drag to resize** in the menu of a widget: its end and bottom edges follow the finger and settle on whole cells. The buttons for each step stay.
+- **Icon masking**, in Settings, Appearance: one shape for every icon, Rounded, Circle, Square, Drop or Home. A small icon gets a plate in its own color, so nothing is cut off. It is off unless you turn it on. It replaces **Icon shape**; a shape chosen earlier stays.
+- Icon and widget animations each have a switch in Settings, Appearance. None of them runs when Android's own animations are off. They never change where something is, so taps, drags and screen readers are not disturbed.
+- When Android closes an app, only Android decides how that looks: a launcher from outside the system may not shrink it back into its icon. The water under the icon moves once when you return.
+- **Security problems:** `SECURITY.md` and **Report a security problem** in settings lead to GoreeCloud Support.
+
 ## Unreleased — 0.20.34 (81) — Reset to my setup and Earlier versions
 
 - **Reset to my setup:** the launcher remembers how both homes looked right after setup. **Settings, Privacy & recovery, Reset to my setup** shows Now and Your setup side by side and brings back icons, folders, dock, pages, wallpapers, look, grid, gestures and widgets. Apps, their data, App Lock, hidden apps, favorites, history and search settings stay as they are. **Undo** returns exactly to before. The founder approved the drawing on December 26, 2026.

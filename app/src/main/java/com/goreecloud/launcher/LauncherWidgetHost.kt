@@ -17,7 +17,12 @@ import kotlin.math.abs
  */
 internal class LauncherWidgetHost(context:Context,hostId:Int):AppWidgetHost(context,hostId){
     override fun onCreateView(context:Context,appWidgetId:Int,appWidget:AppWidgetProviderInfo):AppWidgetHostView =
-        LauncherWidgetView(context)
+        LauncherWidgetView(context).also{views[appWidgetId]=java.lang.ref.WeakReference(it)}
+    private val views=mutableMapOf<Int,java.lang.ref.WeakReference<LauncherWidgetView>>()
+    /** What a widget shows right now, for the moment in which it closes. Nothing when it cannot be drawn. */
+    fun picture(id:Int):android.graphics.Bitmap?=views.remove(id)?.get()?.takeIf{it.isAttachedToWindow&&it.width in 1..4096&&it.height in 1..4096}?.let{view->
+        runCatching{android.graphics.Bitmap.createBitmap(view.width,view.height,android.graphics.Bitmap.Config.ARGB_8888).also{view.draw(android.graphics.Canvas(it))}}.getOrNull()
+    }
 }
 
 internal class LauncherWidgetView(context:Context):AppWidgetHostView(context){

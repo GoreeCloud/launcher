@@ -745,7 +745,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('Modifier.requiredSize(size.dp)',activity)
         self.assertIn('Modifier.align(Alignment.TopStart)',activity)
         self.assertIn('launcher.getActivityList(null,user)',activity)
-        self.assertIn('launcher.startMainActivity(component,user,null,null)',activity)
+        self.assertIn('launcher.startMainActivity(component,user,null,opening(key))',activity)
         self.assertIn('!users.isQuietModeEnabled(user)',activity)
         self.assertIn('users.isUserUnlocked(user)',activity)
         self.assertIn('getBoolean(SearchDiscovery.HISTORY_ENABLED,SearchDiscovery.DEFAULT_HISTORY_ENABLED)',activity)

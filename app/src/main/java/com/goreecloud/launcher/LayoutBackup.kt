@@ -10,11 +10,11 @@ internal object LayoutBackup {
     private const val FORMAT = "goreecloud-launcher-layout-1"
     private val folderId = Regex("folder:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val component = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")
-    private val shapes = setOf("original","rounded","circle","square")
+    private val shapes = IconMask.values.toSet()
     private val gestures = SetupOptions.gestures.toSet()
     private val sorts = DrawerOrganization.sortLabels.keys
     private val ints = mapOf("page_count" to 1..8, "dock_pages" to 1..DockLayout.MAX_PAGES, "dock_slots" to DockLayout.slotRange, "columns" to HomeDefaults.columnRange, HomeLayout.GAP_KEY to HomeLayout.gapRange, HomeLayout.ROW_GAP_KEY to HomeLayout.gapRange, "rows" to HomeDefaults.rowRange, "drawer_rows" to HomeDefaults.rowRange, "drawer_columns" to HomeDefaults.columnRange, "icon_size" to 40..56, "dock_icon_size" to 40..56,FolderPreferences.COLUMNS to FolderPreferences.columnRange,FolderPreferences.OPACITY to FolderPreferences.opacityRange,FolderPreferences.ROWS to FolderPreferences.rowRange)+HomeCompanions.placementKeys.associateWith{0 until Workspace.MAX_PAGES}
-    private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters")+HomeCompanions.portable+FolderPreferences.bools+SearchConversions.preferenceKeys
+    private val bools = setOf("labels","dock_labels","light_drawer","show_clock","show_dock","drawer_categories","drawer_search","search_apps_enabled","search_contacts_enabled","search_shortcuts_enabled","search_web_enabled","search_calculator_enabled","search_actions_enabled","search_standard_badges","search_result_filters",HomeMotion.ICONS,HomeMotion.WIDGETS)+HomeCompanions.portable+FolderPreferences.bools+SearchConversions.preferenceKeys
     private val enums = mapOf(HomeSurface.GLANCE_KEY to HomeSurface.glance.keys, "icon_shape" to shapes, "dock_style" to DockLayout.styles.keys, DrawerSurface.KEY to DrawerSurface.styles.keys, "swipe_up" to gestures, "swipe_down" to gestures, "double_tap" to gestures, "drawer_sort" to sorts, "home_mode" to UsageRank.modes, "search_mode" to (SearchPresentation.modes.keys+"drawer"), "home_search_position" to SearchPresentation.positions.keys,"search_result_order" to SearchOrder.labels.keys)+FolderPreferences.enums
     private fun allowedApp(s:String) = s.length <= 300 && component.matches(s) && !PinnedShortcuts.isPin(s)
     /** Work apps and shortcuts that other apps added mean something on this phone only. */
