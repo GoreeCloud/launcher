@@ -1447,7 +1447,8 @@ try:
     except AssertionError:
         # Only the confirmed disposable emulator may recover this exact
         # stock-Home obstruction. Never suppress a GoreeCloud ANR or crash.
-        focus=run("shell","dumpsys","window","windows")
+        # Android 15 names the focused window only among the activities.
+        focus=run("shell","dumpsys","window","windows")+"\n"+run("shell","dumpsys","activity","activities")
         stock_anr=any(re.search(r"mCurrentFocus=Window\{[^\n]*Application Not Responding: com\.android\.launcher3\}",line)
                       for line in focus.splitlines())
         if not stock_anr or not original.startswith("com.android.launcher3/") or home()!=original:
