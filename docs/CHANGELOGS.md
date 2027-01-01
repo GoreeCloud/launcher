@@ -1,5 +1,15 @@
 # Changelogs
 
+| Document control | Value |
+| --- | --- |
+| Internal document revision | rev.1 |
+| External document version | Unassigned |
+| Last edited | 2027-01-01T10:05:30+00:00 |
+
+## Unreleased — Universal Search
+
+- The keyboard Search key no longer sends unmatched queries to the browser. Use the web search row to choose when to send a query.
+
 ## Unreleased — 0.20.34 (81) — Reset to my setup and Earlier versions
 
 - **Reset to my setup:** the launcher remembers how both homes looked right after setup. **Settings, Privacy & recovery, Reset to my setup** shows Now and Your setup side by side and brings back icons, folders, dock, pages, wallpapers, look, grid, gestures and widgets. Apps, their data, App Lock, hidden apps, favorites, history and search settings stay as they are. **Undo** returns exactly to before. The founder approved the drawing on December 26, 2026.

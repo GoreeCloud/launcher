@@ -3329,10 +3329,10 @@ class HomeActivity : ComponentActivity() {
                         }
                             else Glyph("search",scheme.onSurfaceVariant,20.dp)},
                         {GlyphButton("Close Universal Search","close",dismiss)},onSearch={
-                            // The search key opens the first result, or searches the web when nothing on the device matches.
+                            // Keep keyboard submission local. The web row names the destination before sending.
                             val first=matched.firstOrNull()?.takeIf{appsEnabled&&query.isNotBlank()}
                             searchKeyboard?.hide()
-                            if(first!=null)onLaunch(first.entry.key) else if(query.isNotBlank()&&webEnabled&&actions.isEmpty()&&launcherSettings.isEmpty()&&calculation==null&&conversion==null)openWeb()
+                            if(first!=null)onLaunch(first.entry.key)
                         },alwaysShowTrailing=true)
                     LaunchedEffect(clearFocusRequest){
                         if(clearFocusRequest>0){

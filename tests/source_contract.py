@@ -1041,8 +1041,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('mutableStateOf(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))',activity)
         self.assertNotIn('mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))',activity)
         self.assertIn('if(hasSavedOrigin)TextButton(onClick={save("")})',(base/"UniversalSearchSettingsPage.kt").read_text())
-        # The search key reaches the web only when nothing on the device matches and web search is on.
-        self.assertIn("if(first!=null)onLaunch(first.entry.key) else if(query.isNotBlank()&&webEnabled&&",activity)
+        # Keyboard submission is local. Only the labeled web row may open the browser.
+        keyboard=activity.split('GlyphButton("Close Universal Search","close",dismiss)},onSearch={',1)[1].split('},alwaysShowTrailing=true)',1)[0]
+        self.assertIn("matched.firstOrNull()?.takeIf{appsEnabled&&query.isNotBlank()}",keyboard)
+        self.assertIn("searchKeyboard?.hide()",keyboard)
+        self.assertIn("if(first!=null)onLaunch(first.entry.key)",keyboard)
+        for remote in ("openWeb","webUri","startActivity","ACTION_VIEW"):
+            self.assertNotIn(remote,keyboard)
+        self.assertEqual(activity.count("openWeb"),2)  # Declaration and explicit action.
+        self.assertRegex(activity,r'if\(webEnabled\)CompactRow\("Search .*?,::openWeb\)')
         self.assertIn('uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null',engine)
         self.assertIn('uri.scheme.equals("https", ignoreCase = true)',engine)
         self.assertNotIn("webEngine",activity)
