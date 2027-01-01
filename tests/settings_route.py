@@ -1,16 +1,16 @@
 """Where each launcher setting lives since settings are a list of places. Labels not listed here belong to a dialog or an older page."""
 PLACES={
-    "Personal home":(),"Work home":("Work Brief","Work Brief style","Next Work meeting"),
+    "Personal home":(),"Work home":("Workday","Waiting","Work switch","Work widget style","Next Work meeting"),
     "Home screen":("Home pages","Lock home & dock editing","Home grid","Home grid columns","Home spacing","Reset home grid","Default Home items","Glance weather","Home app selection","Recommended layout","Work profile"),
     "Dock":("Dock apps per page","Manage dock apps","Dock appearance","Dock icon size","Dock icon labels","Dock pages"),
     "App drawer":("Drawer background","Drawer rows","Drawer columns","Sort apps","Manage hidden apps","Favorites"),
     "Folders":("Folder appearance","Folder window","Folder search"),
     "Universal Search":("Search presentation","Home swipe-down","Search suggestions","Search privacy","Search calculator","Search unit conversions","Search device actions","GoreeCloud Search server","Web search","Configure AI Support",
         "Frequent and Recent enabled · on-device","Frequent and Recent history off"),
-    "Appearance":("Wallpapers","Icon size","Icon labels","Icon shape","Icon pack","Launcher theme","Light","Dark"),
+    "Appearance":("Wallpapers","Icon size","Icon labels","Icon masking","Icon animations","Widget animations","Icon pack","Launcher theme","Light","Dark"),
     "Gestures & interaction":("Home gestures","Set as default launcher","Request Android Home role","Create folders by dragging (preview)","On · hold over icon to group","Off · existing folders accept apps"),
     "Notification badges":("Show notification badges","Android notification access","Off · no notification counts"),
-    "Privacy & recovery":("Reset to my setup","Earlier versions","Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
+    "Privacy & recovery":("Report a security problem","Reset to my setup","Earlier versions","Layout backup and restore","Local recovery copy","Clear launch history","Privacy & about"),
     "Getting started":("Setup Wizard","Tips"),
 }
 def place(label):return next((title for title,items in PLACES.items() if label in items),None)

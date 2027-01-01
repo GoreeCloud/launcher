@@ -21,13 +21,14 @@ import java.util.Date
  */
 internal object WorkMeeting {
     const val ENABLED=WorkSpace.BRIEF+"_meeting"
-    const val WINDOW=86_400_000L
-    const val NONE_SHARED="No meeting shared for the next 24 hours"
+    /** Four days, so that a Friday can still name the meeting on Monday. */
+    const val WINDOW=4*86_400_000L
+    const val NONE_SHARED="No meeting shared for the next 4 days"
     const val NEEDS_COPY="Meetings need GoreeCloud Launcher in Work"
     const val BLOCKED="Work calendar is blocked"
     const val UNREADABLE="Could not read the Work calendar"
     /** A meeting, or the plain reason there is none to show. */
-    data class Answer(val meeting:Meeting?,val reason:String)
+    data class Answer(val meeting:Meeting?,val reason:String,val today:List<Meeting> =emptyList())
     fun answer(copyInWork:Boolean,result:Result<Meeting?>)=when{
         result.isSuccess->Answer(result.getOrNull(),NONE_SHARED)
         !copyInWork->Answer(null,NEEDS_COPY)
@@ -36,7 +37,7 @@ internal object WorkMeeting {
     }
     /** Android looks for this launcher inside the Work profile before it shares the calendar. */
     fun copyInWork(context:Context,user:UserHandle)=runCatching{context.getSystemService(LauncherApps::class.java).isPackageEnabled(context.packageName,user)}.getOrDefault(true)
-    data class Meeting(val event:Long,val title:String,val begin:Long,val end:Long)
+    data class Meeting(val event:Long,val title:String,val begin:Long,val end:Long,val place:String="")
     fun supported()=Build.VERSION.SDK_INT>=29
     fun granted(context:Context)=context.checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED
     /** The next start wins over a meeting that already runs, unless nothing else follows. All-day entries are not meetings. */
@@ -44,22 +45,23 @@ internal object WorkMeeting {
         val open=meetings.filter{it.end>now&&it.begin<now+WINDOW&&it.end>it.begin}
         return open.filter{it.begin>=now}.minByOrNull{it.begin}?:open.maxByOrNull{it.begin}
     }
-    fun line(meeting:Meeting,now:Long,time:(Long)->String):String{
-        val minutes=(meeting.begin-now+59_999)/60_000
-        val start=when{meeting.begin<=now->"Now, until ${time(meeting.end)}";minutes<=60->"In $minutes min";else->time(meeting.begin)}
-        return "$start · ${meeting.title.trim().ifBlank{"Meeting"}}"
-    }
     fun time(context:Context)={at:Long->DateFormat.getTimeFormat(context).format(Date(at))}
-    fun load(context:Context,user:UserHandle,now:Long):Answer?=if(!supported()||!granted(context))null else answer(copyInWork(context,user),runCatching{query(context,now)})
-    @RequiresApi(29) private fun query(context:Context,now:Long):Meeting?{
-        val uri=CalendarContract.Instances.ENTERPRISE_CONTENT_URI.buildUpon().also{ContentUris.appendId(it,now);ContentUris.appendId(it,now+WINDOW)}.build()
+    fun load(context:Context,user:UserHandle,now:Long):Answer?{
+        if(!supported()||!granted(context))return null
+        val day=WorkDay.startOfDay(now);val found=runCatching{query(context,day,now+WINDOW)}
+        return answer(copyInWork(context,user),found.map{next(it,now)}).copy(today=found.getOrDefault(emptyList()).filter{WorkDay.startOfDay(it.begin)==day}.sortedBy{it.begin})
+    }
+    @RequiresApi(29) private fun query(context:Context,from:Long,to:Long):List<Meeting>{
+        val uri=CalendarContract.Instances.ENTERPRISE_CONTENT_URI.buildUpon().also{ContentUris.appendId(it,from);ContentUris.appendId(it,to)}.build()
         // Android rejects any column that a Work calendar does not share.
         val columns=arrayOf(CalendarContract.Instances.EVENT_ID,CalendarContract.Instances.BEGIN,CalendarContract.Instances.END,CalendarContract.Instances.TITLE,CalendarContract.Instances.ALL_DAY)
-        val found=mutableListOf<Meeting>()
-        context.contentResolver.query(uri,columns,null,null,null)?.use{cursor->
-            while(cursor.moveToNext()&&found.size<100)if(cursor.getInt(4)==0)found+=Meeting(cursor.getLong(0),cursor.getString(3).orEmpty(),cursor.getLong(1),cursor.getLong(2))
+        fun read(place:Boolean)=mutableListOf<Meeting>().also{found->
+            context.contentResolver.query(uri,if(place)columns+CalendarContract.Instances.EVENT_LOCATION else columns,null,null,null)?.use{cursor->
+                while(cursor.moveToNext()&&found.size<300)if(cursor.getInt(4)==0)found+=Meeting(cursor.getLong(0),cursor.getString(3).orEmpty(),cursor.getLong(1),cursor.getLong(2),if(place)cursor.getString(5).orEmpty() else "")
+            }
         }
-        return next(found,now)
+        // The place is a bonus. Without it the meeting is still shown.
+        return try{read(true)}catch(e:IllegalArgumentException){read(false)}
     }
     /** Opens the meeting in the calendar app of the Work profile. */
     fun open(context:Context,meeting:Meeting):Boolean=supported()&&runCatching{show(context,meeting)}.getOrDefault(false)

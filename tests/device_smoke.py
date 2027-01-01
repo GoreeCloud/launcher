@@ -116,7 +116,7 @@ try:
     expect(f"Page {count} of {count}","content-desc")
     gesture("Home workspace");expect("Home Editor")
     tap("Wallpapers");expect("10 originals")
-    expect("Open Home");tap("Open Home");expect("Use on Home")
+    expect("Shoreline");tap("Shoreline");expect("Use on Home")
     # Preview only: never change the user's wallpaper.
     tap("Choose another")
     tap("Back","content-desc");expect("Home Editor")
@@ -124,13 +124,13 @@ try:
     tap("Home screen");expect("Home grid");tap("More options");tap("Home grid columns");expect("Home grid columns")
     tap("Close");tap("Close settings","content-desc");expect("Home Editor")
     tap("Close Home Editor","content-desc")
-    gesture("Home workspace",True);expect("All profiles")
-    expect("Sort","content-desc");expect("Categorize","content-desc");expect("Search","content-desc");expect("Settings","content-desc")
+    gesture("Home workspace",True);expect("Drawer search query","content-desc")
+    expect("Search apps");expect("Sort","content-desc");expect("Filter","content-desc")
     assert not matching("Back to home","content-desc"),"Drawer has an explicit back control"
-    tap("Settings","content-desc");expect("Launcher Settings");expect("Home screen")
-    tap("Back from settings","content-desc");expect("All profiles")
+    tap("Filter","content-desc");tap("Launcher Settings");expect("Home screen")
+    tap("Back from settings","content-desc");expect("Drawer search query","content-desc")
     # Drag down from the upper visible grid, away from the status bar.
-    n=matching("All profiles")[0]
+    n=matching("Drawer search query","content-desc")[0]
     x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
     x=(x1+x2)//2;y=y2+80
     run("shell","input","swipe",str(x),str(y),str(x),str(y+460),"450")

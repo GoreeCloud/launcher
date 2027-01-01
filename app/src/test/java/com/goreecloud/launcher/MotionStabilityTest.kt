@@ -4,8 +4,8 @@ import org.junit.Test
 class MotionStabilityTest{
     @Test fun editorScrimProtectsWhiteTextWithoutChangingNormalWallpaper(){
         assertEquals(.60f,LauncherPresentation.wallpaperScrimAlpha(true,false),0f)
-        assertEquals(.14f,LauncherPresentation.wallpaperScrimAlpha(false,false),0f)
-        assertEquals(.14f,LauncherPresentation.wallpaperScrimAlpha(true,true),0f)
+        assertEquals(.06f,LauncherPresentation.wallpaperScrimAlpha(false,false),0f)
+        assertEquals(.06f,LauncherPresentation.wallpaperScrimAlpha(true,true),0f)
         val brightest=(1f-LauncherPresentation.wallpaperScrimAlpha(true,false))
         val luminance=Math.pow((brightest+.055)/1.055,2.4)
         assertTrue(1.05/(luminance+.05)>=4.5)

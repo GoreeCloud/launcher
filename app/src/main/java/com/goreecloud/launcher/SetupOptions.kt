@@ -21,7 +21,7 @@ internal data class SetupOptions(
         "swipe_down" to (down.takeIf{it in gestures}?:SearchPresentation.DEFAULT_SWIPE_DOWN),
         "double_tap" to doubleTap.takeIf{it in gesturesFor("double_tap")}.orEmpty().ifBlank{"none"})
     companion object {
-        val shapes=listOf("original","rounded","circle","square")
+        val shapes=IconMask.values
         val sizes=listOf(40,48,56)
         val gestures=listOf("drawer","search","edit","settings","device_settings","wallpapers","notification_access","none")
         fun gestureLabel(action:String)=when(action){

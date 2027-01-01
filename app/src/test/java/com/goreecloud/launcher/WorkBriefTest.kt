@@ -44,13 +44,13 @@ class WorkBriefTest {
         assertEquals(listOf(work("b"),work("a")),WorkBrief.recent(records,keys))
         assertEquals(listOf(work("b"),work("a"),work("c"),work("d")),WorkBrief.fill(WorkBrief.recent(records,keys),keys))
     }
-    @Test fun theBriefBelongsToWorkAndIsErasedWithIt(){
+    @Test fun theWidgetsBelongToWorkAndIsErasedWithIt(){
         val serial=mapOf(WorkSpace.SERIAL to 10L)
         assertFalse(HomeCompanions.enabled(serial,WorkSpace.BRIEF))
         val view=WorkSpace.view(serial+mapOf(WorkSpace.PREFIX+HomeSurface.BRIEF_KEY to "blur",WorkSpace.PREFIX+WorkSpace.BRIEF to false))
         assertEquals("blur",HomeSurface.of(view,WorkSpace.BRIEF));assertFalse(HomeCompanions.enabled(view,WorkSpace.BRIEF))
         assertTrue(HomeCompanions.enabled(WorkSpace.view(serial),WorkSpace.BRIEF));assertEquals(WorkSpace.PAGE,HomeCompanions.page(view,WorkSpace.BRIEF))
-        for(key in listOf(WorkSpace.BRIEF,HomeSurface.BRIEF_KEY,HomeCompanions.cellKey(WorkSpace.BRIEF)))assertEquals(WorkSpace.PREFIX+key,WorkSpace.physical(key,0))
+        for(key in WorkSpace.widgets+WorkSpace.widgets.map(HomeCompanions::cellKey)+HomeSurface.BRIEF_KEY)assertEquals(WorkSpace.PREFIX+key,WorkSpace.physical(key,0))
         assertFalse(WorkSpace.BRIEF in HomeCompanions.portable);assertFalse(LayoutBackup.ownedKey(HomeSurface.BRIEF_KEY));assertTrue(LayoutBackup.ownedKey(HomeSurface.GLANCE_KEY))
     }
     @Test fun cardTextIsReadableOverAnyWallpaper(){
@@ -59,7 +59,8 @@ class WorkBriefTest {
             val ratio=contrast(HomeSurface.ink(style),cover.compositeOver(behind));assertTrue("$style on $behind: $ratio",ratio>=4.5f)
         }
         assertNotNull(HomeSurface.shadow("transparent"))
-        assertEquals("weather",HomeSurface.of(emptyMap<String,Any>(),HomeCompanions.GLANCE));assertEquals("glass",HomeSurface.of(mapOf(HomeSurface.BRIEF_KEY to "weather"),WorkSpace.BRIEF))
+        assertEquals("weather",HomeSurface.of(emptyMap<String,Any>(),HomeCompanions.GLANCE));assertEquals("warm",HomeSurface.of(mapOf(HomeSurface.BRIEF_KEY to "weather"),WorkSpace.BRIEF))
+        for(widget in WorkSpace.widgets)assertEquals("tinted",HomeSurface.of(mapOf(HomeSurface.BRIEF_KEY to "tinted"),widget))
     }
     @Test fun glanceMentionsOnlyWhatMattersSoon(){
         assertTrue(GlanceExtras.lowBattery(12,false));assertFalse(GlanceExtras.lowBattery(12,true));assertFalse(GlanceExtras.lowBattery(60,false));assertFalse(GlanceExtras.lowBattery(-1,false))

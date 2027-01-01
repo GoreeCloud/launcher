@@ -10,11 +10,11 @@ class HomeWallpaperTest {
         assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_WORK,true)>=0);assertTrue(HomeWallpaper.design(HomeWallpaper.DEFAULT_PERSONAL,false)>=0)
     }
     @Test fun aDesignOfTheOtherProfileIsNotAccepted(){
-        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Morning Desk"),false))
+        assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Clay Steps"),false))
         // Designs of earlier versions no longer exist.
         assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to "Blue Hour"),false));assertEquals(HomeWallpaper.ANDROID,HomeWallpaper.choice(mapOf("wallpaper" to HomeWallpaper.ANDROID),false))
-        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "First Snow"),true))
-        assertEquals("First Snow",HomeWallpaper.choice(mapOf("wallpaper" to "First Snow"),false))
+        assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Sea Glass"),true))
+        assertEquals("Sea Glass",HomeWallpaper.choice(mapOf("wallpaper" to "Sea Glass"),false))
         for(old in listOf("Evening Tide","Violet Range","Full Moon"))assertEquals(HomeWallpaper.DEFAULT_PERSONAL,HomeWallpaper.choice(mapOf("wallpaper" to old),false))
         assertEquals(HomeWallpaper.DEFAULT_WORK,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to "Connected World"),true))
         assertEquals(HomeWallpaper.PHOTO,HomeWallpaper.choice(mapOf(HomeWallpaper.key(true) to HomeWallpaper.PHOTO),true))

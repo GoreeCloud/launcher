@@ -90,12 +90,22 @@ def settings_item(label,click=True):
         start,end=(.78,.42) if direction>0 else (.42,.78)
         touch("swipe",w//2,int(h*start),w//2,int(h*end),480)
     raise AssertionError("Settings item not found: "+label)
+def find_drawer():
+    """The control in the drawer that leads to settings: the filter in the search bar, or a button before Build 83."""
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline:
+        for label in ("Filter","Settings"):
+            if any(n.get("content-desc")==label for n in tree()):return label
+        time.sleep(.4)
+    raise AssertionError("Drawer did not open")
 def settings():
-    workspace("up");find("Settings","content-desc");tap("Settings","content-desc");find("Launcher Settings")
+    workspace("up");tap(find_drawer(),"content-desc")
+    if any(n.get("content-desc")=="Drawer search query" for n in tree()):tap("Launcher Settings")
+    find("Back from settings","content-desc")
 def leave_settings():
     # A page of settings has its own way back; older versions had one list.
     if any(n.get("content-desc")=="Back to all settings" for n in tree()):tap("Back to all settings","content-desc")
-    tap("Back from settings","content-desc");find("Settings","content-desc");touch("keyevent","KEYCODE_BACK")
+    tap("Back from settings","content-desc");find_drawer();touch("keyevent","KEYCODE_BACK")
 def home():
     return run("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.HOME").strip().splitlines()[-1]
 def launch():
@@ -185,7 +195,7 @@ find("Page 2 of 2","content-desc")
 x1,y1,x2,y2=bounds(find("Home workspace","content-desc"))
 target=(x1+(x2-x1)//5,y2-min(110,(y2-y1)//4))
 workspace("up")
-find("Settings","content-desc")
+find_drawer()
 source=center(find(FIXTURE,"content-desc"))
 touch("draganddrop",*source,*target,1800)
 find("Page 2 of 2","content-desc")

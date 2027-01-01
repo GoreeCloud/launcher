@@ -20,10 +20,13 @@ internal object WorkSpace {
     const val MODE=PREFIX+"home_mode"
     /** The default Work folder. It exists only while the Work home does. */
     const val FOLDER="home_work_goreecloud"
-    /** What is on the Work home and how its apps were used last. */
+    /** The three Work widgets: the workday, what is waiting, and the switch. The first keeps the key of the card it replaced. */
     const val BRIEF="home_work_brief"
+    const val WAITING="home_work_waiting"
+    const val SWITCH="home_work_switch"
+    val widgets=listOf(BRIEF,WAITING,SWITCH)
     /** Built-in items that belong to Work. */
-    val items=setOf(FOLDER,BRIEF)
+    val items=setOf(FOLDER)+widgets
     /** Present only in the two-home view, never stored. */
     const val ACTIVE=PREFIX+"active"
 

@@ -5,7 +5,7 @@ internal object HomeCompanions {
     const val GC="home_default_goreecloud"
     const val PRODUCTIVITY="home_default_productivity"
     const val GLANCE="home_default_glance"
-    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "GoreeCloud Glance",WorkSpace.FOLDER to "GoreeCloud",WorkSpace.BRIEF to "Work Brief")
+    val titles=linkedMapOf(GC to "GoreeCloud",PRODUCTIVITY to "Productivity",GLANCE to "GoreeCloud Glance",WorkSpace.FOLDER to "GoreeCloud",WorkSpace.BRIEF to "Workday",WorkSpace.WAITING to "Waiting",WorkSpace.SWITCH to "Work switch")
     /** Items a portable Personal layout may contain. */
     val portable=titles.keys-WorkSpace.items
     val folderKeys=listOf(GC,PRODUCTIVITY,WorkSpace.FOLDER)
