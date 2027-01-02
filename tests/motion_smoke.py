@@ -1930,7 +1930,8 @@ if args.focused=="setup":
     raise SystemExit(0)
 if args.focused in ("reset","look"):
     recommended_setup()
-    exercise_reset() if args.focused=="reset" else exercise_look()
+    if args.focused=="reset":exercise_reset();exercise_start_guard()
+    else:exercise_look()
     raise SystemExit(0)
 if args.focused=="interactions":
     recommended_setup()
