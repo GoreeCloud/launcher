@@ -336,6 +336,42 @@ def exercise_reset():
     for why,values in saved_versions():
         private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
     print("PASS Reset to my setup, Undo and Earlier versions",flush=True)
+def exercise_start_guard():
+    """Three crashes right after the start are noticed; a force stop is not one, and a start that works clears the count."""
+    def guard():
+        for attempt in range(6):
+            data=run("exec-out","run-as",PKG,"cat","shared_prefs/start_guard.xml")
+            if data.rstrip().endswith("</map>"):break
+            time.sleep(.3)
+        return {n.get("name"):int(n.get("value")) for n in ET.fromstring(data)}
+    def reach(check,message,timeout=30):
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            if check(guard()):return
+            time.sleep(.3)
+        raise AssertionError(message+": "+str(guard()))
+    def start():
+        """A new process. Its start is open until Home has worked for a while."""
+        before=guard()["open"];run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        reach(lambda g:g["open"] not in (0,before),"The start was not written down",8);return guard()
+    layout=prefs_now();run("shell","settings","put","global","hide_error_dialogs","1")
+    try:
+        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");reach(lambda g:g["open"]==0 and g["failures"]==0,"Home that works was not noticed")
+        run("shell","am","force-stop",PKG);start();run("shell","am","force-stop",PKG)
+        assert start()["failures"]==0,"A force stop counted as a failed start"
+        for failures in (1,2,3):
+            pid=guard()["open"];run("shell","am","crash",str(pid))
+            deadline=time.monotonic()+15
+            while time.monotonic()<deadline and str(pid) in subprocess.run(adb+["shell","pidof",PKG],text=True,capture_output=True,timeout=35).stdout.split():time.sleep(.2)
+            # As the Home app, the launcher can be started again by Android itself.
+            if guard()["open"]==pid:run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+            reach(lambda g:g["open"]!=pid and g["failures"]==failures,"Failed start "+str(failures)+" was not counted",8)
+        reach(lambda g:g["open"]==0 and g["failures"]==0,"Home that works again did not clear the count")
+    finally:run("shell","settings","delete","global","hide_error_dialogs")
+    wait_for("Home workspace","content-desc")
+    looks=lambda p:{k:v for k,v in p.items() if k in ("home","home_slots_0","home_page_1","dock","wallpaper","columns","rows")}
+    assert looks(prefs_now())==looks(layout),"The crashes changed the layout"
+    print("PASS three failed starts are noticed, a force stop is not, and Home keeps its layout",flush=True)
 def exercise_look():
     """One shape for all icons only when it is chosen, and animations that can be off and never hide Home."""
     def pink(corner=False):
@@ -1852,6 +1888,7 @@ if args.focused=="setup":
     exercise_setup()
     exercise_tips()
     exercise_reset()
+    exercise_start_guard()
     exercise_look()
     print("PASS focused onboarding acceptance",flush=True)
     raise SystemExit(0)

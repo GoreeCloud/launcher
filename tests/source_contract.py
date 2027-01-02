@@ -257,6 +257,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("versions.forgetWork()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
         self.assertIn('key=="hidden"||key=="favorites"||key=="launcher_layout_mode"||key.startsWith("search_")',saved)
         for word in ("getExternal","contentResolver","Uri","http"):self.assertNotIn(word,store);self.assertNotIn(word,saved)
+    def test_start_guard_comes_first_and_stays_away_from_the_layout(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();guard=(base/"StartGuard.kt").read_text()
+        create=activity.split("override fun onCreate(savedInstanceState: Bundle?) {",1)[1].split("setContent { Launcher() }",1)[0]
+        # Before the first read of a setting, so that damaged settings are noticed too.
+        self.assertLess(create.index("StartGuard.begin(this,buildNumber())"),create.index("prefs."))
+        self.assertIn("if(!isChangingConfigurations)StartGuard.steady(this)",activity)
+        self.assertIn(".commit()",guard);self.assertNotIn(".apply()",guard)
+        for word in ("local_home","LauncherWidgets.PREFS","filesDir","http","Log."):self.assertNotIn(word,guard)
     def test_work_brief_counts_notifications_without_reading_them(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();brief=(base/"WorkBrief.kt").read_text();badges=(base/"NotificationBadges.kt").read_text()

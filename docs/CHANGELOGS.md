@@ -1,5 +1,10 @@
 # Changelogs
 
+## Unreleased — start guard for Rescue Mode
+
+- The launcher notices when it failed to start three times in a row. On Android 11 and later only crashes and hangs count; closing it for memory, a force stop or an update does not. On older versions Android gives no reason, so a start that never finished counts. A start that works for ten seconds, leaving Home, or a new build clears the count.
+- Nothing is shown yet. Rescue Mode will use it once its screen is built. The guard has its own small file on the phone, holds only three numbers, and never reads or changes the layout.
+
 ## Unreleased — 0.20.36 (83) — Work widgets, search bar in the app drawer, beaches and earth
 
 - **Three Work widgets** replace the single Work Brief card. **Workday** shows the next meeting with a ring that counts down, its time and place, and the whole day as one line. When nothing is left today it says when the next meeting is, up to four days ahead. **Waiting** shows how many notifications wait and in which Work apps. **Work switch** pauses Work after Android's own question. Each can be moved, resized and turned off on its own; they share one style, and a new warm glass is the first choice. The founder approved the drawing on December 27, 2026.

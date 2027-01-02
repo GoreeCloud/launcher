@@ -709,6 +709,8 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // First of all, so that a failure in anything below is noticed at the next start. Rescue Mode will use the answer.
+        StartGuard.begin(this,buildNumber())
         if(!prefs.getBoolean("swipe_down_default_v2",false)){
             val migrated=SearchPresentation.migratedSwipeDown(prefs.getString("swipe_down",null),false)
             prefs.edit{
@@ -770,9 +772,12 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onStop() {
         if(getSystemService(android.os.PowerManager::class.java)?.isInteractive==false){homeEvenings++;homeDark=true}
+        // Who can leave Home has a Home that works.
+        if(!isChangingConfigurations)StartGuard.steady(this)
         cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
         super.onResume();loadPins();homeDark=false
+        lifecycleScope.launch{kotlinx.coroutines.delay(StartGuard.STEADY_MS);StartGuard.steady(this@HomeActivity)}
         if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,hasPersonalCatalog,appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps()
         revision++
         val scope=resumeProfileScope()
