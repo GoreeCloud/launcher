@@ -368,6 +368,24 @@ def exercise_start_guard():
     def texts():return [n.get("text") for n in tree() if n.get("text")]
     def press(label):
         nodes=[n for n in tree() if n.get("text")==label];assert nodes,"Missing "+label;touch("tap",*center(max(nodes,key=lambda n:center(n)[1])))
+    def colors(box,*wanted):
+        """How many points of an area are close to each color."""
+        raw=subprocess.check_output(adb+["exec-out","screencap"],timeout=35);w,h,_=struct.unpack_from("<III",raw);offset=len(raw)-w*h*4;found=[0]*len(wanted)
+        for y in range(max(0,box[1]),min(h,box[3]),3):
+            for x in range(max(0,box[0]),min(w,box[2]),3):
+                i=offset+(y*w+x)*4
+                for n,c in enumerate(wanted):
+                    if all(abs(raw[i+k]-c[k])<=14 for k in range(3)):found[n]+=1
+        return found
+    def drawn():
+        """The approved drawing: the lit lighthouse at night above, then title, eight apps, search and two ways on, all inside the screen."""
+        nodes={n.get("text"):bounds(n) for n in tree() if n.get("text")};order=["Rescue Mode","Settings","Search all apps","Start my Home again","More ways back"]
+        for label in order:assert label in nodes and nodes[label][0]>=0 and nodes[label][2]<=1080 and nodes[label][3]<=1920 and nodes[label][2]>nodes[label][0],"Not fully visible: "+label+" "+str(nodes.get(label))
+        for above,below in zip(order,order[1:]):assert nodes[above][3]<=nodes[below][1],above+" overlaps "+below
+        labels=[text for text,box in nodes.items() if nodes["Rescue Mode"][3]<box[1] and box[3]<nodes["Search all apps"][1] and not text.startswith("Your Home stopped")]
+        assert len(labels)==8,"Not eight apps: "+str(labels)
+        night,lamp,roof=colors((0,0,1080,nodes["Rescue Mode"][1]),(0x15,0x1b,0x47),(0xff,0xf3,0xcb),(0xb2,0x34,0x62));assert night>2000 and lamp>40 and roof>40,"The lighthouse is not drawn: "+str((night,lamp,roof))
+        x1,y1,x2,y2=nodes["Start my Home again"];teal,=colors((60,y1-20,1020,y2+20),(0x00,0x69,0x7a));assert teal>3000,"The main button has another color: "+str(teal)
     def returned():
         wait_for("Your Home is back");shot("rescue-home-is-back");wait_for("Home workspace","content-desc")
     looks=lambda:{k:v for k,v in prefs_now().items() if k in ("home","home_slots_0","home_page_1","home_slots_1","dock","wallpaper","columns","rows") and v!=""}
@@ -378,7 +396,7 @@ def exercise_start_guard():
         assert start()["failures"]==0,"A force stop counted as a failed start"
         for failures in (1,2,3):crash(failures)
         # The simple home: the person's apps, search and the ways back. Nothing of the normal Home is there.
-        wait_for("Rescue Mode");wait_for("Settings");time.sleep(1.5);shot("rescue-first")
+        wait_for("Rescue Mode");wait_for("Settings");time.sleep(1.5);shot("rescue-first");drawn()
         assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"The normal Home was loaded in Rescue Mode"
         # Rescue Mode that works is no proof that Home works, and turning the screen does not leave it.
         time.sleep(11);assert guard()["failures"]==3,"Rescue Mode cleared the count"
@@ -392,6 +410,8 @@ def exercise_start_guard():
         home();wait_for("Rescue Mode");assert guard()["failures"]==3 and looks()==layout
         tap("More ways back");wait_for("Keeps your layout");time.sleep(1);shot("rescue-more");seen=texts()
         for way in ("Start my Home again","Use an earlier version","Reset to my setup","Choose another Home app"):assert way in seen,"Missing way back: "+way
+        for n in tree():
+            if n.get("text"):assert bounds(n)[2]<=1080 and bounds(n)[3]<=1920,"Cut off: "+n.get("text")
         # A try that fails leads straight back, without three more crashes.
         tap("Start my Home again");returned();crash(3);wait_for("Rescue Mode");assert looks()==layout,"The crashes changed the layout"
         # Widgets can stay off, in their places, until a tap.

@@ -235,7 +235,8 @@ internal class RescueWays(val widgets:Boolean,val newest:SavedLayout.Copy?,val s
 /** Shown over the real Home once it has been drawn. A tap ends it at once. */
 @Composable internal fun Homecoming(words:String,first:List<RescueApp>,still:Boolean,done:()->Unit,glyph:@Composable (String,Color,Dp)->Unit){
     val gone=remember{Animatable(0f)};val end by rememberUpdatedState(done)
-    LaunchedEffect(Unit){delay(2200);if(!still)gone.animateTo(1f,tween(560,easing=FastOutSlowInEasing));end()}
+    // The time begins when Home stands behind it, also on a slow phone.
+    LaunchedEffect(Unit){repeat(3){withFrameNanos{}};delay(2200);if(!still)gone.animateTo(1f,tween(560,easing=FastOutSlowInEasing));end()}
     BackHandler{end()}
     Box(Modifier.fillMaxSize().graphicsLayer{alpha=1f-gone.value;translationY=if(still)0f else gone.value*48.dp.toPx()}.clickable(remember{MutableInteractionSource()},null,onClickLabel="Show Home"){end()}){
         RescueFirst(first,words,false,{},{},{},{},{1f},true,glyph)
