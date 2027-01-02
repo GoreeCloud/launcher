@@ -52,15 +52,39 @@ def verify_production_signer(build_tools, apk, expected, min_sdk):
         check("API "+str(level),"--min-sdk-version",str(level),"--max-sdk-version",str(level))
     return levels
 
-def inspect_dependency_markers(apk):
+def apk_footprint(entries, archive_bytes, budgets=None):
+    """Static ZIP footprint, not installed size or runtime optimization proof."""
+    require(type(archive_bytes) is int and archive_bytes > 0, "Invalid APK byte count")
+    require(0 < len(entries) <= 20000, "APK entry limit exceeded")
+    names = [item.filename for item in entries]
+    require(len(names) == len(set(names)), "Duplicate APK entry")
+    require(all(item.file_size >= 0 and item.compress_size >= 0 for item in entries),
+            "Invalid APK entry size")
+    unpacked = sum(item.file_size for item in entries)
+    require(unpacked <= 256 * 1024**2, "APK uncompressed size limit exceeded")
+    dex = [item for item in entries if re.fullmatch(r"classes(?:[2-9]|[1-9][0-9]+)?\.dex", item.filename)]
+    report = {"archive_bytes": archive_bytes, "uncompressed_entry_bytes": unpacked,
+              "dex_uncompressed_bytes": sum(item.file_size for item in dex),
+              "dex_compressed_bytes": sum(item.compress_size for item in dex),
+              "entry_count": len(entries),
+              "status": "MEASURED_NO_REVIEWED_BUDGET"}
+    if budgets is not None:
+        keys = {"archive_bytes", "uncompressed_entry_bytes", "dex_uncompressed_bytes"}
+        require(isinstance(budgets, dict) and budgets.keys() == keys
+                and all(type(v) is int and v > 0 for v in budgets.values()),
+                "Complete reviewed APK footprint budgets required")
+        for key, limit in budgets.items():
+            require(report[key] <= limit, "APK footprint budget exceeded: " + key)
+        report.update(status="BUDGETS_MET", budgets=budgets)
+    return report
+
+
+def inspect_dependency_markers(apk, footprint_budgets=None):
     """Bounded static inventory only. Marker names are hints, not a resolved SBOM."""
     with zipfile.ZipFile(apk) as archive:
         entries = archive.infolist()
-        require(len(entries) <= 20000, "APK entry limit exceeded")
-        require(sum(item.file_size for item in entries) <= 256 * 1024**2,
-                "APK uncompressed size limit exceeded")
+        footprint = apk_footprint(entries, apk.stat().st_size, footprint_budgets)
         names = [item.filename for item in entries]
-        require(len(names) == len(set(names)), "Duplicate APK entry")
         candidates, unresolved = [], []
         for item in sorted(entries, key=lambda entry: entry.filename):
             name = item.filename
@@ -94,6 +118,7 @@ def inspect_dependency_markers(apk):
             candidates.append({"marker": name, "candidate_maven_coordinate": group + ":" + artifact,
                                "version": version})
         return {"status": "incomplete inventory; not vulnerability assessment or release approval",
+                "footprint": footprint,
                 "marker_count": len(candidates) + len(unresolved),
                 "candidate_coordinates": candidates, "unresolved_markers": unresolved,
                 "native_library_count": sum(name.startswith("lib/") and name.endswith(".so") for name in names),
@@ -107,7 +132,15 @@ def main():
     parser.add_argument("--version-code", type=int, required=True)
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--production-cert", help="Approved public certificate SHA-256 fingerprint; omitting performs packaging preflight only")
+    parser.add_argument("--max-apk-bytes", type=int, help="Reviewed APK archive budget")
+    parser.add_argument("--max-unpacked-bytes", type=int, help="Reviewed uncompressed ZIP entry budget")
+    parser.add_argument("--max-dex-bytes", type=int, help="Reviewed uncompressed DEX budget")
     args = parser.parse_args()
+    values = (args.max_apk_bytes, args.max_unpacked_bytes, args.max_dex_bytes)
+    require(all(v is None for v in values) or all(type(v) is int and v > 0 for v in values),
+            "Supply all three positive reviewed footprint budgets, or none")
+    budgets = None if values[0] is None else dict(zip(
+        ("archive_bytes", "uncompressed_entry_bytes", "dex_uncompressed_bytes"), values))
     require(args.apk.is_file(), "APK missing")
     aapt = args.build_tools / "aapt"
     badging = run(aapt,"dump","badging",args.apk)
@@ -129,7 +162,7 @@ def main():
             "sha256":hashlib.file_digest(args.apk.open("rb"),"sha256").hexdigest(),
             "bytes":args.apk.stat().st_size,"permissions":sorted(permissions),
             "status":"packaging-preflight-only; not release approval"}
-    output["dependency_marker_inventory"] = inspect_dependency_markers(args.apk)
+    output["dependency_marker_inventory"] = inspect_dependency_markers(args.apk, budgets)
     if args.production_cert:
         expected=args.production_cert.lower().replace(":","")
         require(re.fullmatch(r"[0-9a-f]{64}",expected) is not None and expected!=DEVELOPMENT_CERT,

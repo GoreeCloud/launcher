@@ -100,5 +100,35 @@ class DependencyMarkerTests(unittest.TestCase):
                                 ("META-INF/androidx.core_core.version", "2.0.0")])
 
 
+class FootprintTests(unittest.TestCase):
+    def test_static_metrics_and_budget_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "fixture.apk"
+            with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("classes.dex", b"a"*100)
+                archive.writestr("classes2.dex", b"b"*50)
+                archive.writestr("assets/not-classes.dex", b"c"*20)
+            first = gate.inspect_dependency_markers(apk)["footprint"]
+            self.assertEqual(first["status"], "MEASURED_NO_REVIEWED_BUDGET")
+            self.assertEqual(first["archive_bytes"], apk.stat().st_size)
+            self.assertEqual(first["uncompressed_entry_bytes"], 170)
+            self.assertEqual(first["dex_uncompressed_bytes"], 150)
+            self.assertEqual(first["entry_count"], 3)
+            self.assertGreater(first["dex_compressed_bytes"], 0)
+            budgets = {k: first[k] for k in
+                       ("archive_bytes", "uncompressed_entry_bytes", "dex_uncompressed_bytes")}
+            self.assertEqual(gate.inspect_dependency_markers(apk, budgets)["footprint"]["status"], "BUDGETS_MET")
+            for key in budgets:
+                with self.subTest(key=key), self.assertRaisesRegex(SystemExit, "budget exceeded"):
+                    gate.inspect_dependency_markers(apk, dict(budgets, **{key: budgets[key]-1}))
+            for invalid in ({}, dict(budgets, archive_bytes=True), dict(budgets, dex_uncompressed_bytes=0)):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(SystemExit, "reviewed APK"):
+                    gate.inspect_dependency_markers(apk, invalid)
+
+    def test_empty_inventory_rejected(self):
+        with self.assertRaisesRegex(SystemExit, "entry limit"):
+            gate.apk_footprint([], 100)
+
+
 if __name__=="__main__":
     unittest.main()
