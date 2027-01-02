@@ -1,9 +1,19 @@
 # Changelogs
 
+| Document control | Value |
+| --- | --- |
+| Internal document revision | rev.3 |
+| External document version | Unassigned |
+| Last edited | 2027-01-02T02:58:49+00:00 |
+
 ## Unreleased — start guard for Rescue Mode
 
 - The launcher notices when it failed to start three times in a row. On Android 11 and later only crashes and hangs count; closing it for memory, a force stop or an update does not. On older versions Android gives no reason, so a start that never finished counts. A start that works for ten seconds, leaving Home, or a new build clears the count.
 - Nothing is shown yet. Rescue Mode will use it once its screen is built. The guard has its own small file on the phone, holds only three numbers, and never reads or changes the layout.
+
+## Unreleased — Universal Search
+
+- The keyboard Search key no longer sends unmatched queries to the browser. Use the web search row to choose when to send a query.
 
 ## Unreleased — 0.20.36 (83) — Work widgets, search bar in the app drawer, beaches and earth
 

@@ -1,5 +1,11 @@
 # Integrations
 
+| Document control | Value |
+| --- | --- |
+| Internal document revision | rev.2 |
+| External document version | Unassigned |
+| Last edited | 2027-01-01T10:05:30+00:00 |
+
 Reviewed December 25, 2026, for the development candidate v0.20.33 (80). The launcher works completely without any connected service. Listed as connected is only what is in the code today.
 
 ## Platform and providers
@@ -19,8 +25,14 @@ Reviewed December 25, 2026, for the development candidate v0.20.33 (80). The lau
 | GoreeCloud Identity | No account needed for local launcher; authenticated integration requirements remain planned |
 | Open Sync | Not connected. Work data and Personal data are stored apart, so that Work can stay out of it later |
 
-GitHub holds the source, the checks and releases; OpenCloud holds the documents, records and tasks. No secrets are in repository documents. Every build runs nine checks; their results are at its pull request.
+GitHub hosts the source, checks and releases. See the pull request for the checks on each revision. Project records and tasks stay in GoreeCloud Drive.
 
 
-## Current owner directive — December 7, 2026
-Founder decision, December 22, 2026: web searches use GoreeCloud Search through a server the user connects, and Startpage until one is connected. The action is on by default, can be turned off, and opens the browser with the query only when tapped. No server is preset or suggested. This supersedes the December 21 user-entered SearXNG decision. GoreeCloud Search has no public server yet, so a connected address must answer `/search?q=` over HTTPS.
+## Web search settings
+Founder decision, December 22, 2026: web searches use GoreeCloud Search through a server the user connects, and Startpage until one is connected. The action is on by default, can be turned off, and opens the browser with the query only when tapped. No server is preset or suggested. This supersedes the December 21 user-entered SearXNG decision. A connected server must handle `/search?q=` over HTTPS.
+
+## Universal Search routing qualification — candidate
+
+The keyboard Search key opens the first matching app when app search is enabled. With no app match, it hides the keyboard and leaves the results on screen. To search the web, activate the row that names the provider.
+
+Startpage is offered only when the user has no configured GoreeCloud Search server. An invalid saved origin must be repaired or deliberately cleared. The existing explicit web action rechecks enabled state and provider identity before launching; no fallback on a configured destination error. Connected providers still require qualified adapters and per-query consent. Candidate changes await Android qualification; no live integration acceptance is claimed.

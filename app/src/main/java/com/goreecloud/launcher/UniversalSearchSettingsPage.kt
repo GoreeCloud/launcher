@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** A scoped editor, not a second settings catalog. */
 @Composable
-internal fun SearchServerEditor(origin:String,close:()->Unit,save:(String)->Unit){
+internal fun SearchServerEditor(origin:String,hasSavedOrigin:Boolean,close:()->Unit,save:(String)->Unit){
     var draft by remember(origin){mutableStateOf(origin)}
     GlassDialog(onDismissRequest=close,title={Text("GoreeCloud Search server")},text={
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -35,7 +35,7 @@ internal fun SearchServerEditor(origin:String,close:()->Unit,save:(String)->Unit
                 label={Text("Your server HTTPS address")},placeholder={Text("https://search.example")},singleLine=true,
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
             Text("Web searches go to this server. Until you connect one, they go to Startpage. Either opens in your browser only when you tap it.",style=MaterialTheme.typography.bodySmall)
-            if(origin.isNotBlank())TextButton(onClick={save("")}){Text("Clear server")}
+            if(hasSavedOrigin)TextButton(onClick={save("")}){Text("Clear server")}
         }
     },confirmButton={TextButton(onClick={save(draft)},enabled=WebSearchEngine.origin(draft)!=null&&WebSearchEngine.origin(draft)!=origin){Text("Save server")}},
         dismissButton={TextButton(onClick=close){Text("Cancel")}})

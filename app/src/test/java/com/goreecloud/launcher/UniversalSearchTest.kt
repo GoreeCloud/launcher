@@ -35,4 +35,11 @@ class UniversalSearchTest{
         assertEquals(listOf(work,personal),UniversalSearch.rank("example",apps,emptySet(),usage))
         assertEquals(listOf(personal),UniversalSearch.rank("example",apps,setOf(work),usage))
     }
+
+    @Test fun equalRanksHaveStableIdentityTieBreak(){
+        val a=UniversalSearch.App("com.example/.Main","Example","Example")
+        val b=UniversalSearch.App(SearchDiscovery.profileKey(a.key,42),"Example","Example")
+        assertEquals(UniversalSearch.rank("example",listOf(a,b),emptySet()),UniversalSearch.rank("example",listOf(b,a),emptySet()))
+        assertEquals(listOf(b.key,a.key),UniversalSearch.rank("",listOf(b,a),emptySet()))
+    }
 }

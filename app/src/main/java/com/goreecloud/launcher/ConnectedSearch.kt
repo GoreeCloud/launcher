@@ -53,8 +53,9 @@ internal object ConnectedSearch {
         return hits.map { Result(request.grant.scope, it.id, it.title, it.kind, request.generation, request.grant.generation) }
     }
     /** Recheck current grant before a trusted adapter resolves an opaque result ID. */
-    fun mayResolve(request: Request, result: Result, generation: Long, grants: List<Grant>, selected: Set<Scope>, remoteConsent: Set<Scope>): Boolean =
-        request.generation == generation && generation > 0 && result.scope == request.grant.scope &&
+    fun mayResolve(request: Request, result: Result, generation: Long, grants: List<Grant>, selected: Set<Scope>, remoteConsent: Set<Scope>, admittedResults: Set<Result>): Boolean =
+        admittedResults.size <= MAX_RESULTS && result in admittedResults &&
+            request.generation == generation && generation > 0 && result.scope == request.grant.scope &&
             result.queryGeneration == generation && result.grantGeneration == request.grant.generation &&
             admitted(result.scope, selected, remoteConsent) &&
             identifier.matches(result.id) && allows(result.scope.source,result.kind) &&
