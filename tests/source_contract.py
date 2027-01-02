@@ -257,6 +257,15 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("versions.forgetWork()",activity[activity.index("private fun eraseWorkHome"):activity.index("private fun workGone")])
         self.assertIn('key=="hidden"||key=="favorites"||key=="launcher_layout_mode"||key.startsWith("search_")',saved)
         for word in ("getExternal","contentResolver","Uri","http"):self.assertNotIn(word,store);self.assertNotIn(word,saved)
+    def test_start_guard_comes_first_and_stays_away_from_the_layout(self):
+        base=ROOT/"app/src/main/java/com/goreecloud/launcher"
+        activity=(base/"HomeActivity.kt").read_text();guard=(base/"StartGuard.kt").read_text()
+        create=activity.split("override fun onCreate(savedInstanceState: Bundle?) {",1)[1].split("setContent { Launcher() }",1)[0]
+        # Before the first read of a setting, so that damaged settings are noticed too.
+        self.assertLess(create.index("StartGuard.begin(this,buildNumber())"),create.index("prefs."))
+        self.assertIn("if(!isChangingConfigurations)StartGuard.steady(this)",activity)
+        self.assertIn(".commit()",guard);self.assertNotIn(".apply()",guard)
+        for word in ("local_home","LauncherWidgets.PREFS","filesDir","http","Log."):self.assertNotIn(word,guard)
     def test_work_brief_counts_notifications_without_reading_them(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();brief=(base/"WorkBrief.kt").read_text();badges=(base/"NotificationBadges.kt").read_text()
@@ -955,7 +964,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Process.myUserHandle()",native)
         self.assertIn("s.`package` in allowed",native)
         self.assertIn("contactPermission.launch(android.Manifest.permission.READ_CONTACTS)",activity)
-        self.assertIn("NativeSearchSources.webUri(webOrigin,query)",activity)
+        self.assertIn("NativeSearchSources.webUri(current,query)",activity)
         self.assertIn("getBoolean(WebSearchEngine.ENABLED_KEY,true)",activity)
         self.assertIn("val webEnabled = webRequested",activity)
         self.assertIn("putString(WebSearchEngine.ORIGIN_KEY,next).commit()",activity)
@@ -1021,13 +1030,35 @@ class ManifestTests(unittest.TestCase):
         self.assertNotIn("const val ENDPOINT",engine)
         self.assertNotIn("goreecloud.com",engine)
         # Only the connected GoreeCloud Search server, then Startpage. The query leaves only on a tap.
-        self.assertIn('origin(server)?.let { "$it/search?q=" } ?: FALLBACK',engine)
+        self.assertIn('if (server.isNullOrBlank()) FALLBACK else requireNotNull(origin(server))',engine)
+        self.assertIn('fun available(server: String?) = !configured(server) || origin(server) != null',engine)
+        self.assertNotIn('origin(server)?.let { "$it/search?q=" } ?: FALLBACK',engine)
         self.assertIn('const val FALLBACK = "https://www.startpage.com/sp/search?query="',engine)
-        self.assertEqual(engine.count('"https://'),2)
+        # No preset endpoint: only the explicit Startpage constant is a literal URL.
+        self.assertEqual(re.findall(r'"https://[^"\s]+',engine),['"https://www.startpage.com/sp/search?query='])
         self.assertEqual(activity.count("NativeSearchSources.webUri("),1)
-        self.assertIn("fun openWeb(){runCatching{startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(webOrigin,query)))",activity)
-        # The search key reaches the web only when nothing on the device matches and web search is on.
-        self.assertIn("if(first!=null)onLaunch(first.entry.key) else if(query.isNotBlank()&&webEnabled&&",activity)
+        web_action=activity.split("fun openWeb(){",1)[1].split("if(!expandedAnswer",1)[0]
+        guards=['val current=prefs.getString(WebSearchEngine.ORIGIN_KEY,null)',
+                'if(!prefs.getBoolean(WebSearchEngine.ENABLED_KEY,true))return',
+                'if(!WebSearchEngine.available(current))',
+                'if(current!=webOrigin)',
+                'startActivity(Intent(Intent.ACTION_VIEW,NativeSearchSources.webUri(current,query)))']
+        for guard in guards:
+            self.assertIn(guard,web_action)
+        positions=[web_action.index(guard) for guard in guards]
+        self.assertEqual(positions,sorted(positions))
+        self.assertIn('mutableStateOf(prefs.getString(WebSearchEngine.ORIGIN_KEY,null))',activity)
+        self.assertNotIn('mutableStateOf(WebSearchEngine.origin(prefs.getString(WebSearchEngine.ORIGIN_KEY,null)))',activity)
+        self.assertIn('if(hasSavedOrigin)TextButton(onClick={save("")})',(base/"UniversalSearchSettingsPage.kt").read_text())
+        # Keyboard submission is local. Only the labeled web row may open the browser.
+        keyboard=activity.split('GlyphButton("Close Universal Search","close",dismiss)},onSearch={',1)[1].split('},alwaysShowTrailing=true)',1)[0]
+        self.assertIn("matched.firstOrNull()?.takeIf{appsEnabled&&query.isNotBlank()}",keyboard)
+        self.assertIn("searchKeyboard?.hide()",keyboard)
+        self.assertIn("if(first!=null)onLaunch(first.entry.key)",keyboard)
+        for remote in ("openWeb","webUri","startActivity","ACTION_VIEW"):
+            self.assertNotIn(remote,keyboard)
+        self.assertEqual(activity.count("openWeb"),2)  # Declaration and explicit action.
+        self.assertRegex(activity,r'if\(webEnabled\)CompactRow\("Search .*?,::openWeb\)')
         self.assertIn('uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null',engine)
         self.assertIn('uri.scheme.equals("https", ignoreCase = true)',engine)
         self.assertNotIn("webEngine",activity)

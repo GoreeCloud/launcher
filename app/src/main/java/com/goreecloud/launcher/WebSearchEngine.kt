@@ -24,10 +24,17 @@ internal object WebSearchEngine {
         "https://" + host + if (uri.port == -1 || uri.port == 443) "" else ":" + uri.port
     }.getOrNull()
     const val FALLBACK = "https://www.startpage.com/sp/search?query="
-    fun label(server: String?) = if (origin(server) == null) "Startpage" else "GoreeCloud Search"
+    fun configured(server: String?) = !server.isNullOrBlank()
+    fun available(server: String?) = !configured(server) || origin(server) != null
+    fun status(server: String?) = when {
+        !configured(server) -> "Not connected · Startpage is used instead"
+        !available(server) -> "Invalid saved address · edit or clear server"
+        else -> "Connected to " + requireNotNull(origin(server)).removePrefix("https://")
+    }
+    fun label(server: String?) = if (server.isNullOrBlank()) "Startpage" else if (origin(server) != null) "GoreeCloud Search" else "GoreeCloud Search unavailable"
     fun url(server: String?, query: String): String {
         require(query.isNotBlank())
-        val base = origin(server)?.let { "$it/search?q=" } ?: FALLBACK
+        val base = if (server.isNullOrBlank()) FALLBACK else requireNotNull(origin(server)) { "Invalid configured search origin" }.let { "$it/search?q=" }
         return base + URLEncoder.encode(query.take(UniversalSearch.MAX_QUERY), "UTF-8")
     }
 }

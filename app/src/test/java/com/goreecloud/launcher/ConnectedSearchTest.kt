@@ -38,10 +38,10 @@ class ConnectedSearchTest {
         val request=plan(setOf(dropbox),setOf(dropbox)).single()
         val result=ConnectedSearch.accept(request,2,grants,setOf(dropbox),setOf(dropbox),listOf(hit)).single()
         assertEquals(dropbox,result.scope)
-        assertTrue(ConnectedSearch.mayResolve(request,result,2,grants,setOf(dropbox),setOf(dropbox)))
-        assertFalse(ConnectedSearch.mayResolve(request,result.copy(scope=work),2,grants,setOf(dropbox,work),setOf(dropbox,work)))
-        assertFalse(ConnectedSearch.mayResolve(request,result,2,emptyList(),setOf(dropbox),setOf(dropbox)))
-        assertFalse(ConnectedSearch.mayResolve(request,result,3,grants,setOf(dropbox),setOf(dropbox)))
+        assertTrue(ConnectedSearch.mayResolve(request,result,2,grants,setOf(dropbox),setOf(dropbox),setOf(result)))
+        assertFalse(ConnectedSearch.mayResolve(request,result.copy(scope=work),2,grants,setOf(dropbox,work),setOf(dropbox,work),setOf(result)))
+        assertFalse(ConnectedSearch.mayResolve(request,result,2,emptyList(),setOf(dropbox),setOf(dropbox),setOf(result)))
+        assertFalse(ConnectedSearch.mayResolve(request,result,3,grants,setOf(dropbox),setOf(dropbox),setOf(result)))
     }
     @Test fun invalidAndDuplicateGrantsFailClosed(){
         assertTrue(ConnectedSearch.plan("example",2,setOf(files),emptySet(),grants+grants.first()).isEmpty())
@@ -66,9 +66,22 @@ class ConnectedSearchTest {
         val selected=setOf(dropbox)
         val result=ConnectedSearch.accept(r,2,grants,selected,selected,listOf(hit)).single()
         assertTrue(ConnectedSearch.accept(r,2,grants,selected,emptySet(),listOf(hit)).isEmpty())
-        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,selected,emptySet()))
-        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,emptySet(),selected))
+        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,selected,emptySet(),setOf(result)))
+        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,emptySet(),selected,setOf(result)))
         val next=ConnectedSearch.plan("other",3,selected,selected,grants).single()
-        assertFalse(ConnectedSearch.mayResolve(next,result,3,grants,selected,selected))
+        assertFalse(ConnectedSearch.mayResolve(next,result,3,grants,selected,selected,setOf(result)))
+    }
+
+    @Test fun resolutionRequiresExactAdmittedResult(){
+        val selected=setOf(dropbox)
+        val r=plan(selected,selected).single()
+        val result=ConnectedSearch.accept(r,2,grants,selected,selected,listOf(hit)).single()
+        val accepted=setOf(result)
+        assertTrue(ConnectedSearch.mayResolve(r,result,2,grants,selected,selected,accepted))
+        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,selected,selected,emptySet()))
+        assertFalse(ConnectedSearch.mayResolve(r,result.copy(id="not-admitted"),2,grants,selected,selected,accepted))
+        assertFalse(ConnectedSearch.mayResolve(r,result.copy(title="Changed"),2,grants,selected,selected,accepted))
+        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants,selected,selected,accepted+List(20){result.copy(id="extra-"+it)}))
+        assertFalse(ConnectedSearch.mayResolve(r,result,2,grants.map{it.copy(generation=2)},selected,selected,accepted))
     }
 }

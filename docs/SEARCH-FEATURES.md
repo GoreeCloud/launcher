@@ -1,5 +1,10 @@
 # Native Universal Search feature audit
 
+| Document control | Value |
+| --- | --- |
+| Internal document revision | rev.1 |
+| Last edited | 2026-12-27T07:07:16+00:00 |
+
 2026-12-12 — public feature references, not inspection or reuse of proprietary implementation:
 - https://novalauncher.com/beta/long/ — compact app rows, instant results, copy actions, suggestion tabs.
 - https://novalauncher.com/nova-8-1/ — search and usage-based recommendations.
@@ -20,3 +25,7 @@ Launcher already implements visible app ranking, typo tolerance, Frequent/Recent
 
 ## Deferred
 Live exchange rates, package tracking, calendar content, provider-specific deep integrations and additional service shortcuts require approved scoped service and consent designs. No arbitrary cross-app scraping, unverified deep links, background query uploads, or implied provider authorization. Comprehensive Nova parity and physical device acceptance are not established.
+
+## Universal Search regression candidate
+
+Nonempty local app queries now have a stable final identity tie-break after existing relevance and permitted usage scores; empty-query ordering is unchanged. The candidate distinguishes no server from an invalid saved address. Web routing requires a deliberate action, enabled search, valid or absent configuration and the same destination shown to the user; repair or explicitly clear invalid addresses. The connected-search contract requires exact admitted-result membership. No new permission, dependency, indexing or provider integration; full Android CI and runtime acceptance are pending.
