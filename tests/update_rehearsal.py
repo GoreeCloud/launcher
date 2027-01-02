@@ -14,7 +14,6 @@ def patch(source,target):
     one('        print("PASS Work Brief on Work only, with its own style",flush=True)\n',
         '        print("PASS Work Brief on Work only, with its own style",flush=True)\n'
         '        import update_rehearsal;update_rehearsal.go(run,adb,saved,start,tree,wait_for,swipe_workspace,saved_versions,fixture);raise SystemExit(0)\n')
-    one('    exercise_profiles(required=True)\n','')
     Path(target).write_text(text)
 
 LAYOUT=re.compile(r"(home|dock|members_|name_|color_|page_|columns|rows|wallpaper|widget_|work_space_|work_profile_|hidden|favorites|swipe_|double_|icon_)")
