@@ -336,42 +336,78 @@ def exercise_reset():
     for why,values in saved_versions():
         private=[k for k in values if k in ("hidden","favorites","local_launch_history") or k.startswith(("search_","glance_weather","tips_"))];assert not private,"Private data in a saved copy: "+str(private)
     print("PASS Reset to my setup, Undo and Earlier versions",flush=True)
+def shot(name):
+    """Keeps a picture of synthetic data, only where a folder for it was named."""
+    folder=os.environ.get("LAUNCHER_SHOTS")
+    if folder:(Path(folder)/(name+".png")).write_bytes(subprocess.check_output(adb+["exec-out","screencap","-p"],timeout=35))
 def exercise_start_guard():
-    """Three crashes right after the start are noticed; a force stop is not one, and a start that works clears the count."""
+    """Three crashes right after the start open Rescue Mode, a force stop does not, and every way back keeps or returns the layout."""
     def guard():
         for attempt in range(6):
             data=run("exec-out","run-as",PKG,"cat","shared_prefs/start_guard.xml")
             if data.rstrip().endswith("</map>"):break
             time.sleep(.3)
         return {n.get("name"):int(n.get("value")) for n in ET.fromstring(data)}
-    def reach(check,message,timeout=30):
+    def reach(check,message,timeout=30,show=guard):
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
-            if check(guard()):return
+            if check(show()):return
             time.sleep(.3)
-        raise AssertionError(message+": "+str(guard()))
+        raise AssertionError(message+": "+str(show()))
+    def home():run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
     def start():
         """A new process. Its start is open until Home has worked for a while."""
-        before=guard()["open"];run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
+        before=guard()["open"];home()
         reach(lambda g:g["open"] not in (0,before),"The start was not written down",8);return guard()
-    layout=prefs_now();run("shell","settings","put","global","hide_error_dialogs","1")
+    def crash(failures):
+        pid=guard()["open"];assert pid;run("shell","am","crash",str(pid));deadline=time.monotonic()+15
+        while time.monotonic()<deadline and str(pid) in subprocess.run(adb+["shell","pidof",PKG],text=True,capture_output=True,timeout=35).stdout.split():time.sleep(.2)
+        # As the Home app, the launcher can be started again by Android itself.
+        if guard()["open"]==pid:home()
+        reach(lambda g:g["open"]!=pid and g["failures"]==failures,"Failed start "+str(failures)+" was not counted",8)
+    def texts():return [n.get("text") for n in tree() if n.get("text")]
+    def press(label):
+        nodes=[n for n in tree() if n.get("text")==label];assert nodes,"Missing "+label;touch("tap",*center(max(nodes,key=lambda n:center(n)[1])))
+    def returned():
+        wait_for("Your Home is back");shot("rescue-home-is-back");wait_for("Home workspace","content-desc")
+    looks=lambda:{k:v for k,v in prefs_now().items() if k in ("home","home_slots_0","home_page_1","home_slots_1","dock","wallpaper","columns","rows") and v!=""}
+    run("shell","settings","put","global","hide_error_dialogs","1")
     try:
-        run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity");reach(lambda g:g["open"]==0 and g["failures"]==0,"Home that works was not noticed")
+        home();reach(lambda g:g["open"]==0 and g["failures"]==0,"Home that works was not noticed");layout=looks()
         run("shell","am","force-stop",PKG);start();run("shell","am","force-stop",PKG)
         assert start()["failures"]==0,"A force stop counted as a failed start"
-        for failures in (1,2,3):
-            pid=guard()["open"];run("shell","am","crash",str(pid))
-            deadline=time.monotonic()+15
-            while time.monotonic()<deadline and str(pid) in subprocess.run(adb+["shell","pidof",PKG],text=True,capture_output=True,timeout=35).stdout.split():time.sleep(.2)
-            # As the Home app, the launcher can be started again by Android itself.
-            if guard()["open"]==pid:run("shell","am","start","-W","--user","0","-n",PKG+"/.HomeActivity")
-            reach(lambda g:g["open"]!=pid and g["failures"]==failures,"Failed start "+str(failures)+" was not counted",8)
+        for failures in (1,2,3):crash(failures)
+        # The simple home: the person's apps, search and the ways back. Nothing of the normal Home is there.
+        wait_for("Rescue Mode");wait_for("Settings");time.sleep(1.5);shot("rescue-first")
+        assert not any(n.get("content-desc")=="Home workspace" for n in tree()),"The normal Home was loaded in Rescue Mode"
+        # Rescue Mode that works is no proof that Home works, and turning the screen does not leave it.
+        time.sleep(11);assert guard()["failures"]==3,"Rescue Mode cleared the count"
+        run("shell","settings","put","system","accelerometer_rotation","0");run("shell","settings","put","system","user_rotation","1")
+        try:time.sleep(3);wait_for("Start my Home again");shot("rescue-wide")
+        finally:run("shell","settings","put","system","user_rotation","0")
+        time.sleep(2);wait_for("Rescue Mode")
+        tap("Search all apps");time.sleep(1);touch("text","AAA%sLauncher");wait_for("AAA Launcher QA");shot("rescue-search");tap("AAA Launcher QA");deadline=time.monotonic()+15
+        while time.monotonic()<deadline and PKG+".qa" not in run("shell","dumpsys","activity","activities").split("topResumedActivity",1)[-1].split("\n",1)[0]:time.sleep(.4)
+        assert PKG+".qa" in run("shell","dumpsys","activity","activities").split("topResumedActivity",1)[-1].split("\n",1)[0],"The app did not open from Rescue Mode"
+        home();wait_for("Rescue Mode");assert guard()["failures"]==3 and looks()==layout
+        tap("More ways back");wait_for("Keeps your layout");time.sleep(1);shot("rescue-more");seen=texts()
+        for way in ("Start my Home again","Use an earlier version","Reset to my setup","Choose another Home app"):assert way in seen,"Missing way back: "+way
+        # A try that fails leads straight back, without three more crashes.
+        tap("Start my Home again");returned();crash(3);wait_for("Rescue Mode");assert looks()==layout,"The crashes changed the layout"
+        # Widgets can stay off, in their places, until a tap.
+        tap("More ways back");tap("Start without widgets");returned();assert prefs_now().get("widgets_off_since_rescue")=="true" and looks()==layout
+        wait_for("Widget is off. Tap to turn widgets on.");time.sleep(1.5);shot("rescue-widgets-off");tap("Widget is off. Tap to turn widgets on.")
+        reach(lambda p:"widgets_off_since_rescue" not in p,"Widgets did not come back",show=prefs_now)
         reach(lambda g:g["open"]==0 and g["failures"]==0,"Home that works again did not clear the count")
+        # Reset from Rescue Mode, and back again with Undo.
+        run("shell","am","force-stop",PKG);start()
+        for failures in (1,2,3):crash(failures)
+        wait_for("Rescue Mode");tap("More ways back");tap("Reset to my setup");wait_for("Your setup");time.sleep(1);shot("rescue-reset");press("Reset to my setup");returned()
+        reach(lambda l:l!=layout,"The reset changed nothing",show=looks);tap("Undo");reach(lambda l:l==layout,"Undo did not return the layout",show=looks)
+        reach(lambda g:g["open"]==0 and g["failures"]==0,"The count stayed after the reset")
     finally:run("shell","settings","delete","global","hide_error_dialogs")
-    wait_for("Home workspace","content-desc")
-    looks=lambda p:{k:v for k,v in p.items() if k in ("home","home_slots_0","home_page_1","dock","wallpaper","columns","rows")}
-    assert looks(prefs_now())==looks(layout),"The crashes changed the layout"
-    print("PASS three failed starts are noticed, a force stop is not, and Home keeps its layout",flush=True)
+    home();wait_for("Home workspace","content-desc");assert looks()==layout,"Rescue Mode changed the layout"
+    print("PASS Rescue Mode after three failed starts: apps, search, every way back, and the layout is kept",flush=True)
 def exercise_look():
     """One shape for all icons only when it is chosen, and animations that can be off and never hide Home."""
     def pink(corner=False):

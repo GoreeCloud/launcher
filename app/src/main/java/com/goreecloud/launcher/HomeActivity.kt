@@ -601,12 +601,14 @@ class HomeActivity : ComponentActivity() {
         if(savedVersions.firstOrNull()?.let{it.why==SavedLayout.Why.PAGE&&System.currentTimeMillis()-it.time in 0..600_000L}==true)return
         lifecycleScope.launch{runCatching{saveVersion(SavedLayout.Why.PAGE)}}
     }
-    private fun goneApp(key:String):Boolean=if(WorkSpace.isWork(key))relatedCatalog?.available?.contains(SearchDiscovery.WORK)==true&&key !in workIndex else hasPersonalCatalog&&key !in appIndex
+    private fun goneApp(key:String):Boolean=if(!homeOpen)!WorkSpace.isWork(key)&&rescueApps?.none{it.key==key}==true else if(WorkSpace.isWork(key))relatedCatalog?.available?.contains(SearchDiscovery.WORK)==true&&key !in workIndex else hasPersonalCatalog&&key !in appIndex
     private fun versionChange(copy:SavedLayout.Copy)=SavedLayout.restore(rawPrefs.all,copy,::goneApp){id->runCatching{manager.getAppWidgetInfo(id)}.getOrNull()!=null}
     private fun versionNotes(copy:SavedLayout.Copy)=VersionWords.changes(SavedLayout.difference(rawPrefs.all,copy,versionChange(copy)))
     /** Makes Home look like [copy]. How it looks now is saved first unless this is the undo of that. */
     private fun useVersion(copy:SavedLayout.Copy,why:SavedLayout.Why?,done:()->Unit={}){
-        if(!allowLayoutEdit()||recoveryBusy)return
+        // A locked layout must not keep anybody in Rescue Mode.
+        if(homeOpen&&!allowLayoutEdit()||recoveryBusy)return
+        if(!homeOpen)clearPending(true)
         if(rawPrefs.getInt("pending_widget",-1)>=0){toast("Finish the current widget first");return}
         recoveryBusy=true
         lifecycleScope.launch{
@@ -622,11 +624,29 @@ class HomeActivity : ComponentActivity() {
                 if(!applyWork(WorkSpace.Change(put,remove))){toast("Could not save; nothing was changed");return@launch}
                 for(work in listOf(false,true))if(HomeWallpaper.choice(rawPrefs.all,work)!=HomeWallpaper.PHOTO)java.io.File(filesDir,HomeWallpaper.photoFile(work)).delete()
                 if(before==null){withContext(Dispatchers.IO){versions.delete(copy)};savedVersions=withContext(Dispatchers.IO){versions.all()}}
-                undoVersion=before;loadApps();revision++;homeRequest++;done()
+                undoVersion=before;if(homeOpen)loadApps();revision++;homeRequest++;done()
                 if(before==null)toast("Everything is as it was")
             }catch(e:CancellationException){throw e}catch(e:Exception){toast("Could not save a copy first; nothing was changed")}
             finally{recoveryBusy=false}
         }
+    }
+    /** Earlier versions and Reset to my setup, from the settings or from Rescue Mode. [used] runs once Home looks different. */
+    @Composable private fun VersionRoute(page:String,iconOf:(String)->Drawable?,close:()->Unit,used:()->Unit,again:(()->Unit)?){
+        val start=SavedLayout.start(savedVersions);val two=twoHomes()
+        @Composable fun picture(values:Map<String,Any?>,copy:SavedLayout.Copy?):androidx.compose.ui.graphics.ImageBitmap?{
+            val choice=HomeWallpaper.choice(values,false)
+            return produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,choice,copy?.time,revision){value=withContext(Dispatchers.IO){runCatching{WallpaperLoader.small(this@HomeActivity,choice,copy?.let{versions.photoOf(it,false)}?:java.io.File(filesDir,HomeWallpaper.photoFile(false)))}.getOrNull()}}.value
+        }
+        val icons=remember(appIndex,workIndex,rescueApps){HashMap<String,androidx.compose.ui.graphics.ImageBitmap?>()}
+        val icon={key:String->icons.getOrPut(key){iconOf(key)?.let{runCatching{it.toBitmap(72,72).asImageBitmap()}.getOrNull()}}}
+        val glyph:@Composable (String,Color,Dp)->Unit={kind,ink,size->Glyph(kind,ink,size)}
+        if(page=="reset"){
+            val now=remember(revision){SavedLayout.values(rawPrefs.all)}
+            val after=remember(start,revision){start?.let{val change=versionChange(it);now-change.remove+change.put}}
+            ResetPage(two,remember(now){HomePicture.of(now)},picture(now,null),after?.let{HomePicture.of(it)},after?.let{picture(it,start)},
+                remember(start,revision){start?.let{SavedLayout.difference(rawPrefs.all,it,versionChange(it)).lostWidgets}?.takeIf{it>0}?.let{listOf(if(it==1)"1 widget must be added again" else "$it widgets must be added again")}.orEmpty()},recoveryBusy,icon,
+                close,{start?.let{useVersion(it,SavedLayout.Why.RESET,used)}},::chooseStart,{again?.invoke()},glyph)
+        }else VersionsPage(savedVersions,{copy->picture(copy.values,copy)},::versionNotes,recoveryBusy,close,{useVersion(it,SavedLayout.Why.EARLIER,used)},glyph)
     }
     private fun chooseStart(){
         if(recoveryBusy)return
@@ -709,8 +729,85 @@ class HomeActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // First of all, so that a failure in anything below is noticed at the next start. Rescue Mode will use the answer.
-        StartGuard.begin(this,buildNumber())
+        // First of all, so that a failure in anything below is noticed at the next start.
+        if(StartGuard.begin(this,buildNumber()))openRescue() else openHome(savedInstanceState)
+    }
+    /** False while Rescue Mode takes the place of the normal Home. Then nothing of Home has been loaded. */
+    private var homeOpen=false
+    private var rescuePage by mutableStateOf("")
+    private var rescueApps by mutableStateOf<List<RescueApp>?>(null)
+    /** What is said over Home when it works again after Rescue Mode. */
+    private var homecoming by mutableStateOf<String?>(null)
+    private fun openRescue(){
+        enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.auto(android.graphics.Color.TRANSPARENT,android.graphics.Color.TRANSPARENT){!rescueLight()})
+        if(Build.VERSION.SDK_INT>=29){window.isStatusBarContrastEnforced=false;window.isNavigationBarContrastEnforced=false}
+        workSerial=runCatching{WorkSpace.serial(rawPrefs.all)}.getOrNull()
+        lifecycleScope.launch{savedVersions=withContext(Dispatchers.IO){runCatching{versions.all()}.getOrDefault(emptyList())}}
+        setContent{RescueRoot()}
+    }
+    private fun rescueValues():Map<String,*> =runCatching{rawPrefs.all}.getOrDefault(emptyMap<String,Any?>())
+    private fun rescueLight()=rescueValues()["light_drawer"] as? Boolean?:true
+    /** Every app that Android shows, without the launcher's own names, icons or order. */
+    private fun rescueCatalog():List<RescueApp>{
+        val launcher=getSystemService(android.content.pm.LauncherApps::class.java);val users=getSystemService(android.os.UserManager::class.java);val me=android.os.Process.myUserHandle()
+        return runCatching{launcher.profiles}.getOrDefault(listOf(me)).flatMap{user->runCatching{
+            val own=user==me;val serial=users.getSerialNumberForUser(user)
+            if(!own&&(serial<0||!profileAvailable(launcher,user)))return@runCatching emptyList<RescueApp>()
+            val space=if(own)null else if(serial==workSerial)SearchDiscovery.WORK else profileLabel(launcher,user)
+            launcher.getActivityList(null,user).filter{it.componentName.packageName!=packageName}.mapNotNull{info->runCatching{
+                val component=info.componentName.flattenToString()
+                RescueApp(if(own)component else SearchDiscovery.profileKey(component,serial),info.label.toString(),space){info.getIcon(0)}
+            }.getOrNull()}
+        }.getOrDefault(emptyList())}.distinctBy{it.key}.sortedBy{it.label.lowercase(Locale.ROOT)}
+    }
+    private fun rescueOpen(app:RescueApp){if(appLocked(app.key))pinRequest=PinRequest(app.key,"launch") else rescueLaunch(app.key)}
+    /** Opens an app without touching the launch history. */
+    private fun rescueLaunch(key:String){
+        val started=runCatching{
+            val component=checkNotNull(ComponentName.unflattenFromString(SearchDiscovery.component(key)))
+            val user=SearchDiscovery.serial(key)?.let{checkNotNull(getSystemService(android.os.UserManager::class.java).getUserForSerialNumber(it))}?:android.os.Process.myUserHandle()
+            getSystemService(android.content.pm.LauncherApps::class.java).startMainActivity(component,user,null,null)
+        }.isSuccess
+        if(!started)toast("App is unavailable")
+    }
+    /** From Rescue Mode to the normal Home, in the same window. If this fails, the next start is Rescue Mode again. */
+    private fun leaveRescue(words:String){
+        if(homeOpen)return
+        StartGuard.again(this);homecoming=words;openHome(null)
+        if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))runCatching{widgetHost.startListening()}
+        if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))resumeHome()
+    }
+    private fun setWidgetsOff(off:Boolean):Boolean{
+        val saved=rawPrefs.edit().apply{if(off)putBoolean(Rescue.NO_WIDGETS,true) else remove(Rescue.NO_WIDGETS)}.commit()
+        if(!saved)toast("Could not save; nothing was changed")
+        revision++;return saved
+    }
+    @Composable private fun RescueRoot(){
+        val rev=revision;val light=remember(rev){rescueLight()};val values=remember(rev,rescueApps,savedVersions){rescueValues()}
+        val still=remember(rev){runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+        val glyph:@Composable (String,Color,Dp)->Unit={kind,ink,size->Glyph(kind,ink,size)}
+        // Hidden apps stay hidden here, too.
+        val shown=remember(rescueApps,values){rescueApps?.let{all->
+            val hidden=(values["hidden"] as? String).orEmpty().lines().filter{it.isNotBlank()}.toSet()
+            val seen=SearchDiscovery.visible(all.map{SearchDiscovery.Entry(it.key,SearchDiscovery.component(it.key),it.space.orEmpty(),0)},hidden).map{it.key}.toSet();all.filter{it.key in seen}
+        }}
+        val first=remember(shown,values){rescueFirst(shown.orEmpty(),values)}
+        val ways=remember(savedVersions,values){RescueWays(Rescue.hasWidgets(values)&&values[Rescue.NO_WIDGETS]!=true,savedVersions.firstOrNull(),SavedLayout.start(savedVersions)!=null,StartGuard.lastFailure(this))}
+        MaterialTheme(colorScheme=launcherColorScheme(this,light)){CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface){
+            RescueScreen(rescuePage,{rescuePage=it},shown,first,ways,still,::rescueOpen,{leaveRescue("Everything is where you left it.")},
+                {if(setWidgetsOff(true))leaveRescue("Widgets are off. Tap one to turn them on again.")},
+                {runCatching{startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.onFailure{toast("Home app settings are unavailable")}},
+                {page->VersionRoute(page,{key->rescueApps?.firstOrNull{it.key==key}?.icon?.invoke()},{rescuePage="more"},{leaveRescue(if(page=="reset")"It looks the way you set it up." else "It looks like the version you chose.")},null)},glyph)
+            pinRequest?.let{PinDialog(it)}
+        }}
+    }
+    private fun rescueFirst(shown:List<RescueApp>,values:Map<String,*>):List<RescueApp>{
+        val settings=runCatching{packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS),PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName}.getOrNull()
+        val index=shown.associateBy{it.key}
+        return Rescue.firstApps(values,shown.map{it.key},shown.firstOrNull{it.space==null&&it.key.substringBefore('/')==settings}?.key).mapNotNull(index::get)
+    }
+    private fun openHome(savedInstanceState:Bundle?){
+        homeOpen=true
         if(!prefs.getBoolean("swipe_down_default_v2",false)){
             val migrated=SearchPresentation.migratedSwipeDown(prefs.getString("swipe_down",null),false)
             prefs.edit{
@@ -756,9 +853,17 @@ class HomeActivity : ComponentActivity() {
         // A photo that was never used does not stay on the phone.
         for(work in listOf(false,true))java.io.File(filesDir,HomeWallpaper.draftFile(work)).delete()
         startVersions();loadApps()
-        setContent { Launcher() }
+        setContent {
+            Launcher()
+            homecoming?.let{words->
+                val light=remember{rescueLight()};val still=remember{runCatching{Settings.Global.getFloat(contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}.getOrDefault(false)}
+                MaterialTheme(colorScheme=launcherColorScheme(this,light)){CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface){
+                    Homecoming(words,remember{rescueFirst(rescueApps.orEmpty().filter{it.key !in list("hidden")},rescueValues())},still,{homecoming=null;rescueApps=null}){kind,ink,size->Glyph(kind,ink,size)}
+                }}
+            }
+        }
     }
-    override fun onStart() { super.onStart(); runCatching { widgetHost.startListening() } }
+    override fun onStart() { super.onStart(); if(homeOpen)runCatching { widgetHost.startListening() } }
     /** Home was in front when the screen went dark. Its lights wait until it is seen again. */
     private var homeDark by mutableStateOf(false)
     private var homeEvenings by mutableIntStateOf(0)
@@ -771,12 +876,17 @@ class HomeActivity : ComponentActivity() {
         return ActivityOptions.makeScaleUpAnimation(window.decorView,at.left.toInt(),at.top.toInt(),at.width.toInt(),at.height.toInt()).toBundle()
     }
     override fun onStop() {
+        if(!homeOpen){super.onStop();return}
         if(getSystemService(android.os.PowerManager::class.java)?.isInteractive==false){homeEvenings++;homeDark=true}
         // Who can leave Home has a Home that works.
         if(!isChangingConfigurations)StartGuard.steady(this)
         cancelCapturedDrag();pinRequest=null;runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onResume() {
-        super.onResume();loadPins();homeDark=false
+        super.onResume()
+        if(homeOpen)resumeHome() else{revision++;lifecycleScope.launch{rescueApps=withContext(Dispatchers.IO){rescueCatalog()}}}
+    }
+    private fun resumeHome(){
+        loadPins();homeDark=false
         lifecycleScope.launch{kotlinx.coroutines.delay(StartGuard.STEADY_MS);StartGuard.steady(this@HomeActivity)}
         if(AppRefreshPolicy.shouldRefresh(appLoad?.isActive==true,hasPersonalCatalog,appsLoadFailed,android.os.SystemClock.elapsedRealtime()-lastAppsLoadedAt))loadApps()
         revision++
@@ -792,11 +902,12 @@ class HomeActivity : ComponentActivity() {
         }
     }
     override fun onDestroy() {
+        if(!homeOpen){super.onDestroy();return}
         if(profileCallbackRegistered)runCatching{getSystemService(android.content.pm.LauncherApps::class.java).unregisterCallback(profileCallback)}
         rawPrefs.unregisterOnSharedPreferenceChangeListener(widgetPrefs);pinStore.unwatch(widgetPrefs)
         unregisterReceiver(profileChanges);unregisterReceiver(changes);super.onDestroy()
     }
-    override fun onNewIntent(intent: Intent) { cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; widgetRequest=fromWidget(intent); homeRequest++ }
+    override fun onNewIntent(intent: Intent) { if(!homeOpen){super.onNewIntent(intent);setIntent(intent);rescuePage="";return};cancelCapturedDrag();super.onNewIntent(intent); setIntent(intent); drawer=false; widgetRequest=fromWidget(intent); homeRequest++ }
     /** What one of our Android widgets asked for, once. Any app can start this screen, so an app key counts only for a visible favorite. */
     private var widgetRequest:Pair<String,String>?=null
     private fun fromWidget(intent:Intent?):Pair<String,String>?{
@@ -2308,7 +2419,7 @@ class HomeActivity : ComponentActivity() {
                     SettingGroup("Notification badges",listOf(
                         item("Show notification badges",badgeDetail()){dialog="notificationBadges"},
                         item("Android notification access",if(NotificationBadges.granted(this@HomeActivity))"Allowed" else "Not allowed yet"){if(NotificationBadges.granted(this@HomeActivity))openNotificationAccess() else dialog="notificationAccessHelp"})),
-                    SettingGroup("Privacy & recovery",listOf(item("Report a security problem","GoreeCloud Support · private"){dialog="security"},item("Reset to my setup","Back to how you chose it in setup"){if(allowLayoutEdit())versionPage="reset"},item("Earlier versions","Bring back how it looked before"){versionPage="versions"},item("Layout backup and restore","A layout file you keep"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Start the ranking again"){dialog="clearHistory"},item("Privacy & about","Version, privacy and licenses"){dialog="about"})+
+                    SettingGroup("Privacy & recovery",(if(rawPrefs.getBoolean(Rescue.NO_WIDGETS,false))listOf(item("Turn widgets on again","Off since Rescue Mode"){setWidgetsOff(false)}) else emptyList())+listOf(item("Report a security problem","GoreeCloud Support · private"){dialog="security"},item("Reset to my setup","Back to how you chose it in setup"){if(allowLayoutEdit())versionPage="reset"},item("Earlier versions","Bring back how it looked before"){versionPage="versions"},item("Layout backup and restore","A layout file you keep"){dialog="backup"},item("Local recovery copy",if(recoveryAvailable)"Saved on this device" else "Not yet created"){dialog="recovery"},item("Clear launch history","Start the ranking again"){dialog="clearHistory"},item("Privacy & about","Version, privacy and licenses"){dialog="about"})+
                         if(prefs.getInt("pending_widget",-1)>=0)listOf(item("Cancel unfinished widget","Release pending widget binding"){clearPending(true)})else emptyList())
                 )
             }
@@ -2375,21 +2486,7 @@ class HomeActivity : ComponentActivity() {
                     if(onboarding){
                         Unit // Setup covers the whole window and is drawn below.
                     }else if(versionPage.isNotEmpty()){
-                        val start=SavedLayout.start(savedVersions);val two=twoHomes()
-                        @Composable fun picture(values:Map<String,Any?>,copy:SavedLayout.Copy?):androidx.compose.ui.graphics.ImageBitmap?{
-                            val choice=HomeWallpaper.choice(values,false)
-                            return produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,choice,copy?.time,revision){value=withContext(Dispatchers.IO){runCatching{WallpaperLoader.small(this@HomeActivity,choice,copy?.let{versions.photoOf(it,false)}?:java.io.File(filesDir,HomeWallpaper.photoFile(false)))}.getOrNull()}}.value
-                        }
-                        val icons=remember(appIndex,workIndex){HashMap<String,androidx.compose.ui.graphics.ImageBitmap?>()}
-                        val icon={key:String->icons.getOrPut(key){app(key)?.icon?.let{runCatching{it.toBitmap(72,72).asImageBitmap()}.getOrNull()}}}
-                        val glyph:@Composable (String,Color,Dp)->Unit={kind,ink,size->Glyph(kind,ink,size)}
-                        if(versionPage=="reset"){
-                            val now=remember(revision){SavedLayout.values(rawPrefs.all)}
-                            val after=remember(start,revision){start?.let{val change=versionChange(it);now-change.remove+change.put}}
-                            ResetPage(two,remember(now){HomePicture.of(now)},picture(now,null),after?.let{HomePicture.of(it)},after?.let{picture(it,start)},
-                                remember(start,revision){start?.let{SavedLayout.difference(rawPrefs.all,it,versionChange(it)).lostWidgets}?.takeIf{it>0}?.let{listOf(if(it==1)"1 widget must be added again" else "$it widgets must be added again")}.orEmpty()},recoveryBusy,icon,
-                                {versionPage=""},{start?.let{useVersion(it,SavedLayout.Why.RESET){settingsOpen=false}}},::chooseStart,{if(allowLayoutEdit()){versionPage="";settingsOpen=false;onboarding=true}},glyph)
-                        }else VersionsPage(savedVersions,{copy->picture(copy.values,copy)},::versionNotes,recoveryBusy,{versionPage=""},{useVersion(it,SavedLayout.Why.EARLIER){settingsOpen=false}},glyph)
+                        VersionRoute(versionPage,{app(it)?.icon},{versionPage=""},{settingsOpen=false},{if(allowLayoutEdit()){versionPage="";settingsOpen=false;onboarding=true}})
                     }else if(tipsOpen){
                         fun again(which:Tip){askedTip=which.id;tipsOpen=false;settingsOpen=false;overview=false;closeDrawer();requestedPage=if(twoHomes())WorkSpace.PERSONAL_PAGE else primaryHomePage()}
                         val folderDropsOn=prefs.getBoolean("folder_drop_enabled",false)
@@ -3808,7 +3905,7 @@ class HomeActivity : ComponentActivity() {
             GlassTheme{GlassWindow();Surface(shape=RoundedCornerShape(24.dp),color=Color.Transparent,contentColor=scheme.onSurface,modifier=Modifier.glass(RoundedCornerShape(24.dp))){
                 Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(when(request.mode){"lock"->"Lock app";"unlock"->"Unlock app";else->"Enter app PIN"},style=MaterialTheme.typography.titleLarge)
-                    Text(app(request.key)?.label?:"Application")
+                    Text(app(request.key)?.label?:rescueApps?.firstOrNull{it.key==request.key}?.label?:"Application")
                     Text(if(creating)"Choose a 4–6 digit PIN. Locks launcher launches only; other Android entry points can bypass it." else if(request.mode=="unlock")"Enter the PIN to remove this launcher lock." else "Enter the PIN to open this app once.")
                     OutlinedTextField(pin,{pin=it.filter{c->c in '0'..'9'}.take(6)},label={Text("PIN")},singleLine=true,
                         visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.NumberPassword),enabled=!busy)
@@ -3822,7 +3919,7 @@ class HomeActivity : ComponentActivity() {
                             scope.launch{
                                 val ok=withContext(Dispatchers.IO){if(creating)pinStore.lock(pkg,submitted)else pinStore.verify(pkg,submitted,request.mode=="unlock")}
                                 busy=false
-                                if(ok){pinRequest=null;revision++;if(request.mode=="launch")launchVerified(request.key)}
+                                if(ok){pinRequest=null;revision++;if(request.mode=="launch"){if(homeOpen)launchVerified(request.key) else rescueLaunch(request.key)}}
                                 else error=if(pinStore.remaining(pkg)>0)"Too many attempts. Try again in 60 seconds." else "PIN incorrect or secure storage unavailable."
                             }
                         }){Text(if(creating)"Lock" else if(request.mode=="unlock")"Unlock" else "Open")}
@@ -4173,6 +4270,7 @@ class HomeActivity : ComponentActivity() {
                 else if(block in WorkSpace.widgets)WorkWidgetRoute(block,interaction,{if(state.widgetMotion)HomeMotion.fill(state.evening()) else 1f}){openBlock(block,it,null)}
                 else CompanionFolderTile(block,companionMembers(block),interaction)
             }
+            val widgetsOff=remember(revision){rawPrefs.getBoolean(Rescue.NO_WIDGETS,false)}
             grid.blocks.forEach{(block,span)->key(block){
                 val held=dragSource=="page:$index"&&dragKey.startsWith(block)
                 val arriving=movement(Unit,newBlock==block,state.seen,HomeMotion.DOOR_MS)
@@ -4184,7 +4282,8 @@ class HomeActivity : ComponentActivity() {
                 BlockCell(place(span),span,state.widgetMotion&&current&&!memory.calm(android.os.SystemClock.uptimeMillis()),moving,
                     if(state.resizing==block)ResizeRoom.of(grid,block,cellWidth,lines.height(span.row,span.h)/span.h) else null,{w,h->resized(block,w,h)}){
                     val slot=blockSlot(block)
-                    if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),lines.height(span.row,span.h).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
+                    if(widgetsOff&&block !in HomeCompanions.folderKeys)WidgetOff{setWidgetsOff(false)}
+                    else if(slot!=null)WidgetArea(index,slot,widgetId(index,slot),(span.w*cellWidth).toInt().coerceAtLeast(1),lines.height(span.row,span.h).toInt().coerceAtLeast(1),current,held){id->openWidget(slot,id)}
                     else {
                         var blockAnchor by remember{mutableStateOf<Rect?>(null)}
                         val registration=remember(block,index,current){Any()}
@@ -4374,6 +4473,10 @@ class HomeActivity : ComponentActivity() {
                 )+listOfNotNull(MenuItem("Drag to resize","size",grid.positions[block]!=null,drag),if(hasOtherPages)MenuItem("Move to another page","pages",otherFree,movePage) else null,MenuItem("Remove widget","trash",true,remove)),columns,glyph)
             }
         }
+    }
+    /** Stands where a widget is while widgets are off after Rescue Mode. */
+    @Composable private fun WidgetOff(turnOn:()->Unit)=Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha=.34f)).clickable(role=Role.Button,onClick=turnOn).padding(8.dp),contentAlignment=Alignment.Center){
+        Text("Widget is off. Tap to turn widgets on.",color=Color.White,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
     }
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun WidgetArea(page:Int,slot:Int,id:Int,width:Int,height:Int,active:Boolean,dimmed:Boolean,onOptions:(Int)->Unit) {

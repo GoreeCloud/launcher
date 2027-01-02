@@ -260,9 +260,15 @@ class ManifestTests(unittest.TestCase):
     def test_start_guard_comes_first_and_stays_away_from_the_layout(self):
         base=ROOT/"app/src/main/java/com/goreecloud/launcher"
         activity=(base/"HomeActivity.kt").read_text();guard=(base/"StartGuard.kt").read_text()
-        create=activity.split("override fun onCreate(savedInstanceState: Bundle?) {",1)[1].split("setContent { Launcher() }",1)[0]
+        create=activity.split("override fun onCreate(savedInstanceState: Bundle?) {",1)[1].split("\n    }\n",1)[0]
         # Before the first read of a setting, so that damaged settings are noticed too.
-        self.assertLess(create.index("StartGuard.begin(this,buildNumber())"),create.index("prefs."))
+        self.assertIn("if(StartGuard.begin(this,buildNumber()))openRescue() else openHome(savedInstanceState)",create);self.assertNotIn("prefs",create.lower())
+        # Rescue Mode loads nothing of the normal Home.
+        rescue=activity.split("    private fun openRescue(){",1)[1].split("\n    }\n",1)[0]
+        for part in ("loadApps","widgetHost","startVersions","Launcher()","registerReceiver","loadPins"):self.assertNotIn(part,rescue)
+        screen=(base/"RescueMode.kt").read_text()
+        for part in ("http","R.drawable","BitmapFactory","WallpaperLoader","startActivity"):self.assertNotIn(part,screen)
+        self.assertIn("if(appLocked(app.key))pinRequest=PinRequest(app.key,\"launch\") else rescueLaunch(app.key)",activity)
         self.assertIn("if(!isChangingConfigurations)StartGuard.steady(this)",activity)
         self.assertIn(".commit()",guard);self.assertNotIn(".apply()",guard)
         for word in ("local_home","LauncherWidgets.PREFS","filesDir","http","Log."):self.assertNotIn(word,guard)

@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.Process
 
 /**
- * Notices when the launcher failed to start several times in a row. This is the first part of Rescue Mode; nothing is shown yet.
+ * Notices when the launcher failed to start several times in a row, and then opens Rescue Mode instead of Home.
  * It has a file of its own, so that a damaged layout cannot stop it, and it never reads or changes the layout.
  */
 internal object StartGuard {
@@ -31,6 +31,8 @@ internal object StartGuard {
     /** Home works. */
     fun steady(now:State)=now.copy(failures=0,open=0)
     fun rescue(now:State)=now.failures>=LIMIT
+    /** The person tries the normal Home once more. One more failed start leads straight back to Rescue Mode. */
+    fun again(now:State,pid:Int)=now.copy(failures=LIMIT-1,open=pid)
 
     /** The reasons of Android 11 and later. Low memory, an update, a force stop or a removed permission is not a failed start. */
     fun end(reason:Int?):End=when(reason){
@@ -48,19 +50,29 @@ internal object StartGuard {
     /** One process starts once, however often Android builds its screen anew. */
     private var begun=false
     private var worked=false
+    private var rescuing=false
     /** True when the normal home failed [LIMIT] times in a row. A guard that cannot work never stops Home. */
     fun begin(context:Context,build:Int):Boolean{
-        if(begun)return false
+        // A turned screen stays in Rescue Mode.
+        if(begun)return rescuing
         begun=true
-        return runCatching{
+        rescuing=runCatching{
             val next=begin(read(context),Process.myPid(),build){pid->end(reason(context,pid))}
             write(context,next);rescue(next)
         }.getOrDefault(false)
+        return rescuing
     }
+    fun again(context:Context){rescuing=false;runCatching{write(context,again(read(context),Process.myPid()))}}
     fun steady(context:Context){
-        if(!begun||worked)return
+        // Rescue Mode that works says nothing about Home.
+        if(!begun||worked||rescuing)return
         worked=true
         runCatching{write(context,steady(read(context)))}
+    }
+    /** When the launcher last crashed or hung, if Android tells. */
+    fun lastFailure(context:Context):Long?{
+        if(Build.VERSION.SDK_INT<30)return null
+        return runCatching{context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null,0,16).filter{end(it.reason)==End.FAILED}.maxOfOrNull{it.timestamp}}.getOrNull()
     }
     private fun reason(context:Context,pid:Int):Int?{
         if(Build.VERSION.SDK_INT<30)return null

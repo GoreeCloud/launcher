@@ -47,4 +47,11 @@ class StartGuardTest {
             assertEquals(StartGuard.End.STOPPED,StartGuard.end(reason))
         for(reason in listOf(null,ApplicationExitInfo.REASON_UNKNOWN))assertEquals(StartGuard.End.UNKNOWN,StartGuard.end(reason))
     }
+    @Test fun oneMoreFailedTryLeadsBackToRescueMode(){
+        var state=first;for(pid in 101..103)state=start(state,pid,StartGuard.End.FAILED)
+        val tried=StartGuard.again(state,103);assertFalse(StartGuard.rescue(tried))
+        assertTrue(StartGuard.rescue(start(tried,104,StartGuard.End.FAILED)))
+        assertFalse("Closing it for memory is no failure",StartGuard.rescue(start(tried,104,StartGuard.End.STOPPED)))
+        assertEquals(0,StartGuard.steady(tried).failures)
+    }
 }
